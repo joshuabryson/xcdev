@@ -7,7 +7,8 @@ struct Xcd: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "xcd",
         abstract: "One entry point for agents doing Apple-platform development.",
-        discussion: "Each git worktree gets its own simulators and build folders. Run commands from inside a project that has a .xcdev.yml. `xcd help` lists every command, including project commands and plugins.",
+        discussion: "Each git worktree gets its own simulators and build folders. Run commands from inside a project "
+            + "that has a .xcdev.yml. `xcd help` lists every command, including project commands and plugins.",
         version: XcdevVersion.current,
         subcommands: [BuildCommand.self, TestCommand.self, RunCommand.self, LogsCommand.self, CleanCommand.self,
                       InstallCommand.self, UninstallCommand.self, LaunchCommand.self, TerminateCommand.self, OpenCommand.self,
@@ -53,7 +54,8 @@ struct Xcd: AsyncParsableCommand {
     }
 
     /// Parse errors become `usage` failures (exit 2, JSON envelope with --json / XCD_OUTPUT=json).
-    /// Help, version, and the exit codes thrown by `Emit` pass through unchanged.
+    /// Help, version, completion scripts, and the exit codes thrown by `Emit` pass through unchanged, except that the
+    /// zsh script is fixed first (`ZshCompletionScript`).
     static func runBuiltin() async {
         do {
             var command = try await asyncParseAsRoot()
@@ -64,7 +66,9 @@ struct Xcd: AsyncParsableCommand {
             }
         } catch {
             if error is ExitCode || exitCode(for: error) == .success {
-                exit(withError: error)
+                let message = fullMessage(for: error)
+                exit(withError: message.hasPrefix("#compdef ")
+                     ? CleanExit.message(ZshCompletionScript.fixed(message, commands: _dumpHelp())) : error)
             }
             print(Renderer.usageFailure(message: fullMessage(for: error),
                                         arguments: Array(CommandLine.arguments.dropFirst()),
