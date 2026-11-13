@@ -1,5 +1,10 @@
 # An error is something broken. A warning is something worth fixing.
 
+disabled_rules:
+  # xcd reads other tools' output, where a bad byte should be repaired,
+  # not turn the whole text into nil.
+  - optional_data_string_conversion
+
 included:
   - Sources
   - Tests
@@ -10,6 +15,9 @@ excluded:
   - Tests/Fixtures
   # Written by scripts/embed-guides.sh: the guides' Markdown, held as text.
   - Sources/XcdevKit/Guides/GuideText+*.swift
+  - Sources/XcdevKit/Guides/AgentSnippetText.swift
+  # Written by scripts/embed-runner.sh: the runner's files, compressed.
+  - Sources/XcdevKit/UIRunner/EmbeddedRunner.swift
 
 line_length:
   warning: 120
@@ -18,11 +26,22 @@ identifier_name:
   min_length:
     warning: 3
   # Giving `excluded` replaces SwiftLint's own list, so `id` is named again.
+  # The rest are xcd's own words: flags, directions, JSON and YAML keys.
   excluded:
     - id
     - i
     - x
     - y
+    - on
+    - to
+    - up
+    - ok
+    - ms
+    - ui
+    - tv
+    - v1
+    - w
+    - h
 
 trailing_comma:
   mandatory_comma: true
