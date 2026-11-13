@@ -14,7 +14,8 @@ public struct TargetParseFailure: Error, Sendable, Equatable {
 }
 
 public enum TargetParser {
-    public static let forms = "id:<identifier>, label:<text>, label~<part of the label>, ref:e<N> or just e<N> (from `xcd ui tree`), or @x,y"
+    public static let forms = "id:<identifier>, label:<text>, label~<part of the label>, ref:e<N> or just e<N> "
+        + "(from `xcd ui tree`), or @x,y"
 
     /// Whether `text` is a ref as `xcd ui tree` prints it: "e12".
     static func isRef(_ text: String) -> Bool {
@@ -23,10 +24,13 @@ public enum TargetParser {
     }
 
     public static func parse(_ text: String) -> Result<TargetSpec, TargetParseFailure> {
-        let failure = Result<TargetSpec, TargetParseFailure>.failure(TargetParseFailure(message: "'\(text)' is not a target"))
+        let failure = Result<TargetSpec, TargetParseFailure>.failure(
+            TargetParseFailure(message: "'\(text)' is not a target"))
         if text.hasPrefix("@") {
             let parts = text.dropFirst().split(separator: ",", omittingEmptySubsequences: false)
-            guard parts.count == 2, let x = Double(parts[0]), let y = Double(parts[1]), x.isFinite && y.isFinite else { return failure }
+            guard parts.count == 2, let x = Double(parts[0]), let y = Double(parts[1]), x.isFinite && y.isFinite else {
+                return failure
+            }
             return .success(.point(x: x, y: y))
         }
         func rest(_ prefix: String) -> String? {
@@ -60,16 +64,7 @@ public enum TargetMatcher {
             let found = nodes.indices.filter { nodes[$0].signature == signature }
             return found.count == 1 ? .one(found[0]) : .staleRef
         }
-        var found = nodes.indices.filter { i in
-            let node = nodes[i]
-            guard node.role != "application", role == nil || node.role == role else { return false }
-            switch target {
-            case .id(let id): return node.identifier == id
-            case .label(let label): return node.label == label
-            case .labelContains(let part): return node.label.lowercased().contains(part.lowercased())
-            case .ref, .point: return false
-            }
-        }
+        var found = nodes.indices.filter { matches(nodes[$0], target, role: role) }
         found = withoutNestedDuplicates(found, in: nodes)
         if let index { return found.indices.contains(index) ? .one(found[index]) : .none }
         switch found.count {
@@ -79,8 +74,20 @@ public enum TargetMatcher {
         }
     }
 
-    /// Among matches nested inside one another, keeps the innermost interactive one; if none of the nested matches is interactive, keeps the outermost.
-    /// Matches in separate branches remain ambiguous with each other.
+    /// Whether `node` is `target` with `role` (any role when nil). The application node never matches, nor does a
+    /// ref or a point.
+    static func matches(_ node: FlatNode, _ target: TargetSpec, role: String?) -> Bool {
+        guard node.role != "application", role == nil || node.role == role else { return false }
+        switch target {
+        case .id(let id): return node.identifier == id
+        case .label(let label): return node.label == label
+        case .labelContains(let part): return node.label.lowercased().contains(part.lowercased())
+        case .ref, .point: return false
+        }
+    }
+
+    /// Among matches nested inside one another, keeps the innermost interactive one; if none of the nested matches is
+    /// interactive, keeps the outermost. Matches in separate branches remain ambiguous with each other.
     static func withoutNestedDuplicates(_ found: [Int], in nodes: [FlatNode]) -> [Int] {
         var dropped = Set<Int>()
         let foundSet = Set(found)
@@ -91,7 +98,8 @@ public enum TargetMatcher {
                     if nodes[inner].isInteractive {
                         dropped.insert(outer)  // keep inner, the more specific interactive match
                     } else {
-                        dropped.insert(inner)  // keep outer (either it's interactive, or both are non-interactive and we want the outermost)
+                        // keep outer (either it's interactive, or both are non-interactive and we want the outermost)
+                        dropped.insert(inner)
                     }
                 }
                 current = nodes[outer].parent

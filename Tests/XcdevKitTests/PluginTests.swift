@@ -11,16 +11,19 @@ import XcdevTestSupport
 
     func write(_ script: String, to path: String, executable: Bool = true) throws {
         let full = base + "/" + path
-        try FileManager.default.createDirectory(atPath: (full as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: (full as NSString).deletingLastPathComponent,
+                                                withIntermediateDirectories: true)
         try ("#!/bin/sh\n" + script + "\n").write(toFile: full, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: executable ? 0o755 : 0o644], ofItemAtPath: full)
     }
 
     func makePlugins() throws -> PluginFinder {
-        try write(#"[ "$1" = --xcd-describe ] && echo "Lint the project" && exit 0; echo linting"#, to: "first/xcd-lint")
+        try write(#"[ "$1" = --xcd-describe ] && echo "Lint the project" && exit 0; echo linting"#,
+                  to: "first/xcd-lint")
         try write(#"echo "second copy""#, to: "second/xcd-lint")
         try write("exit 1", to: "second/xcd-silent")
-        // Its work runs as a job of its own, so it would still finish and leave the file if only the script were stopped.
+        // Its work runs as a job of its own, so it would still finish and leave the file if only the script were
+        // stopped.
         try write("(sleep 30; touch '\(finished)') & wait", to: "second/xcd-slow")
         try write("echo hi", to: "second/xcd-notexec", executable: false)
         try FileManager.default.createDirectory(atPath: base + "/second/xcd-dir", withIntermediateDirectories: true)
@@ -52,7 +55,8 @@ import XcdevTestSupport
         fake.stub(["xcd-lint"], exitCode: 4)
         let plugin = Plugin(name: "lint", path: "/opt/bin/xcd-lint")
         let code = try await PluginRunner(runner: fake).run(plugin, arguments: ["--fix", "a b"],
-                                                              environment: ["XCD_OUTPUT": "text"], workingDirectory: "/w")
+                                                              environment: ["XCD_OUTPUT": "text"],
+                                                              workingDirectory: "/w")
         #expect(code == 4)
         let call = try #require(fake.calls.first)
         #expect(call.arguments == ["--fix", "a b"] && call.passthrough && call.workingDirectory == "/w")
@@ -62,7 +66,8 @@ import XcdevTestSupport
     @Test func aTimeoutSaysThePluginRanTooLongWithoutSuggestingTimeout() async throws {
         let fake = FakeProcessRunner()
         fake.stub(["xcd-lint"]) { _ in
-            throw XcdError(.timeout, "`/opt/bin/xcd-lint` timed out after 1800 seconds", next: "re-run with a larger --timeout")
+            throw XcdError(.timeout, "`/opt/bin/xcd-lint` timed out after 1800 seconds",
+                           next: "re-run with a larger --timeout")
         }
         let plugin = Plugin(name: "lint", path: "/opt/bin/xcd-lint")
         let error = await #expect(throws: XcdError.self) {
@@ -70,7 +75,8 @@ import XcdevTestSupport
         }
         #expect(error?.code == .timeout)
         #expect(error?.message == "`xcd lint` ran longer than 30m00s and was stopped")
-        #expect(error?.next == "xcd stops a plugin after 30m00s; its options, such as how to make it finish sooner, are in its own documentation (/opt/bin/xcd-lint)")
+        #expect(error?.next == "xcd stops a plugin after 30m00s; its options, such as how to make it finish sooner, "
+                + "are in its own documentation (/opt/bin/xcd-lint)")
         #expect(error?.next?.contains("--timeout") == false)
     }
 }

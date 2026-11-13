@@ -18,7 +18,8 @@ public final class FakeRunnerTransport: RunnerTransport {
     public var timeouts: [Duration] { allowed.withLock { $0 } }
     public func setHandler(_ handler: @escaping Handler) { state.withLock { $0.handler = handler } }
 
-    public func send(to endpoint: RunnerEndpoint, path: String, body: Data?, timeout: Duration) async throws -> (status: Int, body: Data) {
+    public func send(to endpoint: RunnerEndpoint, path: String, body: Data?,
+                     timeout: Duration) async throws -> (status: Int, body: Data) {
         allowed.withLock { $0.append(timeout) }
         let handler = state.withLock { state -> Handler in
             state.calls.append(path)
@@ -35,9 +36,11 @@ public final class FakeRunnerTransport: RunnerTransport {
     /// Answers `/health` like a current runner; anything else is a bad request.
     public static let healthy: Handler = { path, _ in
         guard path == RunnerProtocol.healthPath else {
-            return reply(Result<HealthInfo, RunnerFailure>.failure(RunnerFailure(code: RunnerFailure.Code.badRequest, message: "unstubbed \(path)")))
+            return reply(Result<HealthInfo, RunnerFailure>.failure(
+                RunnerFailure(code: RunnerFailure.Code.badRequest, message: "unstubbed \(path)")))
         }
         return reply(Result<HealthInfo, RunnerFailure>.success(
-            HealthInfo(protocolVersion: RunnerProtocol.version, runner: RunnerSource.runnerBundleId, rolesVerified: true)))
+            HealthInfo(protocolVersion: RunnerProtocol.version, runner: RunnerSource.runnerBundleId,
+                       rolesVerified: true)))
     }
 }

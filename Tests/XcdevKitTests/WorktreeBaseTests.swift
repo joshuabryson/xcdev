@@ -17,7 +17,8 @@ import XcdevTestSupport
     func project() throws -> TempProject {
         let project = try TempProject.make(config: Self.config)
         try project.write("more\n", to: "README.md")
-        try TempProject.git(["-c", "user.name=xcd", "-c", "user.email=xcd@example.com", "commit", "-q", "-am", "Second"], in: project.root)
+        let arguments = ["-c", "user.name=xcd", "-c", "user.email=xcd@example.com", "commit", "-q", "-am", "Second"]
+        try TempProject.git(arguments, in: project.root)
         try TempProject.git(["branch", "develop"], in: project.root)
         try TempProject.git(["tag", "v1"], in: project.root)
         return project
@@ -43,7 +44,8 @@ import XcdevTestSupport
         let svc = service(project)
         let main = try await svc.open(from: project.root)
         #expect(try await svc.createRecordingBase(name: "a", from: "develop", in: main).state.base == "develop")
-        #expect(try await svc.createRecordingBase(name: "b", from: "refs/heads/develop", in: main).state.base == "develop")
+        #expect(try await svc.createRecordingBase(name: "b", from: "refs/heads/develop", in: main).state.base
+                == "develop")
         #expect(try await svc.createRecordingBase(name: "c", from: "v1", in: main).state.base == "v1")
         #expect(try await svc.createRecordingBase(name: "d", from: "HEAD", in: main).state.base == "main")
     }
@@ -55,7 +57,8 @@ import XcdevTestSupport
         let main = try await svc.open(from: project.root)
         let first = try await commit("HEAD~1", in: project)
         #expect(try await svc.createRecordingBase(name: "a", from: "HEAD~1", in: main).state.base == first)
-        #expect(try await svc.createRecordingBase(name: "b", from: String(first.prefix(9)), in: main).state.base == first)
+        #expect(try await svc.createRecordingBase(name: "b", from: String(first.prefix(9)), in: main).state.base
+                == first)
     }
 
     @Test func aMainCheckoutOnNoBranchRecordsItsCommit() async throws {
@@ -72,7 +75,8 @@ import XcdevTestSupport
         defer { project.remove() }
         try TempProject.git(["update-ref", "refs/remotes/origin/main", "HEAD~1"], in: project.root)
         let svc = service(project)
-        let state = try await svc.createRecordingBase(name: "login", from: "origin/main", in: try await svc.open(from: project.root)).state
+        let main = try await svc.open(from: project.root)
+        let state = try await svc.createRecordingBase(name: "login", from: "origin/main", in: main).state
         #expect(state.base == "origin/main")
     }
 
@@ -90,7 +94,8 @@ import XcdevTestSupport
         defer { try? FileManager.default.removeItem(atPath: root) }
         let paths = WorktreePaths(root: root)
         var state = WorktreeState(id: "id", name: "feat", project: "App", projectRoot: "/p", path: root, branch: "feat",
-                                  xcode: nil, devices: [:], status: .ready, createdAt: Date(timeIntervalSince1970: 1_790_040_000))
+                                  xcode: nil, devices: [:], status: .ready,
+                                  createdAt: Date(timeIntervalSince1970: 1_790_040_000))
         try WorktreeStateStore.save(state, paths)
         let written = try String(contentsOfFile: paths.stateFile, encoding: .utf8)
         #expect(!written.contains("\"base\""))

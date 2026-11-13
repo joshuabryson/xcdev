@@ -46,9 +46,9 @@ public final class FakeXcodebuild: Sendable {
             if args.contains("-showsdks") { return ProcessOutput(stdout: FakeSimulators.sdksJSON) }
             if args.contains("-showBuildSettings") { return ProcessOutput(stdout: state.withLock { $0.settings }) }
             if args.contains("-list") { return ProcessOutput(stdout: state.withLock { $0.list }) }
-            let outcome = state.withLock { st -> Outcome in
-                st.runs.append(inv)
-                return st.next
+            let outcome = state.withLock { state -> Outcome in
+                state.runs.append(inv)
+                return state.next
             }
             if let i = args.firstIndex(of: "-resultBundlePath"), i + 1 < args.count {
                 try FileManager.default.createDirectory(atPath: args[i + 1], withIntermediateDirectories: true)

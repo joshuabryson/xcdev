@@ -31,7 +31,8 @@ extension InitServiceTests {
         let decision = try await lintDecision(service, project)
         #expect(decision == InitDecision(
             key: "lint.tool",
-            ask: "This project has a .swiftlint.yml. Should `xcd lint` run SwiftLint? SwiftLint 0.63.3 is installed on this Mac.",
+            ask: "This project has a .swiftlint.yml. Should `xcd lint` run SwiftLint? "
+                + "SwiftLint 0.63.3 is installed on this Mac.",
             options: ["swiftlint", "none"], recommended: "swiftlint", reason: "the project has a .swiftlint.yml"))
     }
 
@@ -42,8 +43,9 @@ extension InitServiceTests {
         let decision = try await lintDecision(service, project)
         #expect(decision.options == ["none", "swiftlint"] && decision.recommended == "none")
         #expect(decision.reason == "the project has no .swiftlint.yml")
-        #expect(decision.ask == "No linter is set up in this project. Should `xcd lint` run SwiftLint? It would use SwiftLint's default "
-                + "rules until the project adds a .swiftlint.yml. SwiftLint is not installed on this Mac; `brew install swiftlint` installs it.")
+        #expect(decision.ask == "No linter is set up in this project. Should `xcd lint` run SwiftLint? "
+                + "It would use SwiftLint's default rules until the project adds a .swiftlint.yml. "
+                + "SwiftLint is not installed on this Mac; `brew install swiftlint` installs it.")
         let text = try await service.plan(from: project.root).text
         #expect(text.contains("\ndecision lint.tool\n  ask: \"No linter is set up in this project."))
         #expect(text.contains("\n  options: none (recommended: the project has no .swiftlint.yml), swiftlint\n"))
@@ -61,13 +63,15 @@ extension InitServiceTests {
         let (project, service) = try setup()
         defer { project.remove() }
         let none = try await service.write(answers: [:], force: false, from: project.root)
-        #expect(try String(contentsOfFile: project.root + "/.xcdev.yml", encoding: .utf8).contains("\nlint:\n  tool: none\n"))
+        #expect(try String(contentsOfFile: project.root + "/.xcdev.yml", encoding: .utf8)
+                    .contains("\nlint:\n  tool: none\n"))
         #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root).lintSetup == .off)
         #expect(none.summary.contains("lint: none"))
 
         try project.write("included:\n  - App\n", to: ".swiftlint.yml")
         let found = try await service.write(answers: [:], force: true, from: project.root)
-        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root).lintSetup == .swiftlint(path: nil, args: []))
+        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root).lintSetup
+                == .swiftlint(path: nil, args: []))
         #expect(found.summary.contains("lint: swiftlint"))
         #expect(found.text.contains("\nlint: swiftlint\n"))
     }
@@ -75,7 +79,8 @@ extension InitServiceTests {
     @Test func anAnswerChoosesTheLinterAndABadOneIsRefused() async throws {
         let (project, service) = try setup()
         defer { project.remove() }
-        _ = try await service.write(answers: ["lint.tool": "SwiftLint", "devices.watch": "none"], force: false, from: project.root)
+        _ = try await service.write(answers: ["lint.tool": "SwiftLint", "devices.watch": "none"], force: false,
+                                    from: project.root)
         let config = try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root)
         #expect(config.lintSetup == .swiftlint(path: nil, args: []) && config.allDevices["watch"] == nil)
 
@@ -84,7 +89,8 @@ extension InitServiceTests {
         }
         #expect(error?.code == .configInvalid && error?.message == "'swiftformat' is not an option for lint.tool")
         #expect(error?.next == "use one of: none, swiftlint")
-        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root) == config)       // nothing was written
+        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root)
+                == config)       // nothing was written
     }
 
     /// `init` changes nothing in a project that has a config. One from before the section existed gets a warning
@@ -95,14 +101,19 @@ extension InitServiceTests {
         try project.write("version: 1\nproject: SampleApp.xcodeproj\nformat:\n  tool: none\n", to: ".xcdev.yml")
         let report = try await service.write(answers: [:], force: false, from: project.root)
         #expect(report.status == .unchanged)
-        #expect(report.warnings == ["`xcd lint` is not set up: add `lint: { tool: swiftlint }` to .xcdev.yml, or "
-                                    + "`lint: { tool: none }` if the project has no linter"])
+        #expect(report.warnings == [
+            "`xcd lint` is not set up: add `lint: { tool: swiftlint }` to .xcdev.yml, or "
+                + "`lint: { tool: none }` if the project has no linter",
+        ])
 
         try project.write("included:\n  - App\n", to: ".swiftlint.yml")
-        #expect(try await service.write(answers: [:], force: false, from: project.root).warnings
-                == ["`xcd lint` is not set up: .swiftlint.yml found: run `xcd doctor --fix`, or add `lint: { tool: swiftlint }` to .xcdev.yml"])
+        #expect(try await service.write(answers: [:], force: false, from: project.root).warnings == [
+            "`xcd lint` is not set up: .swiftlint.yml found: run `xcd doctor --fix`, or add "
+                + "`lint: { tool: swiftlint }` to .xcdev.yml",
+        ])
 
-        try project.write("version: 1\nproject: SampleApp.xcodeproj\nlint:\n  tool: none\nformat:\n  tool: none\n", to: ".xcdev.yml")
+        try project.write("version: 1\nproject: SampleApp.xcodeproj\nlint:\n  tool: none\nformat:\n  tool: none\n",
+                          to: ".xcdev.yml")
         #expect(try await service.write(answers: [:], force: false, from: project.root).warnings.isEmpty)
     }
 }

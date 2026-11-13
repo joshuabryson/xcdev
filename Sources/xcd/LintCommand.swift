@@ -19,13 +19,14 @@ struct LintCommand: AsyncParsableCommand {
     var paths: [String] = []
     @Flag(help: "Show every finding in the changed files, not only the ones the change introduced.") var files = false
     @Flag(help: "Lint every Swift file in the project that git knows.") var all = false
-    @Option(help: "Measure the change against this branch, tag, or commit instead of the worktree's base.") var base: String?
+    @Option(help: "Measure the change against this branch, tag, or commit instead of the worktree's base.")
+    var base: String?
     @OptionGroup var options: GlobalOptions
 
     func run() async throws {
         try await Emit.run("lint", options) { services in
             let request = LintOptions(paths: paths, files: files, all: all, base: base)
-            _ = try request.scope()                                  // a mistake in the flags comes before anything is opened
+            _ = try request.scope()    // a mistake in the flags comes before anything is opened
             let ctx = try await services.open(worktree: options.worktree)
             return try await services.lint.lint(request, in: ctx)
         }

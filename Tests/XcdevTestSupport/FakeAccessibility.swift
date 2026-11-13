@@ -31,9 +31,10 @@ public struct FakeNode: Sendable {
         self.link = link
     }
 
-    public init(role: String, subrole: String? = nil, title: String? = nil, description: String? = nil, value: String? = nil,
-                identifier: String? = nil, placeholder: String? = nil, frame: ScreenRect, enabled: Bool = true, selected: Bool = false,
-                focused: Bool = false, actions: Set<String> = [], children: [FakeNode] = []) {
+    public init(role: String, subrole: String? = nil, title: String? = nil, description: String? = nil,
+                value: String? = nil, identifier: String? = nil, placeholder: String? = nil, frame: ScreenRect,
+                enabled: Bool = true, selected: Bool = false, focused: Bool = false, actions: Set<String> = [],
+                children: [FakeNode] = []) {
         self.role = role; self.subrole = subrole; self.title = title; self.description = description; self.value = value
         self.identifier = identifier; self.placeholder = placeholder; self.frame = frame; self.enabled = enabled
         self.selected = selected; self.focused = focused; self.actions = actions; self.children = children
@@ -58,7 +59,8 @@ public struct FakeApp: Sendable {
     public var running = true
     public var scale: Double = 2
 
-    public init(windows: [FakeNode], menus: [FakeNode] = [], menuBar: [FakeNode] = [], hidden: Bool = false, scale: Double = 2) {
+    public init(windows: [FakeNode], menus: [FakeNode] = [], menuBar: [FakeNode] = [], hidden: Bool = false,
+                scale: Double = 2) {
         self.windows = windows; self.menus = menus; self.menuBar = menuBar; self.hidden = hidden; self.scale = scale
     }
 }
@@ -129,7 +131,10 @@ public final class FakeAccessibility: AccessibilityAPI, Sendable {
         var initial = State(app: app)
         for window in app.windows { initial.windows.append(initial.index(window, parent: 0)) }
         for menu in app.menus { initial.index(menu, parent: 0) }
-        if !app.menuBar.isEmpty { initial.index(FakeNode(role: "AXMenuBar", frame: ScreenRect(x: 0, y: 0, w: 0, h: 0), children: app.menuBar), parent: 0) }
+        if !app.menuBar.isEmpty {
+            initial.index(FakeNode(role: "AXMenuBar", frame: ScreenRect(x: 0, y: 0, w: 0, h: 0), children: app.menuBar),
+                          parent: 0)
+        }
         state = Mutex(initial)
     }
 
@@ -170,7 +175,8 @@ public final class FakeAccessibility: AccessibilityAPI, Sendable {
     /// How many times a grant was read after the first prompt.
     public var reads: Int { state.withLock { $0.readsAfterRequest } }
     public func exitAfterNextPress() { state.withLock { $0.exitAfterPress = true } }
-    /// Adds a node after the first window's other children, as a view that appears does; every token already given stays.
+    /// Adds a node after the first window's other children, as a view that appears does; every token already given
+    /// stays.
     public func addToFirstWindow(_ node: FakeNode) {
         state.withLock { state in
             guard let window = state.windows.first else { return }
@@ -188,7 +194,9 @@ public final class FakeAccessibility: AccessibilityAPI, Sendable {
     }
     func children(of parent: Int) throws -> [AXElement] {
         try state.withLock { state in
-            if let id = state.nodes[parent]?.identifier, state.vanished.contains(id) { throw MacAXError.elementGone(id) }
+            if let id = state.nodes[parent]?.identifier, state.vanished.contains(id) {
+                throw MacAXError.elementGone(id)
+            }
             return (state.children[parent] ?? []).map(AXElement.init(token:))
         }
     }
@@ -269,13 +277,18 @@ public final class FakeAccessibility: AccessibilityAPI, Sendable {
 
     public func element(_ attribute: String, of element: AXElement) throws -> AXElement? {
         switch attribute {
-        case kAXMainWindowAttribute: return element.token == 0 ? state.withLock { $0.windows.first }.map(AXElement.init(token:)) : nil
-        case kAXMenuBarAttribute: return element.token == 0 ? try children(of: 0).first { try node($0)?.role == "AXMenuBar" } : nil
+        case kAXMainWindowAttribute:
+            return element.token == 0 ? state.withLock { $0.windows.first }.map(AXElement.init(token:)) : nil
+        case kAXMenuBarAttribute:
+            return element.token == 0 ? try children(of: 0).first { try node($0)?.role == "AXMenuBar" } : nil
         case kAXParentAttribute: return state.withLock { $0.parents[element.token] }.map(AXElement.init(token:))
-        case kAXFocusedUIElementAttribute: return state.withLock { $0.nodes.first { $0.value.focused }?.key }.map(AXElement.init(token:))
+        case kAXFocusedUIElementAttribute:
+            return state.withLock { $0.nodes.first { $0.value.focused }?.key }.map(AXElement.init(token:))
         case kAXVerticalScrollBarAttribute, kAXHorizontalScrollBarAttribute:
             let wanted = attribute == kAXVerticalScrollBarAttribute ? "AXVerticalScrollBar" : "AXHorizontalScrollBar"
-            return try children(of: element.token).first { try node($0)?.role == "AXScrollBar" && node($0)?.subrole == wanted }
+            return try children(of: element.token).first {
+                try node($0)?.role == "AXScrollBar" && node($0)?.subrole == wanted
+            }
         default: return nil
         }
     }
@@ -294,7 +307,8 @@ public final class FakeAccessibility: AccessibilityAPI, Sendable {
             state.events.append("set \(attribute) \(node.identifier ?? node.title ?? "?") \(value)")
             switch (attribute, value) {
             case (kAXFocusedAttribute, .bool(let flag)):
-                guard MacRoles.textEntry.contains(MacRoles.elementType(role: node.role, subrole: node.subrole)) || !flag else { return false }
+                let elementType = MacRoles.elementType(role: node.role, subrole: node.subrole)
+                guard MacRoles.textEntry.contains(elementType) || !flag else { return false }
                 for key in state.nodes.keys { state.nodes[key]?.focused = false }
                 node.focused = flag
             case (kAXValueAttribute, .string(let text)): node.value = text
@@ -313,7 +327,8 @@ public final class FakeAccessibility: AccessibilityAPI, Sendable {
             guard let node = state.nodes[element.token], node.actions.contains(action) else { return false }
             state.events.append("\(action) \(node.identifier ?? node.title ?? "?")")
             if state.exitAfterPress { state.app.running = false }
-            return action != "AXShowMenu"      // the real AXShowMenu answers cannotComplete after ~1.5 s though the menu opens
+            // the real AXShowMenu answers cannotComplete after ~1.5 s though the menu opens
+            return action != "AXShowMenu"
         }
     }
 

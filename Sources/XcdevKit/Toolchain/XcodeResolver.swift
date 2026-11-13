@@ -27,7 +27,8 @@ public enum XcodeResolver {
                 pick = newest(installs.filter { Version($0.version)?.hasPrefix(wanted) ?? false })
             } else {
                 throw XcdError(.configInvalid, "xcode: '\(raw)' is not a valid Xcode selection",
-                               next: "use a version like \"27.0\", or \"latest\", \"beta\", \"system\", or an absolute path to an Xcode .app")
+                               next: "use a version like \"27.0\", or \"latest\", \"beta\", \"system\", or an absolute "
+                                   + "path to an Xcode .app")
             }
         }
         guard let pick else { throw missing(raw, installs) }

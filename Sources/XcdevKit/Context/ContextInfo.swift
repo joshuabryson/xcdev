@@ -15,8 +15,10 @@ public struct ContextInfo: Reportable {
     /// Where captures go for this worktree, branch, and device (`ui.media.dir`).
     public let mediaDir: String?
 
-    static func media(_ config: XcdevConfig?, location: ProjectLocation, worktreeName: String, device: String?) -> String {
-        MediaFolder.resolve(template: config?.mediaDirTemplate ?? XcdevConfig.defaultMediaDir, projectRoot: location.projectRoot,
+    static func media(_ config: XcdevConfig?, location: ProjectLocation, worktreeName: String,
+                      device: String?) -> String {
+        MediaFolder.resolve(template: config?.mediaDirTemplate ?? XcdevConfig.defaultMediaDir,
+                            projectRoot: location.projectRoot,
                             worktreeRoot: location.worktreeRoot, worktreeName: worktreeName,
                             device: device ?? config?.defaultDevice).directory
     }
@@ -30,16 +32,17 @@ public struct ContextInfo: Reportable {
                            runtime: provisioned?.runtime, derivedData: ctx.paths.derivedData,
                            appPath: product?.path, bundleId: product?.bundleId,
                            developerDir: ctx.xcode?.developerDir, output: output?.rawValue,
-                           mediaDir: media(ctx.config, location: ctx.location, worktreeName: ctx.state.name, device: device))
+                           mediaDir: media(ctx.config, location: ctx.location, worktreeName: ctx.state.name,
+                                           device: device))
     }
 
     /// This context with `product` as its app, or as it is when there is none: the product that runs on the device,
     /// which under `isolation: suffix` is a Mac app's copy rather than the build `build(ctx:device:output:)` reads.
     func with(product: AppProduct?) -> ContextInfo {
         guard let product else { return self }
-        return ContextInfo(projectRoot: projectRoot, worktree: worktree, worktreeName: worktreeName, device: device, udid: udid,
-                           runtime: runtime, derivedData: derivedData, appPath: product.path, bundleId: product.bundleId,
-                           developerDir: developerDir, output: output, mediaDir: mediaDir)
+        return ContextInfo(projectRoot: projectRoot, worktree: worktree, worktreeName: worktreeName, device: device,
+                           udid: udid, runtime: runtime, derivedData: derivedData, appPath: product.path,
+                           bundleId: product.bundleId, developerDir: developerDir, output: output, mediaDir: mediaDir)
     }
 
     /// The context before a build resolves its project, simulator, and app (for `pre-build`): the requested device's
@@ -53,12 +56,14 @@ public struct ContextInfo: Reportable {
     }
 
     /// The context of a worktree known only by its state (for worktree hooks): no device, no app.
-    public static func worktree(_ state: WorktreeState, config: XcdevConfig?, output: OutputFormat? = nil) -> ContextInfo {
+    public static func worktree(_ state: WorktreeState, config: XcdevConfig?,
+                                output: OutputFormat? = nil) -> ContextInfo {
         let location = ProjectLocation(projectRoot: state.projectRoot, worktreeRoot: state.path)
-        return ContextInfo(projectRoot: state.projectRoot, worktree: state.path, worktreeName: state.name, device: nil, udid: nil,
-                    runtime: nil, derivedData: WorktreePaths(root: state.path).derivedData, appPath: nil, bundleId: nil,
-                    developerDir: state.xcode?.developerDir, output: output?.rawValue,
-                    mediaDir: media(config, location: location, worktreeName: state.name, device: nil))
+        return ContextInfo(projectRoot: state.projectRoot, worktree: state.path, worktreeName: state.name, device: nil,
+                           udid: nil, runtime: nil, derivedData: WorktreePaths(root: state.path).derivedData,
+                           appPath: nil, bundleId: nil,
+                           developerDir: state.xcode?.developerDir, output: output?.rawValue,
+                           mediaDir: media(config, location: location, worktreeName: state.name, device: nil))
     }
 
     /// The contract's XCD_* variables. DEVELOPER_DIR is left out: it is replaced only when xcd sets one.

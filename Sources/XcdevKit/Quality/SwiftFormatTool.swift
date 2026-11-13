@@ -13,7 +13,8 @@ public struct SwiftFormatTool: FormatterTool {
     /// Where the text for SwiftFormat's standard input is put: a process is handed its input as a file.
     public let scratch: ScratchFolder
 
-    public init(runner: any ProcessRunning, executable: String, args: [String], worktreeRoot: String, scratch: ScratchFolder) {
+    public init(runner: any ProcessRunning, executable: String, args: [String], worktreeRoot: String,
+                scratch: ScratchFolder) {
         self.runner = runner
         self.executable = executable
         self.args = args
@@ -51,7 +52,8 @@ public struct SwiftFormatTool: FormatterTool {
     /// What is said of a file refused because a pass changed a line above its range in a way that is not taken.
     static func refusal(_ range: LineRange) -> String {
         let named = range.first == range.last ? "line \(range.first)" : "lines \(range.text)"
-        return "swiftformat changed a line above \(named), the range it was given, so the file was left as it was; `xcd format --files` formats the file whole"
+        return "swiftformat changed a line above \(named), the range it was given, so the file was left as it was; "
+            + "`xcd format --files` formats the file whole"
     }
 
     /// `swiftformat stdin --stdin-path <file> [--line-range <first>,<last>] --cache ignore --quiet <args…>`, from the
@@ -65,8 +67,9 @@ public struct SwiftFormatTool: FormatterTool {
         try scratch.write(Data(handed.utf8), to: input)
         defer { Disk.remove(scratch.root + "/" + input) }
         let lines = range.map { ["--line-range", "\($0.first),\($0.last)"] } ?? []
-        let invocation = Invocation(executable, ["stdin", "--stdin-path", worktreeRoot + "/" + path] + lines + Self.ownArguments + args,
-                                    workingDirectory: worktreeRoot, timeout: FormatAnswer.timeout, inputFile: scratch.root + "/" + input)
+        let arguments = ["stdin", "--stdin-path", worktreeRoot + "/" + path] + lines + Self.ownArguments + args
+        let invocation = Invocation(executable, arguments, workingDirectory: worktreeRoot,
+                                    timeout: FormatAnswer.timeout, inputFile: scratch.root + "/" + input)
         var answer = try await FormatAnswer.from(invocation, given: handed, on: runner)
         if handed != text, answer.text?.unicodeScalars.last == "\n" { answer.text?.unicodeScalars.removeLast() }
         return answer

@@ -8,8 +8,15 @@ import XcdevTestSupport
 @Suite struct InterruptsTests {
     /// Process groups that exist only in this test: `send` signals them, never a real process. Pids are above macOS's
     /// largest (99998), so nothing real could match one.
+    /// What `FakeGroups` knows: the groups alive, the signals each ends on, and every signal sent.
+    private struct GroupState {
+        var alive: Set<pid_t> = []
+        var obeys: [pid_t: Set<Int32>] = [:]
+        var sent: [String] = []
+    }
+
     final class FakeGroups: Sendable {
-        private let state = Mutex<(alive: Set<pid_t>, obeys: [pid_t: Set<Int32>], sent: [String])>(([], [:], []))
+        private let state = Mutex(GroupState())
 
         /// A group led by `pid` that ends on any of `obeys`; SIGKILL always ends it.
         func add(_ pid: pid_t, obeys: Set<Int32>) {
@@ -46,7 +53,13 @@ import XcdevTestSupport
         .redirected(output: FileHandle.nullDevice.fileDescriptor, error: FileHandle.nullDevice.fileDescriptor)
     }
 
-    func track(_ interrupts: Interrupts, _ pid: pid_t, _ argv: [String], foreground: Bool = false) throws -> ChildProcess {
+    /// `sh -c script`, with an empty environment.
+    static func shell(_ script: String) -> ChildProcess.Command {
+        ChildProcess.Command(executable: "/bin/sh", arguments: ["-c", script], environment: [:], workingDirectory: nil)
+    }
+
+    func track(_ interrupts: Interrupts, _ pid: pid_t, _ argv: [String],
+               foreground: Bool = false) throws -> ChildProcess {
         try interrupts.launch(argv, foreground: foreground) { ChildProcess(pid: pid, leadsGroup: !foreground) }
     }
 
@@ -57,7 +70,8 @@ import XcdevTestSupport
         groups.add(100_001, obeys: [])
         groups.add(100_002, obeys: [])
         #expect(ChildProcess(pid: 100_001, leadsGroup: true).signal(SIGINT, using: groups.send))
-        #expect(ChildProcess(pid: 100_002, leadsGroup: false).signal(SIGINT, using: groups.send))   // passthrough: xcd's group
+        // Passthrough: xcd's group.
+        #expect(ChildProcess(pid: 100_002, leadsGroup: false).signal(SIGINT, using: groups.send))
         #expect(groups.sent == ["-100001 2", "100002 2"])
     }
 
@@ -70,7 +84,8 @@ import XcdevTestSupport
         #expect(groups.sent.isEmpty)
     }
 
-    /// Kept as a zombie (once interrupted), the child's pid and group can't be reused, so its group can still be stopped.
+    /// Kept as a zombie (once interrupted), the child's pid and group can't be reused, so its group can still be
+    /// stopped.
     @Test func anUnreapedChildsGroupCanStillBeSignalled() {
         let groups = FakeGroups()
         groups.add(100_004, obeys: [])
@@ -82,8 +97,7 @@ import XcdevTestSupport
 
     /// A real child: once it has exited and been reaped, it is out of reach.
     @Test func aRealChildIsReapedWhenItExitsAndThenOutOfReach() async throws {
-        let child = try ChildProcess.spawn("/bin/sh", arguments: ["-c", "exit 3"], environment: [:], workingDirectory: nil,
-                                           stdio: Self.discard, leadsGroup: true)
+        let child = try ChildProcess.spawn(Self.shell("exit 3"), stdio: Self.discard, leadsGroup: true)
         child.watch(keepZombie: { false })
         #expect(await child.wait() == 3)
         let sent = Counter()
@@ -92,8 +106,7 @@ import XcdevTestSupport
     }
 
     @Test func aChildKilledByASignalReports128PlusTheSignal() async throws {
-        let child = try ChildProcess.spawn("/bin/sh", arguments: ["-c", "kill -TERM $$"], environment: [:],
-                                           workingDirectory: nil, stdio: Self.discard, leadsGroup: true)
+        let child = try ChildProcess.spawn(Self.shell("kill -TERM $$"), stdio: Self.discard, leadsGroup: true)
         child.watch(keepZombie: { false })
         #expect(await child.wait() == 143)
     }
@@ -188,8 +201,8 @@ import XcdevTestSupport
     @Test func aStuckCleanupOrReportDoesntSkipTheOthers() {
         let ran = Lines()
         let release = DispatchSemaphore(value: 0)
-        let interrupts = Interrupts(writeLimit: .milliseconds(50), report: { _ in release.wait() }, send: FakeGroups().send,
-                                    sleep: { _ in /* no children to wait on */ })
+        let interrupts = Interrupts(writeLimit: .milliseconds(50), report: { _ in release.wait() },
+                                    send: FakeGroups().send, sleep: { _ in /* no children to wait on */ })
         _ = interrupts.addCleanup { ran.add("older scratch") }
         _ = interrupts.addCleanup(writes: true) { ran.add("line"); release.wait() }
         _ = interrupts.addCleanup { ran.add("newer scratch") }

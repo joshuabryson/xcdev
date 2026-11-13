@@ -35,24 +35,30 @@ import XcdevTestSupport
     func report(_ route: ResolvedRoute, _ outcome: CheckOutcome, reason: String? = nil) -> OpenReport {
         var report = OpenReport(route, device: "iphone", dryRun: false, worktree: "feat")
         report.linkSent = true
-        report.arrived(ArrivalResult(check: OpenReport.Check(target: route.expect ?? "", outcome: outcome, seconds: nil, reason: reason)))
+        report.arrived(ArrivalResult(check: OpenReport.Check(target: route.expect ?? "", outcome: outcome,
+                                                             seconds: nil, reason: reason)))
         return report
     }
 
     @Test func anUnprovenArrivalFailsWithExit2AndSaysWhatToDo() throws {
-        let failure = try #require(report(try route("named", ["id": "42"]), .inconclusive, reason: "label~Item 42 was already on screen").failure)
+        let failure = try #require(report(try route("named", ["id": "42"]), .inconclusive,
+                                          reason: "label~Item 42 was already on screen").failure)
         #expect(failure.code == .arrivalUnproven && failure.code.exitCode == 2)
-        #expect(failure.message == "the link was sent, and label~Item 42 is on screen, but that does not show the link brought it there")
-        #expect(failure.next == "open it again with `--cold` or a preset, which restart the app, to see the screen arrive")
+        #expect(failure.message == "the link was sent, and label~Item 42 is on screen, "
+                    + "but that does not show the link brought it there")
+        #expect(failure.next
+                == "open it again with `--cold` or a preset, which restart the app, to see the screen arrive")
     }
 
     /// An element that does not depend on the route's parameters may be on screen whichever item the link names.
     @Test func aRouteWhoseExpectNamesNoneOfItsParametersIsToldToNameOne() throws {
         #expect(try route("named", ["id": "42"]).unnamedParameter == nil)
         #expect(try route("plain").unnamedParameter == nil)
-        #expect(try route("vague", ["id": "42"]).unnamedParameter == "id")              // the first parameter by name
+        // the first parameter by name
+        #expect(try route("vague", ["id": "42"]).unnamedParameter == "id")
         let failure = try #require(report(try route("vague", ["id": "42"]), .inconclusive).failure)
-        #expect(failure.next == "open it again with `--cold` or a preset, which restart the app, to see the screen arrive; "
+        #expect(failure.next == "open it again with `--cold` or a preset, which restart the app, "
+                    + "to see the screen arrive; "
                     + "or give the route an `expect` that names one of its parameters, such as \"label~{id}\"")
     }
 
@@ -62,17 +68,21 @@ import XcdevTestSupport
         var ended = report(try route("vague", ["id": "1"]), .inconclusive)
         ended.exitedAfter = 0.5
         #expect(ended.failure?.code == .appCrashed)
-        #expect(report(try route("vague", ["id": "1"]), .skipped, reason: "the arrival check needs UI driving").failure == nil)
+        #expect(report(try route("vague", ["id": "1"]), .skipped,
+                       reason: "the arrival check needs UI driving").failure == nil)
         #expect(report(try route("vague", ["id": "1"]), .appeared).failure == nil)
     }
 
     @Test func theWholeResultIsPrintedBeforeTheFailure() throws {
-        let unproven = report(try route("named", ["id": "42"]), .inconclusive, reason: "label~Item 42 was already on screen")
+        let unproven = report(try route("named", ["id": "42"]), .inconclusive,
+                              reason: "label~Item 42 was already on screen")
         let text = Renderer.report(unproven, command: "open", format: .text)
         #expect(text.hasSuffix("\nurl: app://item/42\ncheck: inconclusive (label~Item 42 was already on screen)\n"
-                                   + "next: open it again with `--cold` or a preset, which restart the app, to see the screen arrive"))
+                                   + "next: open it again with `--cold` or a preset, which restart the app, "
+                                   + "to see the screen arrive"))
         let json = Renderer.report(unproven, command: "open", format: .json)
-        #expect(json.contains(#""ok":false"#) && json.contains(#""code":"arrival_unproven""#) && json.contains(#""outcome":"inconclusive""#))
+        #expect(json.contains(#""ok":false"#) && json.contains(#""code":"arrival_unproven""#)
+                && json.contains(#""outcome":"inconclusive""#))
     }
 
     @Test func helpErrorsListsTheCode() {

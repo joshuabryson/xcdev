@@ -35,29 +35,33 @@ public struct SystemDetachedProcesses: DetachedProcessLaunching {
     public func start(_ invocation: Invocation, log: String) throws -> ProcessIdentity {
         let handle = try SystemProcessRunner.appendHandle(for: log)
         defer { try? handle.close() }
-        let environment = ContextInfo.childEnvironment(inherited: inheritedEnvironment, overrides: invocation.environment)
+        let environment = ContextInfo.childEnvironment(inherited: inheritedEnvironment,
+                                                       overrides: invocation.environment)
         let child: ChildProcess
         do {
-            child = try ChildProcess.spawn(invocation.executable, arguments: invocation.arguments, environment: environment,
-                                           workingDirectory: invocation.workingDirectory,
-                                           stdio: .redirected(output: handle.fileDescriptor, error: handle.fileDescriptor,
+            child = try ChildProcess.spawn(.init(invocation, environment: environment),
+                                           stdio: .redirected(output: handle.fileDescriptor,
+                                                              error: handle.fileDescriptor,
                                                               input: invocation.inputFile),
                                            leadsGroup: true, newSession: true)
         } catch {
-            throw XcdError(.subprocessFailed, "could not launch \(invocation.executable): \(error.localizedDescription)",
+            throw XcdError(.subprocessFailed,
+                           "could not launch \(invocation.executable): \(error.localizedDescription)",
                            details: ["command: \(invocation.commandLine)"])
         }
         // Read before `watch`: until it is reaped the child pins its pid, so this can't be another process's identity.
         let identity = inspector.identity(of: child.pid)
         child.watch(keepZombie: { false })            // reaped if it exits while this xcd still runs, on either path
         guard let identity else {
-            throw XcdError(.subprocessFailed, "`\(invocation.argv.prefix(3).joined(separator: " "))` exited as soon as it started",
+            throw XcdError(.subprocessFailed,
+                           "`\(invocation.argv.prefix(3).joined(separator: " "))` exited as soon as it started",
                            next: "read its output in \(log)", details: ["command: \(invocation.commandLine)"])
         }
         return identity
     }
 
-    public func stop(_ identity: ProcessIdentity, marker: String?, signal: Int32, timeout: Duration) async -> DetachedStop {
+    public func stop(_ identity: ProcessIdentity, marker: String?, signal: Int32,
+                     timeout: Duration) async -> DetachedStop {
         guard inspector.isRunning(identity, marker: marker) else { return .notRunning }
         inspector.signalGroup(identity.pid, signal)
         if await ended(identity, within: timeout) { return .stopped }

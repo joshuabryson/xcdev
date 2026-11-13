@@ -7,7 +7,8 @@ import Testing
     /// A version of a file with findings on some of its lines, each written as (line, rule).
     func version(_ text: String, _ findings: [(line: Int, rule: String)]) -> FileFindings {
         FileFindings(text: text, findings: findings.map {
-            LintFinding(file: "A.swift", line: $0.line, column: 1, severity: .warning, rule: $0.rule, message: "\($0.rule) at \($0.line)")
+            LintFinding(file: "A.swift", line: $0.line, column: 1, severity: .warning, rule: $0.rule,
+                        message: "\($0.rule) at \($0.line)")
         })
     }
 
@@ -35,7 +36,8 @@ import Testing
     /// Adding lines to a function makes the linter report the function's first line, which the change did not touch.
     @Test func aFindingOnAnUntouchedLineIsNewWhenTheBaseLacksIt() {
         let base = version(Self.base, [(3, "no_print")])
-        let longer = Self.base.replacingOccurrences(of: "    print(\"two\")\n", with: "    print(\"two\")\n    work()\n    work()\n")
+        let longer = Self.base.replacingOccurrences(of: "    print(\"two\")\n",
+                                                    with: "    print(\"two\")\n    work()\n    work()\n")
         let current = version(longer, [(3, "no_print"), (5, "function_body_length")])
         #expect(newLines(current, against: base) == [5])
     }
@@ -55,10 +57,12 @@ import Testing
     /// The message carries numbers that change ("currently spans 64 lines"), so it does not identify a finding.
     @Test func aFunctionThatWasTooLongAndGrewIsAnOldFinding() {
         let base = FileFindings(text: Self.base, findings: [
-            LintFinding(file: "A.swift", line: 2, column: 1, severity: .warning, rule: "function_body_length", message: "currently spans 61 lines"),
+            LintFinding(file: "A.swift", line: 2, column: 1, severity: .warning, rule: "function_body_length",
+                        message: "currently spans 61 lines"),
         ])
         let current = FileFindings(text: Self.base, findings: [
-            LintFinding(file: "A.swift", line: 2, column: 1, severity: .error, rule: "function_body_length", message: "currently spans 64 lines"),
+            LintFinding(file: "A.swift", line: 2, column: 1, severity: .error, rule: "function_body_length",
+                        message: "currently spans 64 lines"),
         ])
         #expect(FindingComparison.newFindings(in: current, against: base).isEmpty)
     }
@@ -83,8 +87,8 @@ import Testing
 
     @Test func aSecondRuleOnTheSameLineIsNew() {
         let base = version(Self.base, [(3, "no_print")])
-        #expect(FindingComparison.newFindings(in: version(Self.base, [(3, "no_print"), (3, "line_length")]), against: base).map(\.rule)
-                == ["line_length"])
+        let current = version(Self.base, [(3, "no_print"), (3, "line_length")])
+        #expect(FindingComparison.newFindings(in: current, against: base).map(\.rule) == ["line_length"])
     }
 
     @Test func everyFindingIsNewInAFileWithNoBaseVersion() {
@@ -94,7 +98,8 @@ import Testing
 
     /// A rule about the whole file gives no line. It is matched by its rule alone.
     @Test func aFindingWithNoLineIsMatchedByItsRule() {
-        let fileName = LintFinding(file: "A.swift", line: nil, column: nil, severity: .warning, rule: "file_name", message: "File name should match a type")
+        let fileName = LintFinding(file: "A.swift", line: nil, column: nil, severity: .warning, rule: "file_name",
+                                   message: "File name should match a type")
         let base = FileFindings(text: Self.base, findings: [fileName])
         let current = FileFindings(text: Self.base + "\nlet more = 1\n", findings: [fileName])
         #expect(FindingComparison.newFindings(in: current, against: base).isEmpty)
@@ -121,8 +126,10 @@ import Testing
     }
 
     @Test func aNeighbouringLineEditedInAFileWithWindowsLineEndingsLeavesFindingsOld() {
-        let base = version("let a = 1 // TODO: a\r\nlet b = 2 // TODO: b\r\nlet c = 3\r\n", [(1, "todo"), (3, "todo")])
-        let current = version("let a = 1 // TODO: a\r\nlet b = 2 // TODO: b\r\nlet c = 4\r\n", [(1, "todo"), (3, "todo")])
+        let base = version("let a = 1 // TODO: a\r\nlet b = 2 // TODO: b\r\nlet c = 3\r\n",
+                           [(1, "todo"), (3, "todo")])
+        let current = version("let a = 1 // TODO: a\r\nlet b = 2 // TODO: b\r\nlet c = 4\r\n",
+                              [(1, "todo"), (3, "todo")])
         #expect(newLines(current, against: base).isEmpty)
     }
 
@@ -133,10 +140,13 @@ import Testing
     }
 
     @Test func aFindingReadsAsACompilerDiagnosticWithItsRule() {
-        let finding = LintFinding(file: "Sources/App/LoginView.swift", line: 42, column: 121, severity: .warning, rule: "line_length",
+        let finding = LintFinding(file: "Sources/App/LoginView.swift", line: 42, column: 121, severity: .warning,
+                                  rule: "line_length",
                                   message: "Line should be 120 characters or less; currently it has 134 characters")
-        #expect(finding.text == "Sources/App/LoginView.swift:42:121: warning: Line should be 120 characters or less; currently it has 134 characters (line_length)")
-        let whole = LintFinding(file: "A.swift", line: nil, column: nil, severity: .error, rule: "file_name", message: "Bad name")
+        #expect(finding.text == "Sources/App/LoginView.swift:42:121: warning: Line should be 120 characters or less; "
+                + "currently it has 134 characters (line_length)")
+        let whole = LintFinding(file: "A.swift", line: nil, column: nil, severity: .error, rule: "file_name",
+                                message: "Bad name")
         #expect(whole.text == "A.swift: error: Bad name (file_name)")
     }
 }

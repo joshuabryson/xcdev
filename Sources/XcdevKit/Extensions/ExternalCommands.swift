@@ -20,10 +20,12 @@ public struct ExternalCommands: Sendable {
             if config != nil {
                 let ctx = try await services.open(worktree: nil)
                 let requested = services.environment["XCD_DEVICE"].flatMap { $0.isEmpty ? nil : $0 }
-                environment = try ContextInfo.resolve(ctx: ctx, requestedDevice: requested, provisioner: services.provisioner,
+                environment = try ContextInfo.resolve(ctx: ctx, requestedDevice: requested,
+                                                      provisioner: services.provisioner,
                                                       output: services.output).environment
             }
-            return try await PluginRunner(runner: services.runner).run(plugin, arguments: arguments, environment: environment,
+            return try await PluginRunner(runner: services.runner).run(plugin, arguments: arguments,
+                                                                       environment: environment,
                                                                        workingDirectory: services.currentDirectory)
         }
         let known = builtins + (config?.commands ?? [:]).keys.sorted() + finder.plugins().map(\.name)
@@ -31,7 +33,8 @@ public struct ExternalCommands: Sendable {
         throw XcdError(.usage, "'\(name)' is not an xcd command, a project command, or a plugin",
                        next: close.isEmpty
                            ? "run `xcd help` to see every command"
-                           : "did you mean \(close.map { "`xcd \($0)`" }.joined(separator: ", "))? `xcd help` lists every command")
+                           : "did you mean \(close.map { "`xcd \($0)`" }.joined(separator: ", "))? "
+                               + "`xcd help` lists every command")
     }
 
     /// The current worktree's .xcdev.yml (or the main checkout's, borrowed), or nil outside a project. Reads only:
@@ -40,7 +43,8 @@ public struct ExternalCommands: Sendable {
     func projectConfig() async throws -> XcdevConfig? {
         do {
             let location = try await WorktreeLocator(runner: services.runner).locate(from: services.currentDirectory)
-            return try ConfigLoader.checkout(worktreeRoot: location.worktreeRoot, projectRoot: location.projectRoot).config
+            return try ConfigLoader.checkout(worktreeRoot: location.worktreeRoot,
+                                             projectRoot: location.projectRoot).config
         } catch let error as XcdError where error.code == .notInProject || error.code == .configMissing {
             return nil
         }

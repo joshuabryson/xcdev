@@ -9,15 +9,15 @@ import XcdevTestSupport
     /// A checkout at `base/name` whose .git is a folder (main) or a file pointing elsewhere (linked worktree).
     func checkout(_ name: String, head: String, linked: Bool = false) throws -> String {
         let root = base + "/" + name
-        let fm = FileManager.default
-        try fm.createDirectory(atPath: root, withIntermediateDirectories: true)
+        let fileManager = FileManager.default
+        try fileManager.createDirectory(atPath: root, withIntermediateDirectories: true)
         if linked {
             let gitdir = base + "/main/.git/worktrees/" + name
-            try fm.createDirectory(atPath: gitdir, withIntermediateDirectories: true)
+            try fileManager.createDirectory(atPath: gitdir, withIntermediateDirectories: true)
             try head.write(toFile: gitdir + "/HEAD", atomically: true, encoding: .utf8)
             try "gitdir: \(gitdir)\n".write(toFile: root + "/.git", atomically: true, encoding: .utf8)
         } else {
-            try fm.createDirectory(atPath: root + "/.git", withIntermediateDirectories: true)
+            try fileManager.createDirectory(atPath: root + "/.git", withIntermediateDirectories: true)
             try head.write(toFile: root + "/.git/HEAD", atomically: true, encoding: .utf8)
         }
         return root
@@ -45,21 +45,23 @@ import XcdevTestSupport
     @Test func expandsEveryPlaceholderAgainstTheMainCheckout() throws {
         defer { try? FileManager.default.removeItem(atPath: base) }
         let main = try checkout("My App", head: "ref: refs/heads/main\n")
-        let wt = try checkout("login", head: "ref: refs/heads/feature/login\n", linked: true)
+        let linked = try checkout("login", head: "ref: refs/heads/feature/login\n", linked: true)
         let folder = MediaFolder.resolve(template: "media/{project}/{worktree}/{branch}/{device}", projectRoot: main,
-                                         worktreeRoot: wt, worktreeName: "login", device: "iphone", home: "/Users/dev")
+                                         worktreeRoot: linked, worktreeName: "login", device: "iphone",
+                                         home: "/Users/dev")
         #expect(folder.directory == main + "/media/My-App/login/feature/login/iphone")
-        #expect(MediaFolder.resolve(template: "~/Captures/{worktree}", projectRoot: main, worktreeRoot: wt,
-                                    worktreeName: "login", device: nil, home: "/Users/dev").directory == "/Users/dev/Captures/login")
-        #expect(MediaFolder.resolve(template: "/abs/{device}", projectRoot: main, worktreeRoot: wt,
+        #expect(MediaFolder.resolve(template: "~/Captures/{worktree}", projectRoot: main, worktreeRoot: linked,
+                                    worktreeName: "login", device: nil, home: "/Users/dev").directory
+                == "/Users/dev/Captures/login")
+        #expect(MediaFolder.resolve(template: "/abs/{device}", projectRoot: main, worktreeRoot: linked,
                                     worktreeName: "login", device: nil, home: "/h").directory == "/abs/nodevice")
     }
 
     @Test func branchNamesBecomeSafeNestedFolders() throws {
         defer { try? FileManager.default.removeItem(atPath: base) }
         let main = try checkout("main", head: "ref: refs/heads/main\n")
-        let wt = try checkout("odd", head: "ref: refs/heads/../x//my branch/./é\n", linked: true)
-        let folder = MediaFolder.resolve(template: ".m/{branch}", projectRoot: main, worktreeRoot: wt,
+        let linked = try checkout("odd", head: "ref: refs/heads/../x//my branch/./é\n", linked: true)
+        let folder = MediaFolder.resolve(template: ".m/{branch}", projectRoot: main, worktreeRoot: linked,
                                          worktreeName: "odd", device: nil, home: "/h")
         #expect(folder.directory == main + "/.m/x/my-branch/é")
         #expect(folder.directory.hasPrefix(main + "/.m/"))
@@ -72,8 +74,8 @@ import XcdevTestSupport
         let folder = MediaFolder.resolve(template: ".m/{branch}", projectRoot: main, worktreeRoot: main,
                                          worktreeName: "main", device: nil, home: "/h")
         #expect(folder.directory == main + "/.m/detached-0123456789ab")
-        let none = MediaFolder.resolve(template: ".m/{branch}", projectRoot: base + "/nogit", worktreeRoot: base + "/nogit",
-                                       worktreeName: "main", device: nil, home: "/h")
+        let none = MediaFolder.resolve(template: ".m/{branch}", projectRoot: base + "/nogit",
+                                       worktreeRoot: base + "/nogit", worktreeName: "main", device: nil, home: "/h")
         #expect(none.directory == base + "/nogit/.m/nobranch")
     }
 
@@ -101,8 +103,8 @@ import XcdevTestSupport
     /// The entry `ensureIgnored` adds for `template`, in a fresh main checkout.
     func ignored(_ template: String, home: String = "/Users/dev") throws -> (entry: String?, gitignore: String?) {
         let main = try checkout("main", head: "ref: refs/heads/main\n")
-        let folder = MediaFolder.resolve(template: template, projectRoot: main, worktreeRoot: main, worktreeName: "main",
-                                         device: "iphone", home: home)
+        let folder = MediaFolder.resolve(template: template, projectRoot: main, worktreeRoot: main,
+                                         worktreeName: "main", device: "iphone", home: home)
         let entry = try folder.ensureIgnored()
         return (entry, try? String(contentsOfFile: main + "/.gitignore", encoding: .utf8))
     }
@@ -148,7 +150,8 @@ import XcdevTestSupport
     }
 
     @Test func theMediaRootIsThePartBeforeTheFirstPlaceholder() {
-        #expect(MediaFolder.root(template: ".xcdev-media/{worktree}/{branch}", projectRoot: "/p", home: "/h") == "/p/.xcdev-media")
+        #expect(MediaFolder.root(template: ".xcdev-media/{worktree}/{branch}", projectRoot: "/p", home: "/h")
+                == "/p/.xcdev-media")
         #expect(MediaFolder.root(template: "~/C/{project}", projectRoot: "/p", home: "/h") == "/h/C")
         #expect(MediaFolder.root(template: "/abs/shots", projectRoot: "/p", home: "/h") == "/abs/shots")
         #expect(MediaFolder.root(template: "{branch}/shots", projectRoot: "/p", home: "/h") == nil)
@@ -166,7 +169,8 @@ import XcdevTestSupport
         #expect(measured(["/Users/dev/App"]).isEmpty)                  // the project itself
         #expect(measured(["/Users/dev/App/.."]).isEmpty)               // `..`, an ancestor
         #expect(measured(["/Users"]).isEmpty)
-        #expect(measured(["/Users/dev/Captures", "/Users/dev/Desktop/App"]) == ["/Users/dev/Captures", "/Users/dev/Desktop/App"])
+        #expect(measured(["/Users/dev/Captures", "/Users/dev/Desktop/App"])
+                == ["/Users/dev/Captures", "/Users/dev/Desktop/App"])
         // Nested roots are counted once, by the outer one; a sibling with the same name prefix is not nested.
         #expect(measured(["/m/shots/a", "/m/shots", "/m/shots-old"]) == ["/m/shots", "/m/shots-old"])
         #expect(measured(["/m/shots", "/m/shots"]) == ["/m/shots"])

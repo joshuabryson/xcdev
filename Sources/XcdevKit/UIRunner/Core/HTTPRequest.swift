@@ -40,7 +40,8 @@ public enum HTTPRequestParser {
             return buffer.count > maxHeaderBytes + terminator.count - 1 ? .tooLarge : .needMore
         }
         if separator.lowerBound > maxHeaderBytes { return .tooLarge }
-        let head = String(decoding: buffer[buffer.startIndex..<separator.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
+        let headText = String(decoding: buffer[buffer.startIndex..<separator.lowerBound], as: UTF8.self)
+        let head = headText.components(separatedBy: "\r\n")
         let requestLine = (head.first ?? "").split(separator: " ")
         guard requestLine.count >= 2 else { return .malformed("the request line has no method and path") }
         let headers = self.headers(Array(head.dropFirst()))
@@ -52,12 +53,14 @@ public enum HTTPRequestParser {
                                     body: Data(body.prefix(length))))
     }
 
-    /// Header lines as a dictionary with lower-cased names; a line with no colon is skipped, a repeated name keeps its last value.
+    /// Header lines as a dictionary with lower-cased names; a line with no colon is skipped, a repeated name keeps its
+    /// last value.
     private static func headers(_ lines: [String]) -> [String: String] {
         var headers: [String: String] = [:]
         for line in lines {
             guard let colon = line.firstIndex(of: ":") else { continue }
-            headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            headers[line[..<colon].lowercased()] = value
         }
         return headers
     }

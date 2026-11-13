@@ -7,10 +7,13 @@ struct MacUISession {
     let api: any AccessibilityAPI
     let refFile: String
 
-    var session: RunnerSession { RunnerSession(device: device, udid: "pid \(pid)", port: 0, token: "", restarted: false) }
+    var session: RunnerSession {
+        RunnerSession(device: device, udid: "pid \(pid)", port: 0, token: "", restarted: false)
+    }
 
     /// The driver and the engine are made here and die here: the elements they hold never leave this call.
-    func perform<Request: Encodable, Payload: Codable>(_ path: String, _ request: Request) throws -> Result<Payload, RunnerFailure> {
+    func perform<Request: Encodable, Payload: Codable>(_ path: String,
+                                                       _ request: Request) throws -> Result<Payload, RunnerFailure> {
         let saved = MacRefStore.load(refFile)
         let driver = MacDriver(pid: pid, api: api)
         let engine = RunnerEngine(device: driver, refs: saved.refs, lastRef: saved.lastRef)
@@ -18,11 +21,13 @@ struct MacUISession {
         let body = engine.handle(path: path, body: try JSONEncoder().encode(request))
         try MacRefStore.save(MacRefs(refs: engine.refs, lastRef: engine.lastRefNumber), to: refFile)
         guard let reply = try? JSONDecoder().decode(RunnerReply<Payload>.self, from: body) else {
-            throw XcdError(.runnerFailed, "the Mac driver gave a reply xcd could not read", next: "run `xcd ui stop`, then retry",
+            throw XcdError(.runnerFailed, "the Mac driver gave a reply xcd could not read",
+                           next: "run `xcd ui stop`, then retry",
                            details: [String(decoding: body.prefix(400), as: UTF8.self)])
         }
         guard let result = reply.result, reply.ok else {
-            return .failure(reply.failure ?? RunnerFailure(code: RunnerFailure.Code.internal, message: "the driver gave no result"))
+            return .failure(reply.failure ?? RunnerFailure(code: RunnerFailure.Code.internal,
+                                                           message: "the driver gave no result"))
         }
         return .success(Self.withScene(result, driver.lastScene))
     }

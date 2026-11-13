@@ -19,7 +19,8 @@ public struct PackageLayout: Sendable, Equatable {
     let targets: [Target]
 
     public static func parse(_ data: Data) throws -> PackageLayout {
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let name = json["name"] as? String else {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let name = json["name"] as? String else {
             throw XcdError(.subprocessFailed, "could not read `swift package dump-package` output",
                            next: "run `swift package dump-package` in the package folder to check Package.swift")
         }
@@ -48,7 +49,8 @@ public struct PackageLayout: Sendable, Equatable {
     public func schemes(as style: Style) -> [String] {
         let declared = products.filter { $0.kind != "plugin" }.map(\.name)
         let productTargets = Set(products.flatMap(\.targets))
-        let executables = targets.filter { $0.kind == "executable" && !declared.contains($0.name) && !productTargets.contains($0.name) }
+        let executables = targets
+            .filter { $0.kind == "executable" && !declared.contains($0.name) && !productTargets.contains($0.name) }
             .map(\.name)
         switch style {
         case .root:
@@ -57,7 +59,9 @@ public struct PackageLayout: Sendable, Equatable {
         case .packageReference:
             return declared
         case .folder:
-            let tests = targets.filter { $0.kind == "test" && !$0.dependencies.contains(where: productTargets.contains) }.map(\.name)
+            let tests = targets
+                .filter { $0.kind == "test" && !$0.dependencies.contains(where: productTargets.contains) }
+                .map(\.name)
             return declared + executables + tests
         }
     }

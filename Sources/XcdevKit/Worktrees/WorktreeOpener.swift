@@ -27,7 +27,8 @@ struct WorktreeOpener: Sendable {
         } else {
             try await FirstUseSetup(service: service).register(location)
         }
-        var ctx = WorktreeContext(location: location, config: loaded.config, state: state, borrowedConfig: loaded.borrowedFrom)
+        var ctx = WorktreeContext(location: location, config: loaded.config, state: state,
+                                  borrowedConfig: loaded.borrowedFrom)
         if runsPendingHook { ctx.state = try await FirstUseSetup(service: service).runPendingHook(ctx) }
         return ctx
     }
@@ -36,7 +37,9 @@ struct WorktreeOpener: Sendable {
 extension WorktreeService {
     /// Opens the worktree containing `directory`, or the project's worktree named `worktreeName`, running a pending
     /// `post-worktree-create` hook unless `runsPendingHook` is false.
-    public func open(from directory: String, worktreeName: String? = nil, runsPendingHook: Bool = true) async throws -> WorktreeContext {
-        try await WorktreeOpener(service: self).open(from: directory, worktreeName: worktreeName, runsPendingHook: runsPendingHook)
+    public func open(from directory: String, worktreeName: String? = nil,
+                     runsPendingHook: Bool = true) async throws -> WorktreeContext {
+        try await WorktreeOpener(service: self).open(from: directory, worktreeName: worktreeName,
+                                                     runsPendingHook: runsPendingHook)
     }
 }

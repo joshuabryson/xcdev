@@ -68,7 +68,8 @@ public struct FormatConfig: Codable, Sendable, Equatable {
     /// What `xcd format --check` runs, beside `run`. It reports and rewrites nothing.
     public var check: String?
 
-    public init(tool: Tool? = nil, path: String? = nil, args: [String]? = nil, run: String? = nil, check: String? = nil) {
+    public init(tool: Tool? = nil, path: String? = nil, args: [String]? = nil, run: String? = nil,
+                check: String? = nil) {
         self.tool = tool
         self.path = path
         self.args = args

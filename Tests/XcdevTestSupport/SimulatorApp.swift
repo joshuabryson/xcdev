@@ -10,8 +10,8 @@ public enum SimulatorApp {
     static let appNames = ["Simulator", "Device Hub"]
 
     public static func isRunning(_ runner: any ProcessRunning) async throws -> Bool {
-        for name in processNames {
-            if try await runner.run(Invocation("/usr/bin/pgrep", ["-x", name])).succeeded { return true }
+        for name in processNames where try await runner.run(Invocation("/usr/bin/pgrep", ["-x", name])).succeeded {
+            return true
         }
         return false
     }

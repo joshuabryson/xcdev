@@ -13,7 +13,8 @@ public struct FormatOptions: Sendable, Equatable {
     /// `--check`: say what would change, and write nothing.
     public var check: Bool
 
-    public init(paths: [String] = [], files: Bool = false, all: Bool = false, base: String? = nil, check: Bool = false) {
+    public init(paths: [String] = [], files: Bool = false, all: Bool = false, base: String? = nil,
+                check: Bool = false) {
         self.paths = paths
         self.files = files
         self.all = all
@@ -22,7 +23,8 @@ public struct FormatOptions: Sendable, Equatable {
     }
 
     public func scope() throws -> QualityScope {
-        try QualityScope.named(files: files, all: all, base: base, otherwise: "to reformat only the lines the change touched")
+        try QualityScope.named(files: files, all: all, base: base,
+                               otherwise: "to reformat only the lines the change touched")
     }
 }
 
@@ -66,17 +68,20 @@ public struct FormatService: Sendable {
         if let only = configured.first, configured.count == 1 {
             next = "\(only.configFile) found: run `xcd doctor --fix`, or add \(line(only.rawValue)) to .xcdev.yml"
         } else if configured.isEmpty {
-            next = "add \(line(FormatterKind.appleSwiftFormat.rawValue)) to .xcdev.yml for Xcode's formatter, which indents with 2 spaces "
-                + "unless the project adds a .swift-format file, or \(line(FormatReport.noTool)) if the project has no formatter"
+            next = "add \(line(FormatterKind.appleSwiftFormat.rawValue)) to .xcdev.yml for Xcode's formatter, "
+                + "which indents with 2 spaces unless the project adds a .swift-format file, "
+                + "or \(line(FormatReport.noTool)) if the project has no formatter"
         } else {
             next = configured.map(\.configFile).joined(separator: " and ") + " found: add "
-                + configured.map { line($0.rawValue) }.joined(separator: " or ") + " to .xcdev.yml, whichever the project uses"
+                + configured.map { line($0.rawValue) }.joined(separator: " or ")
+                + " to .xcdev.yml, whichever the project uses"
         }
         return XcdError(.notConfigured, "format is not set up for this project", next: next)
     }
 
     func report(_ tool: String, _ target: QualityTarget, check: Bool, in ctx: WorktreeContext) -> FormatReport {
-        FormatReport(tool: tool, scope: target.scope, base: target.base, files: target.files.count, check: check, worktree: ctx.state.name)
+        FormatReport(tool: tool, scope: target.scope, base: target.base, files: target.files.count, check: check,
+                     worktree: ctx.state.name)
     }
 }
 
@@ -92,20 +97,24 @@ extension FormatService {
 
     /// The formatter on the files in scope: the lines the change touched in the default scope, and whole files
     /// otherwise. Each file is one formatter process, or one per range with SwiftFormat.
-    func formatter(_ named: Named, _ target: QualityTarget, check: Bool, in ctx: WorktreeContext) async throws -> FormatReport {
+    func formatter(_ named: Named, _ target: QualityTarget, check: Bool,
+                   in ctx: WorktreeContext) async throws -> FormatReport {
         var report = report(named.kind.rawValue, target, check: check, in: ctx)
         guard !target.files.isEmpty else { return report.nothingInScope(under: target.paths.prefixes) }
         let root = ctx.location.worktreeRoot
         let place = FormatterLocator(tools: host.locator, runner: host.runner)
-        let developerDir = try await place.developerDir(for: named.kind, path: named.path, pinned: ctx.xcode, spec: ctx.config.xcode)
-        guard let executable = await place.locate(named.kind, path: named.path, worktreeRoot: root, developerDir: developerDir) else {
+        let developerDir = try await place.developerDir(for: named.kind, path: named.path, pinned: ctx.xcode,
+                                                        spec: ctx.config.xcode)
+        guard let executable = await place.locate(named.kind, path: named.path, worktreeRoot: root,
+                                                  developerDir: developerDir) else {
             throw FormatterLocator.missing(named.kind, path: named.path)
         }
         let started = host.now()
         let scratch = try ScratchFolder.create(for: Self.section, removedBy: host.interrupts)
         defer { scratch.remove() }
         let tool: any FormatterTool = named.kind == .swiftFormat
-            ? SwiftFormatTool(runner: host.runner, executable: executable, args: named.args, worktreeRoot: root, scratch: scratch)
+            ? SwiftFormatTool(runner: host.runner, executable: executable, args: named.args, worktreeRoot: root,
+                              scratch: scratch)
             : AppleSwiftFormatTool(runner: host.runner, executable: executable, args: named.args, worktreeRoot: root)
         let one = FileFormatter(tool: tool, worktreeRoot: root, check: check, interrupts: host.interrupts)
         let (files, failure) = await each(target.files) { file in try await formatted(file, by: one, in: target, root) }
@@ -119,7 +128,8 @@ extension FormatService {
 
     /// `file` formatted, or listed as one that could not be processed when git cannot say which of its lines changed.
     /// That is the file's failure and not the command's: the other files are still formatted.
-    func formatted(_ file: ScopedFile, by one: FileFormatter, in target: QualityTarget, _ root: String) async throws -> FormattedFile {
+    func formatted(_ file: ScopedFile, by one: FileFormatter, in target: QualityTarget,
+                   _ root: String) async throws -> FormattedFile {
         let changed: ChangedPart
         do {
             changed = try await part(of: file, in: target, root)
@@ -140,7 +150,9 @@ extension FormatService {
     /// `work` on each file, up to `atOnce` at a time. The results are in the files' order. Once a file's work throws,
     /// no further file is started, and the ones under way are let finish: a file whose formatter already answered may
     /// still be written, and what was written has to be known. `failure` is the first error thrown.
-    func each(_ files: [ScopedFile], _ work: @escaping @Sendable (ScopedFile) async throws -> FormattedFile) async -> (done: [FormattedFile], failure: (any Error)?) {
+    func each(
+        _ files: [ScopedFile], _ work: @escaping @Sendable (ScopedFile) async throws -> FormattedFile
+    ) async -> (done: [FormattedFile], failure: (any Error)?) {
         await withTaskGroup(of: (Int, Result<FormattedFile, any Error>).self) { group in
             var results = [FormattedFile?](repeating: nil, count: files.count)
             var waiting = Array(files.indices.reversed())
@@ -203,7 +215,9 @@ extension FormatReport {
     /// was left alone.
     mutating func fill(from files: [FormattedFile], tool: String) {
         changed = files.compactMap { file in file.lines.map { Changed(file: file.path, lines: $0) } }
-        failed = files.compactMap { file in file.failure.map { Failed(file: file.path, message: $0.joined(separator: "\n")) } }
+        failed = files.compactMap { file in
+            file.failure.map { Failed(file: file.path, message: $0.joined(separator: "\n")) }
+        }
         var said: [String] = []
         for line in files.flatMap(\.said) where !said.contains(line) { said.append(line) }
         notes = LintReport.toolNotes(said, from: tool) + files.compactMap(\.note)
@@ -219,7 +233,8 @@ extension FormatService {
         guard checking else { return run }
         guard let check else {
             throw XcdError(.notConfigured, "this project's format command has no check: format.check is not set",
-                           next: "add `check:` beside `run:` under `format:` in .xcdev.yml: a command that reports what `run` would change and rewrites nothing")
+                           next: "add `check:` beside `run:` under `format:` in .xcdev.yml: a command that reports "
+                               + "what `run` would change and rewrites nothing")
         }
         return check
     }
@@ -228,9 +243,10 @@ extension FormatService {
     /// files. With `--all` and no paths it is handed no files and covers the project its own way. xcd reads the
     /// files in scope before and after a `run`, and lists the ones that differ. A `run` that could not be run to its
     /// end (the shell's 126 or 127, or the timeout) may have rewritten files before that: its error names them.
-    func ownCommand(_ command: String, _ target: QualityTarget, check: Bool, in ctx: WorktreeContext) async throws -> FormatReport {
-        var report = FormatReport(tool: LintService.firstLine(of: command), scope: target.scope == .all ? .all : .files, base: target.base,
-                                  files: target.files.count, check: check, worktree: ctx.state.name)
+    func ownCommand(_ command: String, _ target: QualityTarget, check: Bool,
+                    in ctx: WorktreeContext) async throws -> FormatReport {
+        var report = FormatReport(tool: LintService.firstLine(of: command), scope: target.scope == .all ? .all : .files,
+                                  base: target.base, files: target.files.count, check: check, worktree: ctx.state.name)
         guard !target.files.isEmpty else { return report.nothingInScope(under: target.paths.prefixes) }
         let root = ctx.location.worktreeRoot
         let handed = target.scope == .all && target.paths.isEmpty ? [] : target.files.map(\.path)
@@ -245,7 +261,8 @@ extension FormatService {
             throw Self.naming(before?.changed(in: root) ?? [], in: error)
         }
         report.changed = (before?.changed(in: root) ?? []).map { FormatReport.Changed(file: $0, lines: nil) }
-        report.notes = [CommandTool.unnamedFilesNote(command, section: Self.section, files: handed.count, key: tool.key)].compactMap { $0 }
+        let note = CommandTool.unnamedFilesNote(command, section: Self.section, files: handed.count, key: tool.key)
+        report.notes = [note].compactMap { $0 }
         report.exitCode = result.exitCode
         report.output = result.output
         report.log = result.log

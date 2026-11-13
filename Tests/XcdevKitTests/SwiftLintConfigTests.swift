@@ -31,9 +31,11 @@ import Testing
         #expect(config("excluded:\n").searchesStateFolder)
     }
 
-    @Test(arguments: ["excluded:\n  - .xcdev\n", "excluded:\n  - .xcdev/\n", "excluded:\n  - ./.xcdev\n", "excluded:\n  - \".xcdev\"\n",
-                      "excluded: [Pods, .xcdev]\n", "excluded: .xcdev\n", "excluded:\n  - .xcdev/*\n", "excluded:\n  - .xcdev/**\n",
-                      "excluded:\n  - .xc*\n", "excluded:\n  - '.*'\n", "excluded:\n- Pods\n- .xcdev\n"])
+    @Test(arguments: [
+        "excluded:\n  - .xcdev\n", "excluded:\n  - .xcdev/\n", "excluded:\n  - ./.xcdev\n",
+        "excluded:\n  - \".xcdev\"\n", "excluded: [Pods, .xcdev]\n", "excluded: .xcdev\n", "excluded:\n  - .xcdev/*\n",
+        "excluded:\n  - .xcdev/**\n", "excluded:\n  - .xc*\n", "excluded:\n  - '.*'\n", "excluded:\n- Pods\n- .xcdev\n",
+    ])
     func anExclusionThatCoversTheFolderKeepsSwiftLintOut(yaml: String) {
         #expect(!config(yaml).searchesStateFolder)
         #expect(config(yaml).excludingStateFolder == nil, "nothing to add")
@@ -41,7 +43,8 @@ import Testing
 
     @Test func excludingPartOfTheFolderLeavesTheRestSearched() {
         #expect(config("excluded:\n  - .xcdev/DerivedData\n").searchesStateFolder)
-        #expect(config("type_name:\n  excluded:\n    - .xcdev\n").searchesStateFolder, "a rule's own list of names, not paths")
+        #expect(config("type_name:\n  excluded:\n    - .xcdev\n").searchesStateFolder,
+                "a rule's own list of names, not paths")
     }
 
     @Test func anIncludedListDecidesWhatIsSearched() {
@@ -115,19 +118,26 @@ import Testing
 
     @Test func aListOnOneLineGetsTheFolderBeforeItsBracket() {
         #expect(config("excluded: [Pods, build]\n").excludingStateFolder == "excluded: [Pods, build, .xcdev]\n")
-        #expect(config("excluded: [ Pods ]  # generated\n").excludingStateFolder == "excluded: [ Pods, .xcdev ]  # generated\n")
-        #expect(config("excluded: []\nline_length: 120\n").excludingStateFolder == "excluded: [.xcdev]\nline_length: 120\n")
-        #expect(config("excluded: [Pods] # see [docs]\n").excludingStateFolder == "excluded: [Pods, .xcdev] # see [docs]\n")
+        #expect(config("excluded: [ Pods ]  # generated\n").excludingStateFolder
+                == "excluded: [ Pods, .xcdev ]  # generated\n")
+        #expect(config("excluded: []\nline_length: 120\n").excludingStateFolder
+                == "excluded: [.xcdev]\nline_length: 120\n")
+        #expect(config("excluded: [Pods] # see [docs]\n").excludingStateFolder
+                == "excluded: [Pods, .xcdev] # see [docs]\n")
     }
 
     @Test func anEmptyListGetsItsFirstItem() {
-        #expect(config("excluded:\nline_length: 120\n").excludingStateFolder == "excluded:\n  - .xcdev\nline_length: 120\n")
+        #expect(config("excluded:\nline_length: 120\n").excludingStateFolder
+                == "excluded:\n  - .xcdev\nline_length: 120\n")
     }
 
     @Test func aConfigWithoutTheListGetsOneAtItsEnd() {
-        #expect(config("disabled_rules:\n  - todo\n").excludingStateFolder == "disabled_rules:\n  - todo\n\nexcluded:\n  - .xcdev\n")
-        #expect(config("disabled_rules:\n  - todo").excludingStateFolder == "disabled_rules:\n  - todo\n\nexcluded:\n  - .xcdev\n")
-        #expect(config("disabled_rules:\n  - todo\n\n").excludingStateFolder == "disabled_rules:\n  - todo\n\nexcluded:\n  - .xcdev\n")
+        #expect(config("disabled_rules:\n  - todo\n").excludingStateFolder
+                == "disabled_rules:\n  - todo\n\nexcluded:\n  - .xcdev\n")
+        #expect(config("disabled_rules:\n  - todo").excludingStateFolder
+                == "disabled_rules:\n  - todo\n\nexcluded:\n  - .xcdev\n")
+        #expect(config("disabled_rules:\n  - todo\n\n").excludingStateFolder
+                == "disabled_rules:\n  - todo\n\nexcluded:\n  - .xcdev\n")
         #expect(config("").excludingStateFolder == "excluded:\n  - .xcdev\n")
         // A rule's own `excluded` is not the list of paths.
         #expect(config("type_name:\n  excluded:\n    - Widget\n").excludingStateFolder
@@ -137,19 +147,23 @@ import Testing
     @Test func windowsLineEndingsAreKept() {
         #expect(config("excluded:\r\n  - Pods\r\nline_length: 120\r\n").excludingStateFolder
                 == "excluded:\r\n  - Pods\r\n  - .xcdev\r\nline_length: 120\r\n")
-        #expect(config("line_length: 120\r\n").excludingStateFolder == "line_length: 120\r\n\r\nexcluded:\r\n  - .xcdev\r\n")
+        #expect(config("line_length: 120\r\n").excludingStateFolder
+                == "line_length: 120\r\n\r\nexcluded:\r\n  - .xcdev\r\n")
     }
 
     /// Layouts the edit doesn't know. It gives nothing rather than a file that reads differently, and the caller
     /// asks for the line to be added by hand.
-    @Test(arguments: ["excluded: Pods\n", "excluded: [Pods,\n  build]\n", "excluded: [Pods, build,]\n", "\"excluded\":\n  - Pods\n",
-                      "excluded: &generated\n  - Pods\n"])
+    @Test(arguments: [
+        "excluded: Pods\n", "excluded: [Pods,\n  build]\n", "excluded: [Pods, build,]\n", "\"excluded\":\n  - Pods\n",
+        "excluded: &generated\n  - Pods\n",
+    ])
     func aLayoutItCannotEditSafelyIsLeftForAPerson(yaml: String) {
         #expect(config(yaml).searchesStateFolder)
         #expect(config(yaml).excludingStateFolder == nil)
     }
 
-    /// SwiftLint warns about a config it can't read, at most, and carries on with its defaults: everything is searched.
+    /// SwiftLint warns about a config it can't read, at most, and carries on with its defaults: everything is
+    /// searched.
     @Test(arguments: ["excluded: [\n", "- Pods\n- .xcdev\n", "just text\n"])
     func aConfigSwiftLintCannotReadCountsAsNoConfig(yaml: String) {
         #expect(config(yaml).searchesStateFolder)
@@ -166,7 +180,8 @@ import Testing
         let found = try #require(SwiftLintConfig.load(in: root))
         #expect(found.path == root + "/.swiftlint.yml" && found.searchesStateFolder)
         #expect(try found.excludeStateFolder())
-        #expect(try String(contentsOfFile: root + "/.swiftlint.yml", encoding: .utf8) == "excluded:\n  - Pods\n  - .xcdev\n")
+        #expect(try String(contentsOfFile: root + "/.swiftlint.yml", encoding: .utf8)
+                == "excluded:\n  - Pods\n  - .xcdev\n")
 
         let again = try #require(SwiftLintConfig.load(in: root))
         #expect(!again.searchesStateFolder)

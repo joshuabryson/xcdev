@@ -16,7 +16,8 @@ extension InitPlan {
             guard InitPlanner.keys.contains(key) else {
                 let close = Suggest.closest(to: key, in: InitPlanner.keys, limit: 1)
                 throw XcdError(.configInvalid, "'\(key)' is not an init key",
-                               next: (close.first.map { "did you mean '\($0)'? " } ?? "") + "`xcd init --plan` lists this project's decisions")
+                               next: (close.first.map { "did you mean '\($0)'? " } ?? "")
+                                   + "`xcd init --plan` lists this project's decisions")
             }
             guard let choice = choices.first(where: { $0.key == key }) else {
                 throw XcdError(.configInvalid, "\(key) does not apply to this project",
@@ -46,6 +47,23 @@ extension InitPlan {
     /// The .xcdev.yml for `answers`. The YAML always passes `ConfigLoader.parse`.
     public func config(answers: [String: String]) throws -> GeneratedConfig {
         let chosen = try resolve(answers)
+        let picked = InitConfigChoices(project: chosen["project"] ?? detected.container,
+                                       xcode: chosen["xcode"].flatMap { $0 == "system" ? nil : $0 },
+                                       app: chosen["schemes.app"], test: chosen["schemes.test"],
+                                       devices: chosenDevices(chosen))
+        let lines = picked.yamlLines
+        let yaml = lines.joined(separator: "\n") + "\n"
+        do {
+            _ = try ConfigLoader.parse(main: yaml)
+        } catch {
+            throw XcdError(.internalError, "xcd init generated an invalid .xcdev.yml",
+                           next: "this is a bug in xcd; please report it", details: ["\(error)"] + lines)
+        }
+        return GeneratedConfig(yaml: yaml, summary: picked.summary)
+    }
+
+    /// The devices `chosen` keeps, in the order they are written. The first is the default device.
+    func chosenDevices(_ chosen: [String: String]) -> [(name: String, spec: DeviceSpec)] {
         var devices: [(name: String, spec: DeviceSpec)] = []
         if let primary {
             if primary == .mac {
@@ -60,24 +78,37 @@ extension InitPlan {
                 devices.append(("mac", DeviceSpec(platform: "macOS")))
             } else {
                 let phone = role == .watch && devices.contains { $0.name == DeviceRole.iphone.rawValue }
-                devices.append((role.rawValue, DeviceSpec(type: value, runtime: "latest", pairWith: phone ? "iphone" : nil)))
+                devices.append((role.rawValue, DeviceSpec(type: value, runtime: "latest",
+                                                           pairWith: phone ? "iphone" : nil)))
             }
         }
-        var defaultDevice = devices.first?.name
         if primary == nil, !devices.isEmpty, !devices.contains(where: { $0.name == "mac" }) {
             // A package that builds on this Mac keeps the Mac as its default once it has devices.
             devices.insert(("mac", DeviceSpec(platform: "macOS")), at: 0)
-            defaultDevice = "mac"
         }
-        let xcode = chosen["xcode"].flatMap { $0 == "system" ? nil : $0 }
-        let project = chosen["project"] ?? detected.container
-        let app = chosen["schemes.app"]
-        let test = chosen["schemes.test"]
+        return devices
+    }
+}
 
-        var lines = ["# xcdev project configuration, written by `xcd init`.",
-                     "# Explain any key with `xcd config explain <key>`; walkthrough: `xcd guide setup`.",
-                     "version: 1",
-                     "project: " + YAMLText.quote(project)]
+/// What a generated .xcdev.yml says: the answers, resolved.
+struct InitConfigChoices {
+    let project: String
+    let xcode: String?
+    let app: String?
+    let test: String?
+    /// In the order they are written. The first is the default device.
+    let devices: [(name: String, spec: DeviceSpec)]
+
+    var defaultDevice: String? { devices.first?.name }
+
+    /// The file's lines, without their line breaks.
+    var yamlLines: [String] {
+        var lines = [
+            "# xcdev project configuration, written by `xcd init`.",
+            "# Explain any key with `xcd config explain <key>`; walkthrough: `xcd guide setup`.",
+            "version: 1",
+            "project: " + YAMLText.quote(project),
+        ]
         if let xcode { lines.append("xcode: " + YAMLText.quote(xcode)) }
         if app != nil || test != nil {
             lines.append("schemes:")
@@ -88,23 +119,25 @@ extension InitPlan {
         if !devices.isEmpty {
             lines.append("devices:")
             for (name, spec) in devices {
-                var fields: [String] = []
-                if let type = spec.type { fields.append("type: " + YAMLText.quote(type)) }
-                if let runtime = spec.runtime { fields.append("runtime: " + runtime) }
-                if let platform = spec.platform { fields.append("platform: " + platform) }
-                if let pair = spec.pairWith { fields.append("pairWith: " + pair) }
-                lines.append("  \(name): { " + fields.joined(separator: ", ") + " }")
+                lines.append("  \(name): { " + Self.fields(of: spec).joined(separator: ", ") + " }")
             }
         }
         lines += ["ui:", "  media:", "    dir: " + YAMLText.quote(XcdevConfig.defaultMediaDir)]
-        let yaml = lines.joined(separator: "\n") + "\n"
-        do {
-            _ = try ConfigLoader.parse(main: yaml)
-        } catch {
-            throw XcdError(.internalError, "xcd init generated an invalid .xcdev.yml", next: "this is a bug in xcd; please report it",
-                           details: ["\(error)"] + lines)
-        }
+        return lines
+    }
 
+    /// A device's keys, in the order they are written.
+    static func fields(of spec: DeviceSpec) -> [String] {
+        var fields: [String] = []
+        if let type = spec.type { fields.append("type: " + YAMLText.quote(type)) }
+        if let runtime = spec.runtime { fields.append("runtime: " + runtime) }
+        if let platform = spec.platform { fields.append("platform: " + platform) }
+        if let pair = spec.pairWith { fields.append("pairWith: " + pair) }
+        return fields
+    }
+
+    /// One line per section, for the init report.
+    var summary: [String] {
         let deviceSummary = devices.map { name, spec -> String in
             var text = "\(name)=" + (spec.type ?? "macOS")
             if name == defaultDevice { text += " (default)" }
@@ -113,9 +146,10 @@ extension InitPlan {
         }
         var summary = ["project: \(project)"]
         if app != nil || test != nil { summary.append("schemes: app=\(app ?? "-") test=\(test ?? "-")") }
-        summary.append("devices: " + (devices.isEmpty ? "none (the package builds and tests on this Mac)" : deviceSummary.joined(separator: ", ")))
+        summary.append("devices: " + (devices.isEmpty ? "none (the package builds and tests on this Mac)"
+                                                        : deviceSummary.joined(separator: ", ")))
         summary.append("xcode: " + (xcode.map { "\($0) (pinned)" } ?? "system (the Xcode xcode-select points to)"))
-        return GeneratedConfig(yaml: yaml, summary: summary)
+        return summary
     }
 }
 

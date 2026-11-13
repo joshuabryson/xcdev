@@ -3,7 +3,8 @@ import Foundation
 /// The look `xcd open` makes for a route's `expect`: the runner's wait, with its two ways of
 /// not finding the element kept apart from a runner that cannot be used.
 extension UIService: ArrivalLooking {
-    public func look(for target: String, timeout: Duration, device: String, in ctx: inout WorktreeContext) async throws -> ArrivalSight {
+    public func look(for target: String, timeout: Duration, device: String,
+                     in ctx: inout WorktreeContext) async throws -> ArrivalSight {
         let options = UIOptions(device: device, bundle: nil, system: false, role: nil, index: nil, timeout: timeout)
         let request = try targetRequest(target, gone: false, options, in: ctx)
         let exchange = RunnerExchange(path: RunnerProtocol.waitPath, request: request, what: "wait", resend: true)

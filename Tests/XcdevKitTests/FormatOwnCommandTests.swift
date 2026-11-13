@@ -8,10 +8,12 @@ import XcdevTestSupport
 /// names the files that have such blanks and exits 1 when there are any.
 @Suite struct FormatOwnCommandTests {
     static let strip = #"for f in "$@"; do sed -i '' -e 's/[[:space:]]*$//' "$f"; done"#
-    static let check = #"bad=0; for f in "$@"; do if grep -q '[[:space:]]$' "$f"; then echo "$f needs formatting"; bad=1; fi; done; exit $bad"#
+    static let check = #"bad=0; for f in "$@"; do if grep -q '[[:space:]]$' "$f"; "#
+        + #"then echo "$f needs formatting"; bad=1; fi; done; exit $bad"#
 
     static func config(run: String, check: String? = nil) -> String {
-        "version: 1\nproject: App.xcodeproj\nformat:\n  run: |\n    \(run)\n" + (check.map { "  check: |\n    \($0)\n" } ?? "")
+        "version: 1\nproject: App.xcodeproj\nformat:\n  run: |\n    \(run)\n"
+            + (check.map { "  check: |\n    \($0)\n" } ?? "")
     }
 
     let formatters = FakeFormatters()
@@ -25,10 +27,14 @@ import XcdevTestSupport
 
         #expect(report.tool == Self.strip && report.scope == .files)                 // a command sees whole files
         #expect(report.base == "main" && report.baseCommit == project.fork && report.files == 2)
-        #expect(try project.read("Sources/App/A.swift") == "struct A {\n    let a = 1\n    let b = 2\n    func f() {\n\t\tlet c = 3\n    }\n    let d = 40\n}\n")
-        #expect(report.changed == [FormatReport.Changed(file: "Sources/App/A.swift", lines: nil)])   // C had no such blanks
+        #expect(try project.read("Sources/App/A.swift")
+                == "struct A {\n    let a = 1\n    let b = 2\n    func f() {\n\t\tlet c = 3\n    }\n"
+                + "    let d = 40\n}\n")
+        // C had no such blanks.
+        #expect(report.changed == [FormatReport.Changed(file: "Sources/App/A.swift", lines: nil)])
         #expect(report.exitCode == 0 && report.failure == nil && report.notes.isEmpty)
-        #expect(report.text == "format: 1 file reformatted  tool=\(Self.strip)  files=2  base=main  0.0s\nSources/App/A.swift")
+        #expect(report.text
+                == "format: 1 file reformatted  tool=\(Self.strip)  files=2  base=main  0.0s\nSources/App/A.swift")
         #expect(report.log?.hasSuffix("-format.log") == true)
         #expect(formatters.runs.isEmpty)
         let again = try await project.service(formatters).format(FormatOptions(), in: ctx)
@@ -45,9 +51,11 @@ import XcdevTestSupport
 
         #expect(try project.read("Sources/App/A.swift") == changed)
         #expect(report.check && report.exitCode == 1 && report.changed.isEmpty)
-        #expect(report.failure?.code == .formatFailed && report.failure?.message == "the project's check command exited 1")
+        #expect(report.failure?.code == .formatFailed
+                && report.failure?.message == "the project's check command exited 1")
         #expect(Renderer.report(report, command: "format", format: .text) == """
-        format: failed  tool=bad=0; for f in "$@"; do if grep -q '[[:space:]]$' "$f"; then echo "$f needs formatting"; bad=1; fi; done; exit $bad  files=2  base=main  0.0s
+        format: failed  tool=bad=0; for f in "$@"; do if grep -q '[[:space:]]$' "$f"; \
+        then echo "$f needs formatting"; bad=1; fi; done; exit $bad  files=2  base=main  0.0s
         Sources/App/A.swift needs formatting
         next: run `xcd format` to reformat, then `xcd format --check` again
         """)
@@ -62,10 +70,13 @@ import XcdevTestSupport
         defer { project.project.remove() }
         try project.change()
         let ctx = try await project.context()
-        let error = await #expect(throws: XcdError.self) { _ = try await project.service(formatters).format(FormatOptions(check: true), in: ctx) }
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await project.service(formatters).format(FormatOptions(check: true), in: ctx)
+        }
         #expect(error?.code == .notConfigured && error?.code.exitCode == 2)
         #expect(error?.message == "this project's format command has no check: format.check is not set")
-        #expect(error?.next == "add `check:` beside `run:` under `format:` in .xcdev.yml: a command that reports what `run` would change and rewrites nothing")
+        #expect(error?.next == "add `check:` beside `run:` under `format:` in .xcdev.yml: "
+                + "a command that reports what `run` would change and rewrites nothing")
         #expect(!FileManager.default.fileExists(atPath: project.root + "/ran"))
         #expect(try project.read("Sources/App/A.swift").contains("let d = 40  \n"))
     }
@@ -80,9 +91,10 @@ import XcdevTestSupport
         let ctx = try await project.context()
         let report = try await project.service(formatters).format(FormatOptions(all: true), in: ctx)
         #expect(report.scope == .all && report.base == nil && report.files == 3)
-        #expect(report.output == "0 files\n" && report.notes.isEmpty)                // none in scope to hand over, so no note
+        #expect(report.output == "0 files\n" && report.notes.isEmpty)  // none in scope to hand over, so no note
         #expect(report.changed == [FormatReport.Changed(file: "Sources/App/B.swift", lines: nil)])
-        let narrowed = try await project.service(formatters).format(FormatOptions(paths: ["Sources"], all: true), in: ctx)
+        let narrowed = try await project.service(formatters).format(FormatOptions(paths: ["Sources"], all: true),
+                                                                    in: ctx)
         #expect(narrowed.output == "3 files\n")
     }
 
@@ -92,10 +104,17 @@ import XcdevTestSupport
         try project.change()
         let ctx = try await project.context()
         let ran = try await project.service(formatters).format(FormatOptions(), in: ctx)
-        #expect(ran.notes == [#"format.run has no "$@", so the command did not get the 2 files in scope; write "$@" where the files go"#])
+        #expect(ran.notes == [
+            #"format.run has no "$@", so the command did not get the 2 files in scope; "#
+                + #"write "$@" where the files go"#,
+        ])
         let checked = try await project.service(formatters).format(FormatOptions(check: true), in: ctx)
-        #expect(checked.notes == [#"format.check has no "$@", so the command did not get the 2 files in scope; write "$@" where the files go"#])
-        #expect(checked.failure == nil && checked.text.hasPrefix("format: passed  tool=true  files=2  base=main  0.0s\nnote: format.check has no"))
+        #expect(checked.notes == [
+            #"format.check has no "$@", so the command did not get the 2 files in scope; "#
+                + #"write "$@" where the files go"#,
+        ])
+        #expect(checked.failure == nil && checked.text.hasPrefix("format: passed  tool=true  files=2  base=main  0.0s\n"
+                                                                 + "note: format.check has no"))
     }
 
     @Test func aCommandThatFailsIsFormatFailedAndWhatItRewroteIsStillListed() async throws {
@@ -104,7 +123,8 @@ import XcdevTestSupport
         try project.change()
         let ctx = try await project.context()
         let report = try await project.service(formatters).format(FormatOptions(), in: ctx)
-        #expect(report.exitCode == 3 && report.failure?.code == .formatFailed && report.failure?.message == "the project's format command exited 3")
+        #expect(report.exitCode == 3 && report.failure?.code == .formatFailed
+                && report.failure?.message == "the project's format command exited 3")
         #expect(report.changed.map(\.file) == ["Sources/App/A.swift"] && report.output == "broke\n")
         #expect(report.text.hasPrefix("format: failed  tool="))
         #expect(report.text.hasSuffix("\nbroke\nSources/App/A.swift"))
@@ -115,7 +135,8 @@ import XcdevTestSupport
         defer { project.project.remove() }
         let ctx = try await project.context()
         let report = try await project.service(formatters).format(FormatOptions(), in: ctx)
-        #expect(report.text == "format: no Swift files changed since main  tool=touch ran\nnote: `xcd format --all` formats the whole project")
+        #expect(report.text == "format: no Swift files changed since main  tool=touch ran\n"
+                + "note: `xcd format --all` formats the whole project")
         #expect(!FileManager.default.fileExists(atPath: project.root + "/ran") && report.exitCode == nil)
     }
 }

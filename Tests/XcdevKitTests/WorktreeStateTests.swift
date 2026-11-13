@@ -6,12 +6,13 @@ import Testing
     let base = FileManager.default.temporaryDirectory.appendingPathComponent("xcd-state-\(UUID().uuidString)").path
 
     func sampleState(name: String = "feat", root: String = "/p") -> WorktreeState {
-        WorktreeState(id: UUID().uuidString, name: name, project: "App", projectRoot: root, path: base + "/" + name,
-                      branch: name, xcode: XcodeInstall(path: "/Applications/Xcode.app", version: "27.0", build: "27A266a"),
-                      devices: ["iphone": ProvisionedDevice(udid: "U", deviceType: "iPhone 18 Pro",
-                                                            deviceTypeIdentifier: "t", runtime: "iOS 27.0",
-                                                            runtimeIdentifier: "r")],
-                      status: .ready, createdAt: Date(timeIntervalSince1970: 1_790_040_000))
+        let phone = ProvisionedDevice(udid: "U", deviceType: "iPhone 18 Pro", deviceTypeIdentifier: "t",
+                                      runtime: "iOS 27.0", runtimeIdentifier: "r")
+        return WorktreeState(id: UUID().uuidString, name: name, project: "App", projectRoot: root,
+                             path: base + "/" + name, branch: name,
+                             xcode: XcodeInstall(path: "/Applications/Xcode.app", version: "27.0", build: "27A266a"),
+                             devices: ["iphone": phone], status: .ready,
+                             createdAt: Date(timeIntervalSince1970: 1_790_040_000))
     }
 
     @Test func globalPathsHonorXcdevHome() {
@@ -20,10 +21,10 @@ import Testing
     }
 
     @Test func worktreePathsLayout() {
-        let p = WorktreePaths(root: "/w")
-        #expect(p.stateFile == "/w/.xcdev/worktree.json")
-        #expect(p.derivedData == "/w/.xcdev/DerivedData")
-        #expect(p.sourcePackages == "/w/.xcdev/SourcePackages")
+        let paths = WorktreePaths(root: "/w")
+        #expect(paths.stateFile == "/w/.xcdev/worktree.json")
+        #expect(paths.derivedData == "/w/.xcdev/DerivedData")
+        #expect(paths.sourcePackages == "/w/.xcdev/SourcePackages")
     }
 
     @Test func stateRoundTripsAndSelfIgnores() throws {

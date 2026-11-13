@@ -40,7 +40,8 @@ struct FileFormatter: Sendable {
     /// A file's bytes as text, the mark taken off explicitly. Nil when they are not valid UTF-8.
     static func decode(_ data: Data, url: URL) -> Source? {
         let hasMark = data.starts(with: byteOrderMark)
-        guard let text = String(data: hasMark ? data.dropFirst(byteOrderMark.count) : data, encoding: .utf8) else { return nil }
+        let body = hasMark ? data.dropFirst(byteOrderMark.count) : data
+        guard let text = String(data: body, encoding: .utf8) else { return nil }
         return Source(url: url, data: data, text: text, hasMark: hasMark)
     }
 
@@ -77,7 +78,9 @@ struct FileFormatter: Sendable {
     /// otherwise. An answer for a whole file, with no ranges, has nothing to be held against.
     func take(_ answer: String, for ranges: [LineRange]?, of source: Source, _ file: FormattedFile) -> FormattedFile {
         guard let formatted = Self.change(answer, to: source.text) else { return file }
-        if let ranges, !Self.holds(formatted, linesOutside: reach(of: ranges), of: source.text) { return failed(file, [Self.reachedPast(ranges)]) }
+        if let ranges, !Self.holds(formatted, linesOutside: reach(of: ranges), of: source.text) {
+            return failed(file, [Self.reachedPast(ranges)])
+        }
         return write(formatted, over: source, file)
     }
 
@@ -98,8 +101,8 @@ struct FileFormatter: Sendable {
     /// Why a file with a carriage return is not formatted by lines. Both formatters damage such a file around the
     /// range they are given: swift-format takes the indentation off the range's first line, and SwiftFormat takes
     /// the line ending off the line above it.
-    static let windowsEndings = "has Windows line endings (CRLF), and a formatter given lines of such a file damages the lines "
-        + "around them, so it was left as it was; `xcd format --files` formats the file whole"
+    static let windowsEndings = "has Windows line endings (CRLF), and a formatter given lines of such a file damages "
+        + "the lines around them, so it was left as it was; `xcd format --files` formats the file whole"
 
     /// The file with the formatter's change: listed, and written unless this is a check. Before writing, the file is
     /// read again: when it is no longer what the formatter was given, it is left alone and the result says so. The
@@ -118,13 +121,15 @@ struct FileFormatter: Sendable {
         let ran = interrupts.perform {
             current = try? Data(contentsOf: source.url)
             guard current == source.data else { return }
-            do { try ((source.hasMark ? Self.byteOrderMark : Data()) + Data(formatted.utf8)).write(to: source.url, options: .atomic) } catch { failure = error }
+            let bytes = (source.hasMark ? Self.byteOrderMark : Data()) + Data(formatted.utf8)
+            do { try bytes.write(to: source.url, options: .atomic) } catch { failure = error }
         }
         if let failure { return failed(file, ["could not be written: \(failure.localizedDescription)"]) }
         if ran, current == source.data {
             file.lines = diff.newLines
         } else {
-            file.note = "\(file.path) \(ran ? "changed while it was being formatted" : "was not written, because xcd was interrupted"), so it was left as it was"
+            let why = ran ? "changed while it was being formatted" : "was not written, because xcd was interrupted"
+            file.note = "\(file.path) \(why), so it was left as it was"
         }
         return file
     }
@@ -134,13 +139,15 @@ struct FileFormatter: Sendable {
     /// the result says how many more the log holds.
     func failed(_ file: FormattedFile, _ lines: [String]) -> FormattedFile {
         var file = file
-        let roots = Set([worktreeRoot, Paths.canonical(worktreeRoot), "/private" + worktreeRoot]).sorted { $0.count > $1.count }
+        let roots = Set([worktreeRoot, Paths.canonical(worktreeRoot), "/private" + worktreeRoot])
+            .sorted { $0.count > $1.count }
         let named = lines.map { line -> String in
             let relative = roots.reduce(line) { $0.replacingOccurrences(of: $1 + "/", with: "") }
             return relative.contains(file.path) ? relative : file.path + ": " + relative
         }
         let more = named.count - Self.mostLines
-        file.failure = Array(named.prefix(Self.mostLines)) + (more > 0 ? ["\(file.path): \(more) more line\(more == 1 ? " is" : "s are") in the log"] : [])
+        let rest = more > 0 ? ["\(file.path): \(more) more line\(more == 1 ? " is" : "s are") in the log"] : []
+        file.failure = Array(named.prefix(Self.mostLines)) + rest
         return file
     }
 }

@@ -52,7 +52,8 @@ public struct RunReport: Reportable {
         let after = DurationText.format(.seconds(exitedAfter ?? 0))
         switch status {
         case .running:
-            lines.append("launched \(bundleId ?? "-")  device=\(targetSummary ?? "-")  pid=\(pid.map(String.init) ?? "-")  running after \(DurationText.format(.seconds(crashWindow)))")
+            lines.append("launched \(bundleId ?? "-")  device=\(targetSummary ?? "-")  "
+                + "pid=\(pid.map(String.init) ?? "-")  running after \(DurationText.format(.seconds(crashWindow)))")
         case .crashed:
             lines.append("app crashed  \(identity) after \(after)")
             if let crash {
@@ -79,9 +80,10 @@ public struct RunReport: Reportable {
     /// The note of a Mac app's launch: every worktree's build of the app has the same bundle id, so they share its
     /// data on this Mac.
     public static func sharedData(of bundleId: String) -> String {
-        "every worktree's build of this app has the bundle id \(bundleId), so they share its data on this Mac: its UserDefaults, "
-            + "its container (~/Library/Containers/\(bundleId)) if it is sandboxed or its Application Support and Caches folders if not, "
-            + "its app group containers, and its keychain items; what a run in one worktree changes, a run in another sees"
+        "every worktree's build of this app has the bundle id \(bundleId), so they share its data on this Mac: "
+            + "its UserDefaults, its container (~/Library/Containers/\(bundleId)) if it is sandboxed or its "
+            + "Application Support and Caches folders if not, its app group containers, and its keychain items; "
+            + "what a run in one worktree changes, a run in another sees"
     }
 
     public var failure: XcdError? {
@@ -90,13 +92,15 @@ public struct RunReport: Reportable {
         case .running:
             return nil
         case .buildFailed:
-            return XcdError(.buildFailed, build?.failure?.message ?? "build failed", next: "fix the errors and re-run `xcd run`")
+            return XcdError(.buildFailed, build?.failure?.message ?? "build failed",
+                            next: "fix the errors and re-run `xcd run`")
         case .crashed:
             return XcdError(.appCrashed, "the app crashed \(after) after launch",
                             next: "fix the crash (see the frames, app output, and report above), then re-run `xcd run`")
         case .exited:
             return XcdError(.appCrashed, "the app exited \(after) after launch without a crash report",
-                            next: "check the app's output with `xcd logs --app` and its logs with `xcd logs`, then re-run `xcd run`")
+                            next: "check the app's output with `xcd logs --app` and its logs with `xcd logs`, "
+                                + "then re-run `xcd run`")
         }
     }
 }

@@ -14,9 +14,9 @@ public struct Version: Comparable, Sendable, CustomStringConvertible {
     /// Missing trailing components count as zero, so 27 == 27.0.
     public static func < (lhs: Version, rhs: Version) -> Bool {
         for i in 0..<max(lhs.components.count, rhs.components.count) {
-            let a = i < lhs.components.count ? lhs.components[i] : 0
-            let b = i < rhs.components.count ? rhs.components[i] : 0
-            if a != b { return a < b }
+            let left = i < lhs.components.count ? lhs.components[i] : 0
+            let right = i < rhs.components.count ? rhs.components[i] : 0
+            if left != right { return left < right }
         }
         return false
     }

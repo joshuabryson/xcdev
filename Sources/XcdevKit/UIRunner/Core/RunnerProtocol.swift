@@ -59,7 +59,8 @@ public struct TargetRequest: Codable, Sendable, Equatable {
     /// For a tap or a long-press: include the tree as it is afterwards. Nil is false.
     public var tree: Bool?
 
-    public init(bundleId: String?, system: Bool, target: TargetSpec, role: String?, index: Int?, timeout: Double, gone: Bool) {
+    public init(bundleId: String?, system: Bool, target: TargetSpec, role: String?, index: Int?, timeout: Double,
+                gone: Bool) {
         self.bundleId = bundleId
         self.system = system
         self.target = target
@@ -80,13 +81,13 @@ public struct TreeResult: Codable, Sendable, Equatable {
     public var keyboard: Bool
     public var elements: [TreeElement]
     /// On a Mac: whether the app is hidden.
-    public var hidden: Bool? = nil
+    public var hidden: Bool?
     /// On a Mac: the main window's title.
-    public var windowTitle: String? = nil
+    public var windowTitle: String?
     /// On a Mac: how many windows the app has.
-    public var windows: Int? = nil
+    public var windows: Int?
     /// On a Mac: whether the tree was cut at the node or depth cap.
-    public var capped: Bool? = nil
+    public var capped: Bool?
 }
 
 public struct ActionResult: Codable, Sendable, Equatable {
@@ -131,8 +132,8 @@ public struct RunnerFailure: Codable, Sendable, Equatable, Error {
     /// XCTest issues recorded while handling the request.
     public var issues: [String]
 
-    public init(code: String, message: String, candidates: [TreeElement] = [], seen: [String] = [], frame: ScreenRect? = nil,
-                issues: [String] = []) {
+    public init(code: String, message: String, candidates: [TreeElement] = [], seen: [String] = [],
+                frame: ScreenRect? = nil, issues: [String] = []) {
         self.code = code
         self.message = message
         self.candidates = candidates

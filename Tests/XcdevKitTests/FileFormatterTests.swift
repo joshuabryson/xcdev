@@ -39,7 +39,8 @@ struct StubFormatter: FormatterTool {
         StubFormatter { "// formatted\n" + $0.replacingOccurrences(of: "\n  let", with: "\n    let") }
     }
 
-    func formatter(_ tool: StubFormatter = FileFormatterTests.reindent(), check: Bool = false, interrupts: Interrupts = Interrupts()) -> FileFormatter {
+    func formatter(_ tool: StubFormatter = FileFormatterTests.reindent(), check: Bool = false,
+                   interrupts: Interrupts = Interrupts()) -> FileFormatter {
         FileFormatter(tool: tool, worktreeRoot: root, check: check, interrupts: interrupts)
     }
 
@@ -70,7 +71,8 @@ struct StubFormatter: FormatterTool {
         try write()
         let file = try await formatter(check: true).format("Sources/A.swift", .whole)
         #expect(try read() == Self.source)
-        #expect(file.lines == [LineRange(1, 3)])              // the comment would go in before line 1, and lines 2 and 3 would change
+        // The comment would go in before line 1, and lines 2 and 3 would change.
+        #expect(file.lines == [LineRange(1, 3)])
     }
 
     @Test func onlyTheChangedLinesAreHandedToTheFormatter() async throws {
@@ -92,10 +94,12 @@ struct StubFormatter: FormatterTool {
     @Test func aFileThatIsAsTheFormatterWantsItIsNotWritten() async throws {
         defer { cleanUp() }
         try write(Self.formatted)
-        let before = try FileManager.default.attributesOfItem(atPath: root + "/Sources/A.swift")[.systemFileNumber] as? Int
-        let file = try await formatter(StubFormatter(said: ["warning: a rule is unknown"]) { $0 }).format("Sources/A.swift", .whole)
+        let path = root + "/Sources/A.swift"
+        let before = try FileManager.default.attributesOfItem(atPath: path)[.systemFileNumber] as? Int
+        let tool = StubFormatter(said: ["warning: a rule is unknown"]) { $0 }
+        let file = try await formatter(tool).format("Sources/A.swift", .whole)
         #expect(file.lines == nil && file.failure == nil && file.said == ["warning: a rule is unknown"])
-        #expect(try FileManager.default.attributesOfItem(atPath: root + "/Sources/A.swift")[.systemFileNumber] as? Int == before)
+        #expect(try FileManager.default.attributesOfItem(atPath: path)[.systemFileNumber] as? Int == before)
     }
 
     /// SwiftFormat returns such a file with the bad byte replaced by three others. It is never handed over.
@@ -105,7 +109,8 @@ struct StubFormatter: FormatterTool {
         try latin1.write(to: URL(fileURLWithPath: root + "/Sources/A.swift"))
         let tool = Self.reindent()
         let file = try await formatter(tool).format("Sources/A.swift", .whole)
-        #expect(file.failure == ["Sources/A.swift: is not valid UTF-8, so it was not given to the formatter"] && file.lines == nil)
+        #expect(file.failure == ["Sources/A.swift: is not valid UTF-8, so it was not given to the formatter"]
+                && file.lines == nil)
         #expect(tool.jobs.value.isEmpty)
         #expect(try Data(contentsOf: URL(fileURLWithPath: root + "/Sources/A.swift")) == latin1)
     }
@@ -118,20 +123,27 @@ struct StubFormatter: FormatterTool {
         try write(windows)
         let tool = Self.reindent()
         let byLines = try await formatter(tool).format("Sources/A.swift", .lines([LineRange(2, 2)]))
-        #expect(byLines.failure == ["Sources/A.swift: has Windows line endings (CRLF), and a formatter given lines of such a file damages the lines around them, so it was left as it was; `xcd format --files` formats the file whole"])
+        #expect(byLines.failure == [
+            "Sources/A.swift: has Windows line endings (CRLF), and a formatter given lines of such a file damages "
+                + "the lines around them, so it was left as it was; `xcd format --files` formats the file whole",
+        ])
         #expect(tool.jobs.value.isEmpty)
         #expect(try read() == windows)
-        let whole = try await formatter(StubFormatter { $0.replacingOccurrences(of: "\r\n", with: "\n") }).format("Sources/A.swift", .whole)
+        let unix = StubFormatter { $0.replacingOccurrences(of: "\r\n", with: "\n") }
+        let whole = try await formatter(unix).format("Sources/A.swift", .whole)
         #expect(whole.failure == nil && whole.lines == [LineRange(1, 4)])
-        #expect(try read() == Self.source)                                           // written as the formatter returned it
+        #expect(try read() == Self.source)  // written as the formatter returned it
     }
 
     /// The formatter's own lines are kept. swift-format names the file by its full path; SwiftFormat names no file.
     @Test func aFileTheFormatterCouldNotProcessIsLeftAsItWasWithTheFormattersLines() async throws {
         defer { cleanUp() }
         try write()
-        let said = ["\(root)/Sources/A.swift:2:10: error: expected ')' to end parameter clause", "error: Unexpected end of file at 4:1.",
-                    "<unknown>: error: Unable to read configuration for Sources/A.swift: The given data was not valid JSON."]
+        let said = [
+            "\(root)/Sources/A.swift:2:10: error: expected ')' to end parameter clause",
+            "error: Unexpected end of file at 4:1.",
+            "<unknown>: error: Unable to read configuration for Sources/A.swift: The given data was not valid JSON.",
+        ]
         let file = try await formatter(StubFormatter(said: said) { _ in nil }).format("Sources/A.swift", .whole)
         #expect(file.failure == [
             "Sources/A.swift:2:10: error: expected ')' to end parameter clause",
@@ -145,10 +157,12 @@ struct StubFormatter: FormatterTool {
     @Test func beyondFiveLinesTheResultSaysHowManyMoreTheLogHolds() async throws {
         defer { cleanUp() }
         try write()
-        let file = try await formatter(StubFormatter(said: (1...7).map { "error: number \($0)" }) { _ in nil }).format("Sources/A.swift", .whole)
+        let seven = StubFormatter(said: (1...7).map { "error: number \($0)" }) { _ in nil }
+        let file = try await formatter(seven).format("Sources/A.swift", .whole)
         #expect(file.failure?.count == 6 && file.failure?.first == "Sources/A.swift: error: number 1")
         #expect(file.failure?.last == "Sources/A.swift: 2 more lines are in the log")
-        let six = try await formatter(StubFormatter(said: (1...6).map { "error: number \($0)" }) { _ in nil }).format("Sources/A.swift", .whole)
+        let sixLines = StubFormatter(said: (1...6).map { "error: number \($0)" }) { _ in nil }
+        let six = try await formatter(sixLines).format("Sources/A.swift", .whole)
         #expect(six.failure?.last == "Sources/A.swift: 1 more line is in the log")
     }
 
@@ -173,7 +187,8 @@ struct StubFormatter: FormatterTool {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root + "/Sources/A.swift")
         _ = try await formatter().format("Sources/A.swift", .whole)
         #expect(try read() == Self.formatted)
-        #expect(try FileManager.default.attributesOfItem(atPath: root + "/Sources/A.swift")[.posixPermissions] as? Int == 0o755)
+        let attributes = try FileManager.default.attributesOfItem(atPath: root + "/Sources/A.swift")
+        #expect(attributes[.posixPermissions] as? Int == 0o755)
         #expect(try FileManager.default.subpathsOfDirectory(atPath: root).sorted() == ["Sources", "Sources/A.swift"])
     }
 
@@ -184,7 +199,8 @@ struct StubFormatter: FormatterTool {
         #expect(interrupts.handle(SIGINT) == 130)
         let file = try await formatter(interrupts: interrupts).format("Sources/A.swift", .whole)
         #expect(try read() == Self.source)
-        #expect(file.lines == nil && file.note == "Sources/A.swift was not written, because xcd was interrupted, so it was left as it was")
+        #expect(file.lines == nil && file.note == "Sources/A.swift was not written, because xcd was interrupted, "
+                + "so it was left as it was")
     }
 
     /// A folder that takes no new file takes no atomic write. The file is as it was, and the result says why.
@@ -248,14 +264,16 @@ struct StubFormatter: FormatterTool {
         #expect(tidy.lines == nil && tidy.failure == nil)
         #expect(try bytes() == before)
         try writeWithMark()
-        _ = try await formatter(StubFormatter { "\u{FEFF}" + Self.formatted + $0.prefix(0) }).format("Sources/A.swift", .whole)
+        let marked = StubFormatter { "\u{FEFF}" + Self.formatted + $0.prefix(0) }
+        _ = try await formatter(marked).format("Sources/A.swift", .whole)
         #expect(try bytes() == Self.mark + Data(Self.formatted.utf8))
     }
 
     @Test func aFileWithoutAMarkGetsNone() async throws {
         defer { cleanUp() }
         try write()
-        _ = try await formatter(StubFormatter { "\u{FEFF}" + Self.formatted + $0.prefix(0) }).format("Sources/A.swift", .whole)
+        let marked = StubFormatter { "\u{FEFF}" + Self.formatted + $0.prefix(0) }
+        _ = try await formatter(marked).format("Sources/A.swift", .whole)
         #expect(try bytes() == Data(Self.formatted.utf8))
     }
 
@@ -269,7 +287,8 @@ struct StubFormatter: FormatterTool {
         let written = try await formatter().format("Sources/A.swift", .whole)
         #expect(checked.lines == [LineRange(1, 3)] && written.lines == [LineRange(1, 1), LineRange(3, 4)])
         try writeWithMark()
-        let byLines = try await formatter(Self.indentLineThree(), check: true).format("Sources/A.swift", .lines([LineRange(3, 3)]))
+        let byLines = try await formatter(Self.indentLineThree(), check: true)
+            .format("Sources/A.swift", .lines([LineRange(3, 3)]))
         #expect(byLines.lines == [LineRange(3, 3)])
         #expect(try bytes() == before)
     }

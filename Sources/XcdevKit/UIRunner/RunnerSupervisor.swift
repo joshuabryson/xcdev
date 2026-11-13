@@ -23,8 +23,8 @@ public struct RunnerSupervisor: Sendable {
     let now: @Sendable () -> Date
     let sleep: @Sendable (Duration) async throws -> Void
 
-    public init(provisioner: DeviceProvisioner, builder: RunnerBuilder, detached: any DetachedProcessLaunching, client: RunnerClient,
-                globalPaths: GlobalPaths, now: @escaping @Sendable () -> Date = { Date() },
+    public init(provisioner: DeviceProvisioner, builder: RunnerBuilder, detached: any DetachedProcessLaunching,
+                client: RunnerClient, globalPaths: GlobalPaths, now: @escaping @Sendable () -> Date = { Date() },
                 sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.provisioner = provisioner
         self.builder = builder
@@ -35,23 +35,24 @@ public struct RunnerSupervisor: Sendable {
         self.sleep = sleep
     }
 
-    /// How long a start may take: a warm clone answers in seconds; a cold one may be doing its first boot, which took
-    /// over six minutes on a loaded Mac.
+    /// How long a start may take: a warm clone answers in seconds; a cold one may be doing its first boot, which
+    /// took over six minutes on a loaded Mac.
     public static func startTimeout(warm: Bool) -> Duration { warm ? .seconds(120) : .seconds(600) }
 
     /// How long after it was created a clone may still be finishing its first boot.
     static let settlingTime: TimeInterval = 15 * 60
 
-    /// Whether `clone` (as it was before this command) will start a runner quickly: it was already booted, and it was
-    /// created long enough ago to have settled. `xcd run` boots a new clone before the first `xcd ui`, so being booted
-    /// is not enough. No clone yet, or a creation date that can't be read, counts as cold.
+    /// Whether `clone` (as it was before this command) will start a runner quickly: it was already booted, and it
+    /// was created long enough ago to have settled. `xcd run` boots a new clone before the first `xcd ui`, so being
+    /// booted is not enough. No clone yet, or a creation date that can't be read, counts as cold.
     func isWarm(_ clone: SimDevice?) -> Bool {
         guard let clone, clone.state == "Booted", let created = clone.created else { return false }
         return now().timeIntervalSince(created) >= Self.settlingTime
     }
 
     /// A healthy runner for the device: the one already running, or a new one. `restart` replaces it regardless.
-    public func session(device requested: String?, in ctx: inout WorktreeContext, restart: Bool = false) async throws -> RunnerSession {
+    public func session(device requested: String?, in ctx: inout WorktreeContext,
+                        restart: Bool = false) async throws -> RunnerSession {
         let name = try provisioner.deviceName(requested, config: ctx.config)
         // The clone as it is before this command touches it decides how long the start may take.
         let catalog = try? await provisioner.simctl(for: ctx).catalog()
@@ -62,8 +63,8 @@ public struct RunnerSupervisor: Sendable {
         _ = try await provisioner.simctl(for: ctx).boot(udid: device.udid)
         await provisioner.leased(name, device, in: ctx)
         let xcode = try await provisioner.ensureXcode(&ctx)
-        let target = Target(name: name, udid: device.udid, key: builder.key(for: xcode), developerDir: xcode.developerDir,
-                            paths: ctx.paths, timeout: Self.startTimeout(warm: warm))
+        let target = Target(name: name, udid: device.udid, key: builder.key(for: xcode),
+                            developerDir: xcode.developerDir, paths: ctx.paths, timeout: Self.startTimeout(warm: warm))
         let lock = Runners.lockPath(globalPaths: globalPaths, worktreeRoot: ctx.location.worktreeRoot, device: name)
         return try await FileLock.withLock(at: lock) { try await attachOrStart(target, xcode: xcode, restart: restart) }
     }
@@ -90,9 +91,13 @@ public struct RunnerSupervisor: Sendable {
         var restarts: [Date] = []
         var replacing = false
         if let record = Runners.load(file) {
-            if record.failed { throw Self.gaveUp(target.name, record: record, message: "the \(target.name) UI runner keeps stopping and was given up on") }
+            if record.failed {
+                throw Self.gaveUp(target.name, record: record,
+                                  message: "the \(target.name) UI runner keeps stopping and was given up on")
+            }
             if !restart, await healthy(record, udid: target.udid, key: target.key), let port = record.port {
-                return RunnerSession(device: target.name, udid: target.udid, port: port, token: record.token, restarted: false)
+                return RunnerSession(device: target.name, udid: target.udid, port: port, token: record.token,
+                                     restarted: false)
             }
             // A runner was here and can't be used: this start replaces it. `Runners.stop` signals only a process
             // that is still the recorded one.
@@ -104,21 +109,26 @@ public struct RunnerSupervisor: Sendable {
                 failed.failed = true
                 failed.restarts = restarts
                 try Runners.save(failed, to: file)
-                throw Self.gaveUp(target.name, record: record, message: "the \(target.name) UI runner keeps stopping: it was restarted twice within a minute")
+                throw Self.gaveUp(target.name, record: record,
+                                  message: "the \(target.name) UI runner keeps stopping: it was restarted twice within "
+                                      + "a minute")
             }
         }
         let build = try await builder.ensureBuilt(xcode: xcode)
         let record = try await start(target, build: build, restarts: restarts)
-        guard let port = record.port else { throw XcdError(.internalError, "the \(target.name) UI runner started without a port") }
-        return RunnerSession(device: target.name, udid: target.udid, port: port, token: record.token, restarted: replacing)
+        guard let port = record.port else {
+            throw XcdError(.internalError, "the \(target.name) UI runner started without a port")
+        }
+        return RunnerSession(device: target.name, udid: target.udid, port: port, token: record.token,
+                             restarted: replacing)
     }
 
     static func gaveUp(_ name: String, record: RunnerRecord, message: String) -> XcdError {
         XcdError(.runnerFailed, message, next: "run `xcd ui stop`, then `xcd doctor`", details: ["log: \(record.log)"])
     }
 
-    /// The record's process still runs, it is this clone's and this Xcode's runner, and it answers `/health`. A live
-    /// xcodebuild whose runner doesn't answer is not healthy: xcodebuild can outlive its runner by minutes.
+    /// The record's process still runs, it is this clone's and this Xcode's runner, and it answers `/health`. A
+    /// live xcodebuild whose runner doesn't answer is not healthy: xcodebuild can outlive its runner by minutes.
     func healthy(_ record: RunnerRecord, udid: String, key: String) async -> Bool {
         guard let endpoint = record.endpoint, record.udid == udid, record.runnerKey == key,
               detached.inspector.isRunning(record.process, marker: Runners.marker) else { return false }
@@ -132,7 +142,8 @@ public struct RunnerSupervisor: Sendable {
             let file = target.paths.runnerFile(device: target.name)
             let ready: RunnerRecord?
             do {
-                try Runners.save(record, to: file)                  // findable from now on, even if this xcd is interrupted
+                // Findable from now on, even if this xcd is interrupted.
+                try Runners.save(record, to: file)
                 ready = try await waitUntilReady(record, timeout: target.timeout)
                 if let ready { try Runners.save(ready, to: file) }
             } catch {
@@ -148,30 +159,35 @@ public struct RunnerSupervisor: Sendable {
                 continue
             }
             throw XcdError(.runnerFailed, "the \(target.name) UI runner stopped before it was ready",
-                           next: "run `xcd doctor`; if it keeps happening, `xcd ui stop --rebuild`", details: ["log: \(record.log)"] + tail)
+                           next: "run `xcd doctor`; if it keeps happening, `xcd ui stop --rebuild`",
+                           details: ["log: \(record.log)"] + tail)
         }
     }
 
     func launch(_ target: Target, build: RunnerBuild, restarts: [Date]) throws -> RunnerRecord {
         let token = UUID().uuidString
-        // The runner, a process inside the simulator, writes this file. It goes in xcd's cache, not the worktree: macOS
-        // can deny or prompt for a write into a project under Documents, Desktop, Downloads, or iCloud Drive.
+        // The runner, a process inside the simulator, writes this file. It goes in xcd's cache, not the worktree:
+        // macOS can deny or prompt for a write into a project under Documents, Desktop, Downloads, or iCloud Drive.
         let ready = globalPaths.runnerReadyFile(udid: target.udid)
         let log = target.paths.runnerLog(device: target.name)
         try? FileManager.default.removeItem(atPath: ready)
-        try FileManager.default.createDirectory(atPath: (ready as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: (ready as NSString).deletingLastPathComponent,
+                                                withIntermediateDirectories: true)
         // xcodebuild writes a result bundle per run; keep only this clone's latest.
         let results = build.directory + "/results"
         try? FileManager.default.removeItem(atPath: results + "/\(target.udid).xcresult")
         try FileManager.default.createDirectory(atPath: results, withIntermediateDirectories: true)
-        var invocation = Invocation.xcrun(["xcodebuild", "test-without-building", "-xctestrun", build.xctestrun,
-                                           "-destination", "id=\(target.udid)", "-resultBundlePath", results + "/\(target.udid).xcresult"],
-                                          developerDir: target.developerDir)
+        let arguments = [
+            "xcodebuild", "test-without-building", "-xctestrun", build.xctestrun,
+            "-destination", "id=\(target.udid)", "-resultBundlePath", results + "/\(target.udid).xcresult",
+        ]
+        var invocation = Invocation.xcrun(arguments, developerDir: target.developerDir)
         invocation.environment["TEST_RUNNER_XCD_TOKEN"] = token
         invocation.environment["TEST_RUNNER_XCD_READY_FILE"] = ready
         let process = try detached.start(invocation, log: log)
-        return RunnerRecord(device: target.name, udid: target.udid, process: process, token: token, port: nil, runnerKey: build.key,
-                            log: log, readyFile: ready, startedAt: now(), restarts: restarts, failed: false)
+        return RunnerRecord(device: target.name, udid: target.udid, process: process, token: token, port: nil,
+                            runnerKey: build.key, log: log, readyFile: ready, startedAt: now(), restarts: restarts,
+                            failed: false)
     }
 
     /// Waits for the ready file and a `/health` answer. Returns nil when xcodebuild exits first; throws on timeout.
@@ -179,7 +195,8 @@ public struct RunnerSupervisor: Sendable {
     func waitUntilReady(_ record: RunnerRecord, timeout: Duration) async throws -> RunnerRecord? {
         let attempts = max(1, Int((DurationText.seconds(timeout) * 5).rounded()))
         for _ in 0..<attempts {
-            if let port = Self.port(in: record.readyFile), await client.health(RunnerEndpoint(port: port, token: record.token)) != nil {
+            if let port = Self.port(in: record.readyFile),
+               await client.health(RunnerEndpoint(port: port, token: record.token)) != nil {
                 var ready = record
                 ready.port = port
                 return ready
@@ -187,8 +204,10 @@ public struct RunnerSupervisor: Sendable {
             guard detached.inspector.isRunning(record.process) else { return nil }
             try await sleep(.milliseconds(200))
         }
-        throw XcdError(.runnerFailed, "the \(record.device) UI runner did not start within \(DurationText.format(timeout))",
-                       next: "run `xcd doctor`; a simulator's first boot can take minutes on a busy Mac, so retrying may be enough",
+        throw XcdError(.runnerFailed, "the \(record.device) UI runner did not start within "
+                           + DurationText.format(timeout),
+                       next: "run `xcd doctor`; a simulator's first boot can take minutes on a busy Mac, so retrying "
+                           + "may be enough",
                        details: ["log: \(record.log)"] + Self.tail(record.log))
     }
 

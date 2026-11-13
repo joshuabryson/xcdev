@@ -51,12 +51,12 @@ public enum ErrorCode: String, Codable, Sendable, CaseIterable {
              .routeFailed, .lintFailed, .formatFailed:
             return 1
         case .usage, .notInProject, .configMissing, .configInvalid, .deviceUnknown,
-             .deviceTypeUnknown, .worktreeNotFound, .worktreeDirty, .appNotBuilt, .elementAmbiguous, .staleRef, .platformUnsupported,
-             .notConfigured, .arrivalUnproven:
+             .deviceTypeUnknown, .worktreeNotFound, .worktreeDirty, .appNotBuilt, .elementAmbiguous, .staleRef,
+             .platformUnsupported, .notConfigured, .arrivalUnproven:
             return 2
         case .xcodeMissing, .xcodeRuntimeMismatch, .runtimeMissing, .cloneFailed, .simulatorFailed,
-             .subprocessFailed, .gitFailed, .timeout, .doctorProblems, .internalError, .runnerFailed, .toolMissing, .postureFailed,
-             .permissionMissing, .appInUse:
+             .subprocessFailed, .gitFailed, .timeout, .doctorProblems, .internalError, .runnerFailed, .toolMissing,
+             .postureFailed, .permissionMissing, .appInUse:
             return 3
         }
     }
@@ -65,9 +65,12 @@ public enum ErrorCode: String, Codable, Sendable, CaseIterable {
     public var summary: String {
         switch self {
         case .usage: return "The command line is wrong: an unknown flag, a bad value, or a missing argument."
-        case .notInProject: return "The current directory isn't inside a git repository (or has no Xcode project for init)."
+        case .notInProject: return "The current directory isn't inside a git repository "
+            + "(or has no Xcode project for init)."
         case .configMissing: return "The project has no .xcdev.yml; run `xcd guide setup`."
-        case .configInvalid: return ".xcdev.yml (or .xcdev.local.yml, or an init answer) has an unknown key or a bad value, or the project's lint config names a path by an absolute path, which `xcd lint` cannot follow, or the posture recipe override cannot be parsed."
+        case .configInvalid: return ".xcdev.yml (or .xcdev.local.yml, or an init answer) has an unknown key or a bad "
+            + "value, or the project's lint config names a path by an absolute path, which `xcd lint` cannot follow, "
+            + "or the posture recipe override cannot be parsed."
         case .deviceUnknown: return "--device names a device that isn't under devices: in .xcdev.yml."
         case .deviceTypeUnknown: return "A device's type isn't a simulator device type installed with this Xcode."
         case .worktreeNotFound: return "No worktree with that name, or its checkout was deleted outside xcd."
@@ -75,33 +78,53 @@ public enum ErrorCode: String, Codable, Sendable, CaseIterable {
         case .appNotBuilt: return "The command needs a build (or launch) that hasn't happened in this worktree yet."
         case .buildFailed: return "xcodebuild reported build errors; they are listed in compiler format."
         case .testFailed: return "Tests failed, or no tests ran."
-        case .appCrashed: return "The app crashed or exited during the crash window after launch, or a UI action ended it."
+        case .appCrashed: return "The app crashed or exited during the crash window after launch, "
+            + "or a UI action ended it."
         case .elementNotFound: return "No element on screen matched the target within the timeout."
-        case .elementNotHittable: return "The element exists but is off screen, disabled, or covered by a system alert or the keyboard, so it wasn't acted on."
-        case .waitTimeout: return "`xcd ui wait` gave up: the element didn't appear (or, with --gone, didn't go away). Also a route's `expect` that didn't appear after `xcd open`."
-        case .arrivalUnproven: return "`xcd open` found the route's `expect` on screen but cannot show that the link brought it: it was there before the link was sent, or xcd could not look before."
+        case .elementNotHittable: return "The element exists but is off screen, disabled, or covered by a system alert "
+            + "or the keyboard, so it wasn't acted on."
+        case .waitTimeout: return "`xcd ui wait` gave up: the element didn't appear (or, with --gone, didn't go away). "
+            + "Also a route's `expect` that didn't appear after `xcd open`."
+        case .arrivalUnproven: return "`xcd open` found the route's `expect` on screen but cannot show that the link "
+            + "brought it: it was there before the link was sent, or xcd could not look before."
         case .elementAmbiguous: return "More than one element matched the target; the error lists them with refs."
         case .staleRef: return "A ref from an earlier `xcd ui tree` no longer names one element; read the tree again."
-        case .platformUnsupported: return "The device cannot do this: UI driving works on iPhone and iPad simulators (iOS 17+) and on Mac apps, where point taps, drags, hardware buttons, rotation, and --system are refused; some hardware buttons exist only on some devices; a watchOS simulator opens no custom-scheme link; only the iPhone Duo has a hinge; and `sim` commands need a simulator."
-        case .runnerFailed: return "The UI runner inside the simulator, or the Mac driver, could not be built or started, or stopped answering."
-        case .postureFailed: return "A foldable's hinge or rotation could not be set: no route reached the simulator's pose pipeline, or the simulator never showed the change; details name the step."
-        case .permissionMissing: return "A Mac `ui` command needs Accessibility (every command) or Screen Recording (screenshot and record) for the app that runs xcd, or `xcd doctor --grant-…` ended without the grant; the error names the app, the System Settings pane, and the grant command."
-        case .appInUse: return "A Mac launch found the same app running from another worktree: under isolation: shared the same bundle id (both would share its data), under suffix a copy whose worktree name slugs to the same suffix; the error names that worktree. isolation: suffix gives each worktree its own copy, and worktrees whose names slug alike need renaming."
+        case .platformUnsupported: return "The device cannot do this: UI driving works on iPhone and iPad simulators "
+            + "(iOS 17+) and on Mac apps, where point taps, drags, hardware buttons, rotation, and --system are "
+            + "refused; some hardware buttons exist only on some devices; a watchOS simulator opens no custom-scheme "
+            + "link; only the iPhone Duo has a hinge; and `sim` commands need a simulator."
+        case .runnerFailed: return "The UI runner inside the simulator, or the Mac driver, could not be built or "
+            + "started, or stopped answering."
+        case .postureFailed: return "A foldable's hinge or rotation could not be set: no route reached the simulator's "
+            + "pose pipeline, or the simulator never showed the change; details name the step."
+        case .permissionMissing: return "A Mac `ui` command needs Accessibility (every command) or Screen Recording "
+            + "(screenshot and record) for the app that runs xcd, or `xcd doctor --grant-…` ended without the grant; "
+            + "the error names the app, the System Settings pane, and the grant command."
+        case .appInUse: return "A Mac launch found the same app running from another worktree: under isolation: shared "
+            + "the same bundle id (both would share its data), under suffix a copy whose worktree name slugs to the "
+            + "same suffix; the error names that worktree. isolation: suffix gives each worktree its own copy, and "
+            + "worktrees whose names slug alike need renaming."
         case .hookFailed: return "A hook from .xcdev.yml exited non-zero; the error names the hook and its log."
         case .routeFailed: return "A route's script failed, or its link did not start the app."
-        case .lintFailed: return "`xcd lint` showed a finding the linter marks as an error, or the project's lint command exited non-zero."
-        case .formatFailed: return "`xcd format --check` found code the formatter would change, the formatter could not process a file, or the project's format command exited non-zero."
-        case .notConfigured: return "The command needs a section of .xcdev.yml that the project does not have; `next:` gives the lines to add."
-        case .toolMissing: return "The linter or formatter that .xcdev.yml names is not installed, or its `path` names nothing."
+        case .lintFailed: return "`xcd lint` showed a finding the linter marks as an error, or the project's lint "
+            + "command exited non-zero."
+        case .formatFailed: return "`xcd format --check` found code the formatter would change, the formatter could "
+            + "not process a file, or the project's format command exited non-zero."
+        case .notConfigured: return "The command needs a section of .xcdev.yml that the project does not have; `next:` "
+            + "gives the lines to add."
+        case .toolMissing: return "The linter or formatter that .xcdev.yml names is not installed, "
+            + "or its `path` names nothing."
         case .xcodeMissing: return "The Xcode that .xcdev.yml or --xcode asks for isn't installed."
         case .xcodeRuntimeMismatch: return "A simulator runtime is newer than the selected Xcode supports."
         case .runtimeMissing: return "No installed simulator runtime matches the device's runtime setting."
         case .cloneFailed: return "simctl could not create, clone, or pair a simulator."
         case .simulatorFailed: return "A simctl command failed (boot, install, launch, …)."
-        case .subprocessFailed: return "An external tool failed in a way xcd doesn't recognize; details carry its command, exit code, and stderr."
+        case .subprocessFailed: return "An external tool failed in a way xcd doesn't recognize; details carry its "
+            + "command, exit code, and stderr."
         case .gitFailed: return "git itself failed, rather than answering \"no\"; git's message follows."
         case .timeout: return "An external command ran past its deadline and was stopped."
-        case .doctorProblems: return "`xcd doctor` or `xcd prune` found problems that remain; each one says how to fix it."
+        case .doctorProblems: return "`xcd doctor` or `xcd prune` found problems that remain; "
+            + "each one says how to fix it."
         case .internalError: return "A bug in xcd, or a corrupt state file."
         }
     }
@@ -123,9 +146,12 @@ public struct ErrorsReport: Reportable {
 
     public var text: String {
         let width = (errors.map(\.code.count).max() ?? 0) + 2
-        var lines = ["exit codes: 1 = the task failed (fix the code), 2 = fix the command line or config, "
-                         + "3 = fix the environment: do what `next:` says (often `xcd doctor`)"]
-        lines += errors.map { $0.code.padding(toLength: width, withPad: " ", startingAt: 0) + "\($0.exitCode)  " + $0.summary }
+        let legend = "exit codes: 1 = the task failed (fix the code), 2 = fix the command line or config, "
+            + "3 = fix the environment: do what `next:` says (often `xcd doctor`)"
+        var lines = [legend]
+        lines += errors.map { row in
+            row.code.padding(toLength: width, withPad: " ", startingAt: 0) + "\(row.exitCode)  " + row.summary
+        }
         lines.append("every failure ends with `next:` (JSON: error.next) saying what to do")
         return lines.joined(separator: "\n")
     }

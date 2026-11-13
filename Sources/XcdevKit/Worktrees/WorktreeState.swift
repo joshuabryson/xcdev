@@ -9,8 +9,8 @@ public struct ProvisionedDevice: Codable, Sendable, Equatable {
     /// For watches: the udid of the phone this clone is paired with, once the pairing succeeded.
     public var pairedWith: String?
 
-    public init(udid: String, deviceType: String, deviceTypeIdentifier: String, runtime: String, runtimeIdentifier: String,
-                pairedWith: String? = nil) {
+    public init(udid: String, deviceType: String, deviceTypeIdentifier: String, runtime: String,
+                runtimeIdentifier: String, pairedWith: String? = nil) {
         self.udid = udid
         self.deviceType = deviceType
         self.deviceTypeIdentifier = deviceTypeIdentifier
@@ -74,10 +74,12 @@ public enum WorktreeStateStore {
 
     /// Writes atomically. `.xcdev/` ignores itself, so git never sees state even without `xcd init`.
     public static func save(_ state: WorktreeState, _ paths: WorktreePaths) throws {
-        let fm = FileManager.default
-        try fm.createDirectory(atPath: paths.stateDirectory, withIntermediateDirectories: true)
+        let fileManager = FileManager.default
+        try fileManager.createDirectory(atPath: paths.stateDirectory, withIntermediateDirectories: true)
         let ignore = paths.stateDirectory + "/.gitignore"
-        if !fm.fileExists(atPath: ignore) { try "*\n".write(toFile: ignore, atomically: true, encoding: .utf8) }
+        if !fileManager.fileExists(atPath: ignore) {
+            try "*\n".write(toFile: ignore, atomically: true, encoding: .utf8)
+        }
         let data = try JSONCoding.encoder(pretty: true).encode(state)
         try data.write(to: URL(fileURLWithPath: paths.stateFile), options: .atomic)
     }

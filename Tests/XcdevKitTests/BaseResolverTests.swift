@@ -50,7 +50,8 @@ import XcdevTestSupport
         try project.write("feature\n", to: "feature.txt")
         try project.commit("Feature")
 
-        #expect(try await resolver.resolve(in: project.root, flag: nil, recorded: "main") == ResolvedBase(name: "main", forkPoint: unpushed))
+        #expect(try await resolver.resolve(in: project.root, flag: nil, recorded: "main")
+                == ResolvedBase(name: "main", forkPoint: unpushed))
     }
 
     /// The branch was made from an `origin/main` that the local `main` has not caught up with.
@@ -66,9 +67,11 @@ import XcdevTestSupport
         try project.commit("Feature")
         #expect(try project.rev("main") == first)
 
-        #expect(try await resolver.resolve(in: project.root, flag: nil, recorded: "main") == ResolvedBase(name: "main", forkPoint: fetched))
+        #expect(try await resolver.resolve(in: project.root, flag: nil, recorded: "main")
+                == ResolvedBase(name: "main", forkPoint: fetched))
         // `--base main` is taken exactly as given: the local branch alone.
-        #expect(try await resolver.resolve(in: project.root, flag: "main", recorded: nil) == ResolvedBase(name: "main", forkPoint: first))
+        #expect(try await resolver.resolve(in: project.root, flag: "main", recorded: nil)
+                == ResolvedBase(name: "main", forkPoint: first))
     }
 
     @Test func aRecordedRemoteBranchTagOrCommitIsUsedAsItIs() async throws {
@@ -88,16 +91,18 @@ import XcdevTestSupport
         let (project, first) = try project()
         defer { project.remove() }
         try project.git("update-ref", "refs/remotes/origin/develop", first)
-        #expect(try await resolver.resolve(in: project.root, flag: nil, recorded: "develop") == ResolvedBase(name: "develop", forkPoint: first))
+        #expect(try await resolver.resolve(in: project.root, flag: nil, recorded: "develop")
+                == ResolvedBase(name: "develop", forkPoint: first))
     }
 
     @Test func aRecordedRefThatIsGoneFallsBackToTheDefaultBranch() async throws {
         let (project, first) = try project()
         defer { project.remove() }
-        #expect(try await resolver.resolve(in: project.root, flag: nil, recorded: "deleted-branch") == ResolvedBase(name: "main", forkPoint: first))
+        #expect(try await resolver.resolve(in: project.root, flag: nil, recorded: "deleted-branch")
+                == ResolvedBase(name: "main", forkPoint: first))
     }
 
-    @Test func theDefaultBranchIsWhereOriginHeadPointsThenMainThenMaster() async throws {
+    @Test func theDefaultBranchIsWhereOriginHeadPointsThenMainThenGitsOlderDefault() async throws {
         let (project, first) = try project()
         defer { project.remove() }
         try project.git("branch", "trunk", "work")
@@ -106,10 +111,12 @@ import XcdevTestSupport
         #expect(try await resolver.resolve(in: project.root, flag: nil, recorded: nil).name == "trunk")
 
         try project.git("symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
-        #expect(try await resolver.resolve(in: project.root, flag: nil, recorded: nil) == ResolvedBase(name: "main", forkPoint: first))
+        #expect(try await resolver.resolve(in: project.root, flag: nil, recorded: nil)
+                == ResolvedBase(name: "main", forkPoint: first))
 
         try project.git("branch", "-m", "main", "master")
-        #expect(try await resolver.resolve(in: project.root, flag: nil, recorded: nil) == ResolvedBase(name: "master", forkPoint: first))
+        #expect(try await resolver.resolve(in: project.root, flag: nil, recorded: nil)
+                == ResolvedBase(name: "master", forkPoint: first))
     }
 
     @Test func noBaseToBeFoundIsAUsageErrorThatNamesTheFlag() async throws {
@@ -117,7 +124,8 @@ import XcdevTestSupport
         defer { project.remove() }
         try project.git("branch", "-m", "main", "trunk")
         let error = await usage { try await resolver.resolve(in: project.root, flag: nil, recorded: nil) }
-        #expect(error?.message == "no base to measure the change against: this repository has no main or master branch, and origin/HEAD is not set")
+        #expect(error?.message == "no base to measure the change against: "
+                    + "this repository has no main or master branch, and origin/HEAD is not set")
         #expect(error?.next == "pass --base <ref>, or --all to cover the whole project")
     }
 
@@ -153,7 +161,8 @@ import XcdevTestSupport
         let (project, first) = try project()
         defer { project.remove() }
         try project.git("checkout", "-q", "--detach")
-        #expect(try await resolver.resolve(in: project.root, flag: nil, recorded: nil) == ResolvedBase(name: "main", forkPoint: first))
+        #expect(try await resolver.resolve(in: project.root, flag: nil, recorded: nil)
+                == ResolvedBase(name: "main", forkPoint: first))
     }
 
     /// In the main checkout on `main`, the fork point is HEAD: the change is what is uncommitted.
@@ -162,6 +171,7 @@ import XcdevTestSupport
         defer { project.remove() }
         try project.git("checkout", "-q", "main")
         let head = try project.rev("HEAD")
-        #expect(try await resolver.resolve(in: project.root, flag: nil, recorded: nil) == ResolvedBase(name: "main", forkPoint: head))
+        #expect(try await resolver.resolve(in: project.root, flag: nil, recorded: nil)
+                == ResolvedBase(name: "main", forkPoint: head))
     }
 }

@@ -79,12 +79,14 @@ public struct LintReport: Reportable {
     /// non-zero. Warnings are listed and the command succeeds.
     public var failure: XcdError? {
         if let exitCode, exitCode != 0 {
-            return XcdError(.lintFailed, "the project's lint command exited \(exitCode)", next: "fix what it reports and \(Self.rerun)")
+            return XcdError(.lintFailed, "the project's lint command exited \(exitCode)",
+                            next: "fix what it reports and \(Self.rerun)")
         }
         let errors = findings.filter { $0.severity == .error }.count
         guard errors > 0 else { return nil }
         let subject = findings.count == 1 ? "the finding" : "\(errors) of the \(findings.count) findings"
-        return XcdError(.lintFailed, "\(subject) \(errors == 1 ? "is an error" : "are errors")", next: "fix the findings and \(Self.rerun)")
+        return XcdError(.lintFailed, "\(subject) \(errors == 1 ? "is an error" : "are errors")",
+                        next: "fix the findings and \(Self.rerun)")
     }
 
     static func count(_ number: Int, _ noun: String) -> String {
@@ -106,7 +108,9 @@ extension LintReport {
     public static func off(scope: QualityScope, hasConfigFile: Bool, worktree: String) -> LintReport {
         var report = LintReport(tool: noTool, scope: scope, base: nil, baseCommit: nil, files: 0, worktree: worktree)
         if hasConfigFile {
-            report.notes = ["\(SwiftLintConfig.fileName) found: set `lint.tool: swiftlint` in .xcdev.yml to have `xcd lint` use it"]
+            let note = "\(SwiftLintConfig.fileName) found: set `lint.tool: swiftlint` in .xcdev.yml to have "
+                + "`xcd lint` use it"
+            report.notes = [note]
         }
         return report
     }

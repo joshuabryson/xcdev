@@ -18,7 +18,8 @@ public struct Coordinate: Codable, Sendable, Equatable {
 
     /// `<lat>,<lon>` with `.` decimals; a `usage` error otherwise.
     public static func parse(_ text: String) throws -> Coordinate {
-        let parts = text.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        let parts = text.split(separator: ",", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
         guard parts.count == 2, let lat = Double(parts[0]), let lon = Double(parts[1]),
               (-90...90).contains(lat), (-180...180).contains(lon) else {
             throw XcdError(.usage, "'\(text)' is not a latitude,longitude pair",
@@ -58,16 +59,19 @@ public struct StatusBarOverrides: Codable, Sendable, Equatable {
     public func arguments() throws -> [String] {
         guard !isEmpty else {
             throw XcdError(.usage, "no status bar values given",
-                           next: "pass at least one of --time, --battery, --battery-state, --wifi, --cellular, --network, --operator, or --clear")
+                           next: "pass at least one of --time, --battery, --battery-state, --wifi, --cellular, "
+                               + "--network, --operator, or --clear")
         }
         func range(_ value: Int?, _ bounds: ClosedRange<Int>, _ flag: String) throws {
             if let value, !bounds.contains(value) {
-                throw XcdError(.usage, "\(flag) \(value) is out of range", next: "use \(bounds.lowerBound)-\(bounds.upperBound)")
+                throw XcdError(.usage, "\(flag) \(value) is out of range",
+                               next: "use \(bounds.lowerBound)-\(bounds.upperBound)")
             }
         }
         func oneOf(_ value: String?, _ allowed: [String], _ flag: String) throws {
             if let value, !allowed.contains(value) {
-                throw XcdError(.usage, "\(flag) \(value) is not a valid value", next: "use one of: " + allowed.joined(separator: ", "))
+                throw XcdError(.usage, "\(flag) \(value) is not a valid value",
+                               next: "use one of: " + allowed.joined(separator: ", "))
             }
         }
         try range(batteryLevel, 0...100, "--battery")
@@ -101,9 +105,12 @@ public struct StatusBarOverrides: Codable, Sendable, Equatable {
 }
 
 extension SimctlClient {
-    /// The services `simctl help privacy` lists. simctl accepts some it doesn't list (camera), so xcd doesn't reject others.
-    public static let privacyServices = ["all", "calendar", "contacts", "contacts-limited", "location", "location-always",
-                                         "photos", "photos-add", "media-library", "microphone", "motion", "reminders", "siri"]
+    /// The services `simctl help privacy` lists. simctl accepts some it doesn't list (camera), so xcd doesn't reject
+    /// others.
+    public static let privacyServices = [
+        "all", "calendar", "contacts", "contacts-limited", "location", "location-always",
+        "photos", "photos-add", "media-library", "microphone", "motion", "reminders", "siri",
+    ]
 
     /// How many times `openurl` is run while simctl gives up waiting, about 10 s each: about a minute in all.
     static let openURLTries = 6
@@ -111,20 +118,25 @@ extension SimctlClient {
     public func openURL(udid: String, url: String) async throws {
         let invocation = simctl(["openurl", udid, url])
         var out = try await runner.run(invocation)
-        // Safari can be slow to launch on a freshly booted clone; simctl then gives up with exit 60 ("Operation timed out").
+        // Safari can be slow to launch on a freshly booted clone; simctl then gives up with exit 60 ("Operation timed
+        // out").
         for _ in 1..<Self.openURLTries where Self.timedOut(out) {
             out = try await runner.run(invocation)
         }
         guard !out.succeeded else { return }
         if Self.timedOut(out) {
-            throw XcdError.subprocess(invocation, out, code: .simulatorFailed, message: "the simulator took too long to open \(url)",
-                                      next: "the simulator may still be starting up; wait a few seconds and retry, or run `xcd doctor`")
+            throw XcdError.subprocess(invocation, out, code: .simulatorFailed,
+                                      message: "the simulator took too long to open \(url)",
+                                      next: "the simulator may still be starting up; wait a few seconds and retry, "
+                                          + "or run `xcd doctor`")
         }
         let scheme = url.split(separator: ":", maxSplits: 1).first.map(String.init) ?? url
         let next = out.stderrString.contains("LSApplicationWorkspaceErrorDomain")
-            ? "no app on this simulator opens \(scheme): URLs; install the app that registers it (`xcd install`), or check the URL"
+            ? "no app on this simulator opens \(scheme): URLs; install the app that registers it (`xcd install`), "
+                + "or check the URL"
             : "pass a full URL with a scheme, e.g. https://example.com or myapp://path"
-        throw XcdError.subprocess(invocation, out, code: .simulatorFailed, message: "the simulator could not open \(url)", next: next)
+        throw XcdError.subprocess(invocation, out, code: .simulatorFailed,
+                                  message: "the simulator could not open \(url)", next: next)
     }
 
     private static func timedOut(_ out: ProcessOutput) -> Bool {
@@ -136,9 +148,11 @@ extension SimctlClient {
         let out = try await runner.run(invocation)
         guard !out.succeeded else { return }
         let next = out.stderrString.contains("not authorized")
-            ? "the simulator refused the notification (\"Source is not authorized\"): install the app with `xcd install` or `xcd run`, and have it ask for notification permission first"
+            ? "the simulator refused the notification (\"Source is not authorized\"): "
+                + "install the app with `xcd install` or `xcd run`, and have it ask for notification permission first"
             : "check the payload: a JSON object with an \"aps\" key, 4096 bytes or less"
-        throw XcdError.subprocess(invocation, out, code: .simulatorFailed, message: "the push to \(bundleId) failed", next: next)
+        throw XcdError.subprocess(invocation, out, code: .simulatorFailed, message: "the push to \(bundleId) failed",
+                                  next: next)
     }
 
     public func privacy(udid: String, action: PrivacyAction, service: String, bundleId: String?) async throws {
@@ -157,7 +171,8 @@ extension SimctlClient {
     }
 
     public func clearStatusBar(udid: String) async throws {
-        try await runner.runChecked(simctl(["status_bar", udid, "clear"]), code: .simulatorFailed, next: "run `xcd doctor`")
+        try await runner.runChecked(simctl(["status_bar", udid, "clear"]), code: .simulatorFailed,
+                                    next: "run `xcd doctor`")
     }
 
     public func setAppearance(udid: String, _ appearance: Appearance) async throws {
@@ -180,7 +195,8 @@ extension SimctlClient {
 
     /// The pasteboard's text, exactly (no newline is added or removed).
     public func pasteText(udid: String) async throws -> String {
-        try await runner.runChecked(simctl(["pbpaste", udid]), code: .simulatorFailed, next: "run `xcd doctor`").stdoutString
+        try await runner.runChecked(simctl(["pbpaste", udid]), code: .simulatorFailed, next: "run `xcd doctor`")
+            .stdoutString
     }
 
     /// Callers check that each file exists first: simctl crashes on a missing one.
@@ -192,7 +208,8 @@ extension SimctlClient {
 
     /// Writes a PNG of the main display to `path`, whose folder must exist.
     public func screenshot(udid: String, path: String) async throws {
-        try await runner.runChecked(simctl(["io", udid, "screenshot", path]), code: .simulatorFailed, next: "run `xcd doctor`")
+        try await runner.runChecked(simctl(["io", udid, "screenshot", path]), code: .simulatorFailed,
+                                    next: "run `xcd doctor`")
     }
 
     /// Records the main display until SIGINT, then finishes the file (SIGTERM leaves it empty).

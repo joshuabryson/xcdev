@@ -18,7 +18,9 @@ public enum ConfigLoader {
         }
 
         let structural = SchemaValidator.validate(node, against: ConfigSchema.v1)
-        guard structural.isEmpty else { throw invalid(structural, file: local != nil ? "\(fileName) + \(localFileName)" : fileName) }
+        guard structural.isEmpty else {
+            throw invalid(structural, file: local != nil ? "\(fileName) + \(localFileName)" : fileName)
+        }
 
         let config: XcdevConfig
         do {
@@ -27,7 +29,9 @@ public enum ConfigLoader {
             throw XcdError(.configInvalid, "\(fileName) could not be decoded", details: ["\(error)"])
         }
         let semantic = semanticIssues(config)
-        guard semantic.isEmpty else { throw invalid(semantic, file: local != nil ? "\(fileName) + \(localFileName)" : fileName) }
+        guard semantic.isEmpty else {
+            throw invalid(semantic, file: local != nil ? "\(fileName) + \(localFileName)" : fileName)
+        }
         return config
     }
 
@@ -50,7 +54,8 @@ public enum ConfigLoader {
     static func semanticIssues(_ config: XcdevConfig) -> [ConfigIssue] {
         var issues: [ConfigIssue] = []
         if config.version != 1 {
-            issues.append(ConfigIssue(path: "version", message: "unsupported version \(config.version) (this xcd supports 1)"))
+            issues.append(ConfigIssue(path: "version",
+                                      message: "unsupported version \(config.version) (this xcd supports 1)"))
         }
         let devices = config.allDevices
         if let name = config.defaultDevice, devices[name] == nil {
@@ -84,7 +89,8 @@ public enum ConfigLoader {
             issues.append(ConfigIssue(path: path, message: "'\(partner)' is a macOS device and cannot be paired"))
         } else if devices[partner]?.pairWith != nil {
             // Covers cycles (a↔b) and chains; provisioning pairs one level only.
-            issues.append(ConfigIssue(path: path, message: "'\(partner)' also has pairWith; pairing chains are not supported"))
+            issues.append(ConfigIssue(path: path,
+                                      message: "'\(partner)' also has pairWith; pairing chains are not supported"))
         }
         return issues
     }
@@ -108,7 +114,8 @@ public enum ConfigLoader {
             }
             for name in placeholders(in: dir) where !XcdevConfig.mediaPlaceholders.contains(name) {
                 issues.append(ConfigIssue(path: "ui.media.dir",
-                                          message: "unknown placeholder {\(name)}; use {project}, {worktree}, {branch}, or {device}"))
+                                          message: "unknown placeholder {\(name)}; "
+                                              + "use {project}, {worktree}, {branch}, or {device}"))
             }
         }
         if let max = config.ui?.record?.maxDuration, DurationText.parse(max) == nil {
@@ -121,8 +128,8 @@ public enum ConfigLoader {
     /// `sim:`.
     static func simIssues(_ config: XcdevConfig) -> [ConfigIssue] {
         guard let idle = config.sim?.idle, IdleThreshold.parse(idle) == nil else { return [] }
-        return [ConfigIssue(path: "sim.idle",
-                            message: "'\(idle)' is not a duration like \"30s\", \"5m\", or \"1h\", or off")]
+        let message = "'\(idle)' is not a duration like \"30s\", \"5m\", or \"1h\", or off"
+        return [ConfigIssue(path: "sim.idle", message: message)]
     }
 
     static func commandIssues(_ commands: [String: ProjectCommandSpec]) -> [ConfigIssue] {
@@ -134,12 +141,15 @@ public enum ConfigLoader {
                 issues.append(ConfigIssue(path: path + ".run", message: "must not be empty"))
             }
             for (index, need) in (spec.needs ?? []).enumerated() where !ProjectCommandSpec.needsValues.contains(need) {
-                let hint = Suggest.closest(to: need, in: ProjectCommandSpec.needsValues, limit: 1).first.map { " (did you mean '\($0)'?)" } ?? ""
+                let hint = Suggest.closest(to: need, in: ProjectCommandSpec.needsValues, limit: 1).first
+                    .map { " (did you mean '\($0)'?)" } ?? ""
+                let allowed = ProjectCommandSpec.needsValues.joined(separator: ", ")
                 issues.append(ConfigIssue(path: "\(path).needs[\(index)]",
-                                          message: "'\(need)' is not one of: \(ProjectCommandSpec.needsValues.joined(separator: ", "))\(hint)"))
+                                          message: "'\(need)' is not one of: \(allowed)\(hint)"))
             }
             if let timeout = spec.timeout, DurationText.parse(timeout) == nil {
-                issues.append(ConfigIssue(path: path + ".timeout", message: "'\(timeout)' is not a duration like \"30s\", \"10m\", or \"1h\""))
+                issues.append(ConfigIssue(path: path + ".timeout",
+                                          message: "'\(timeout)' is not a duration like \"30s\", \"10m\", or \"1h\""))
             }
         }
         return issues

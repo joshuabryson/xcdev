@@ -3,9 +3,9 @@ import Testing
 import XcdevTestSupport
 @testable import XcdevKit
 
-/// A worktree's pinned Xcode once it no longer stands for `xcode:`: the Xcode at its path was updated in place (Xcodes.app
-/// does that), or, with no `xcode:`, xcode-select now points to another Xcode. The next command pins again, and
-/// `xcd doctor` reports it with the fix.
+/// A worktree's pinned Xcode once it no longer stands for `xcode:`: the Xcode at its path was updated in place
+/// (Xcodes.app does that), or, with no `xcode:`, xcode-select now points to another Xcode. The next command pins
+/// again, and `xcd doctor` reports it with the fix.
 @Suite struct StaleXcodePinTests: DoctorFixture {
     let fake = FakeProcessRunner()
     let apps = FileManager.default.temporaryDirectory.appendingPathComponent("xcd-pin-\(UUID().uuidString)").path
@@ -21,12 +21,14 @@ import XcdevTestSupport
             try XcodeTests.makeFakeXcode(at: apps + "/" + name, version: xcode.version, build: xcode.build)
         }
         fake.stub(["mdfind"], stdout: "")
-        fake.stub(["xcode-select", "-p"], stdout: selected.hasPrefix("/") ? selected + "\n" : apps + "/" + selected + "/Contents/Developer\n")
+        fake.stub(["xcode-select", "-p"],
+                  stdout: selected.hasPrefix("/") ? selected + "\n" : apps + "/" + selected + "/Contents/Developer\n")
         fake.stub(["plutil", "-convert", "json"]) { invocation in
             guard let plist = NSDictionary(contentsOfFile: invocation.argv.last ?? "") else {
                 return ProcessOutput(exitCode: 1, stderr: "file does not exist or is not readable")
             }
-            return ProcessOutput(stdout: String(decoding: try JSONSerialization.data(withJSONObject: plist), as: UTF8.self))
+            let json = try JSONSerialization.data(withJSONObject: plist)
+            return ProcessOutput(stdout: String(decoding: json, as: UTF8.self))
         }
     }
 
@@ -51,7 +53,8 @@ import XcdevTestSupport
         defer { try? FileManager.default.removeItem(atPath: apps) }
         try install(["Xcode.app": ("27.2", "27B52")], selected: "Xcode.app")
         for spec in [nil, "system", "27", "latest", apps + "/Xcode.app"] {
-            #expect(await discovery.staleness(of: old, spec: spec) == "\(apps)/Xcode.app is now Xcode 27.2 (27B52)", "\(spec ?? "no xcode:")")
+            #expect(await discovery.staleness(of: old, spec: spec) == "\(apps)/Xcode.app is now Xcode 27.2 (27B52)",
+                    "\(spec ?? "no xcode:")")
         }
     }
 
@@ -119,7 +122,8 @@ import XcdevTestSupport
     /// A registered project whose main worktree pinned `old` before the Xcode at its path was updated to 27.2.
     func projectPinnedBeforeTheUpdate() async throws -> (TempProject, WorktreeContext) {
         try install(["Xcode.app": ("27.2", "27B52")], selected: "Xcode.app")
-        var (project, _, _, main) = try await setup()
+        let made = try await setup()
+        var (project, main) = (made.project, made.main)
         main.state.xcode = old
         try WorktreeStateStore.save(main.state, main.paths)
         return (project, main)
@@ -130,9 +134,11 @@ import XcdevTestSupport
         let (project, main) = try await projectPinnedBeforeTheUpdate()
         defer { project.remove() }
 
-        let report = await doctor(project, discovery: discovery).run(fix: false, checks: [ProjectCheck()], from: project.root)
+        let report = await doctor(project, discovery: discovery).run(fix: false, checks: [ProjectCheck()],
+                                                                     from: project.root)
         let pinned = try #require(report.problems.first { $0.action == .unpinXcode })
-        #expect(pinned.message == "worktree 'main' is pinned to \(old.summary), but \(apps)/Xcode.app is now Xcode 27.2 (27B52)")
+        #expect(pinned.message
+                == "worktree 'main' is pinned to \(old.summary), but \(apps)/Xcode.app is now Xcode 27.2 (27B52)")
         #expect(pinned.fix == "unpin it, so the next command resolves `xcode:` again")
         #expect(try WorktreeStateStore.load(main.paths)?.xcode == old)      // reported only, without --fix
 

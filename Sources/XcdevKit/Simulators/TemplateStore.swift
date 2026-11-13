@@ -12,7 +12,8 @@ public struct TemplateStore: Sendable {
     public func ensureTemplate(for resolved: ResolvedDevice) async throws -> String {
         let name = SimNaming.template(resolved)
         let key = resolved.deviceType.identifier + "_" + resolved.runtime.identifier
-        let lockPath = locksDirectory + "/template-" + String(key.map { $0.isLetter || $0.isNumber ? $0 : "-" }) + ".lock"
+        let lockPath = locksDirectory + "/template-" + String(key.map { $0.isLetter || $0.isNumber ? $0 : "-" })
+            + ".lock"
         return try await FileLock.withLock(at: lockPath) {
             let catalog = try await simctl.catalog()
             if let existing = catalog.devices.first(where: { $0.name == name && $0.isAvailable }) {

@@ -14,8 +14,8 @@ public struct SwiftLintConfig: Sendable, Equatable {
     static let excludedKey = "excluded"
 
     /// What is wrong when SwiftLint searches the folder, for a warning or a doctor problem.
-    public static let problem = "\(fileName) doesn't exclude \(stateFolder)/, so SwiftLint searches xcd's build folder on every run, "
-        + "which can add minutes to a build"
+    public static let problem = "\(fileName) doesn't exclude \(stateFolder)/, so SwiftLint searches "
+        + "xcd's build folder on every run, which can add minutes to a build"
     /// What a person does about it.
     public static let byHand = "add `\(stateFolder)` to the `excluded` list in \(fileName)"
     /// What does it for them, in a project that has its .xcdev.yml.
@@ -103,7 +103,9 @@ public struct SwiftLintConfig: Sendable, Equatable {
     /// Whether `edited` says what this config says, plus `.xcdev` at the end of `excluded`.
     func isThisPlusTheFolder(_ edited: String) -> Bool {
         guard let before = Self.settings(text), let after = Self.settings(edited) else { return false }
-        func others(_ settings: Node.Mapping) -> [Node.Mapping.Element] { settings.filter { $0.key.string != Self.excludedKey } }
+        func others(_ settings: Node.Mapping) -> [Node.Mapping.Element] {
+            settings.filter { $0.key.string != Self.excludedKey }
+        }
         return others(before).elementsEqual(others(after)) { $0.key == $1.key && $0.value == $1.value }
             && Self.paths(Self.excludedKey, in: after) == Self.paths(Self.excludedKey, in: before) + [Self.stateFolder]
     }
@@ -173,6 +175,7 @@ public struct SwiftLintConfig: Sendable, Equatable {
     /// What a line holds before its comment, without the spaces around it.
     static func withoutComment(_ line: some StringProtocol) -> String {
         let line = " " + line
-        return (line.range(of: " #").map { String(line[..<$0.lowerBound]) } ?? String(line)).trimmingCharacters(in: .whitespacesAndNewlines)
+        let kept = line.range(of: " #").map { String(line[..<$0.lowerBound]) } ?? String(line)
+        return kept.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

@@ -14,7 +14,8 @@ import XcdevTestSupport
     }
 
     @Test func aCopyFromAnotherWorktreesXcdevFolderBlocksAndNamesIt() {
-        let found = MacLaunchGuard.blocker(among: [Self.running(41, Self.betaApp)], worktreeRoot: "/Users/u/P.worktrees/alpha")
+        let found = MacLaunchGuard.blocker(among: [Self.running(41, Self.betaApp)],
+                                           worktreeRoot: "/Users/u/P.worktrees/alpha")
         #expect(found == MacLaunchBlocker(worktreeRoot: Self.beta, pid: 41))
     }
 
@@ -28,20 +29,26 @@ import XcdevTestSupport
 
     /// The user's installed copy and a build from Xcode's own DerivedData have no `.xcdev/` in their path.
     @Test func aCopyOutsideAnyXcdevFolderNeverBlocks() {
-        let users = [Self.running(10, "/Applications/App.app"),
-                     Self.running(11, "/Users/u/Library/Developer/Xcode/DerivedData/App-abc/Build/Products/Debug/App.app")]
+        let users = [
+            Self.running(10, "/Applications/App.app"),
+            Self.running(11, "/Users/u/Library/Developer/Xcode/DerivedData/App-abc/Build/Products/Debug/App.app"),
+        ]
         #expect(MacLaunchGuard.blocker(among: users, worktreeRoot: "/Users/u/P") == nil)
     }
 
     @Test func theLowestPidWinsWhenSeveralBlock() {
         let gamma = "/Users/u/P.worktrees/gamma"
-        let copies = [Self.running(90, Self.betaApp), Self.running(5, "/Applications/App.app"),
-                      Self.running(12, gamma + "/.xcdev/DerivedData/Build/Products/Debug/App.app")]
-        #expect(MacLaunchGuard.blocker(among: copies, worktreeRoot: "/Users/u/P") == MacLaunchBlocker(worktreeRoot: gamma, pid: 12))
+        let copies = [
+            Self.running(90, Self.betaApp), Self.running(5, "/Applications/App.app"),
+            Self.running(12, gamma + "/.xcdev/DerivedData/Build/Products/Debug/App.app"),
+        ]
+        #expect(MacLaunchGuard.blocker(among: copies, worktreeRoot: "/Users/u/P")
+                == MacLaunchBlocker(worktreeRoot: gamma, pid: 12))
     }
 
     @Test func aCopyWithNoPathNeverBlocks() {
-        #expect(MacLaunchGuard.blocker(among: [MacRunningCopy(pid: 3, executablePath: nil)], worktreeRoot: "/Users/u/P") == nil)
+        let copy = MacRunningCopy(pid: 3, executablePath: nil)
+        #expect(MacLaunchGuard.blocker(among: [copy], worktreeRoot: "/Users/u/P") == nil)
     }
 
     @Test func theErrorIsAppInUseExitThreeWithTheTerminateNext() throws {
@@ -58,10 +65,12 @@ import XcdevTestSupport
                                  executableName: "App", platform: "macosx")
         let apps = FakeRunningApps()
         apps.set([Self.running(41, Self.betaApp)], for: "dev.x.App")
-        let error = #expect(throws: XcdError.self) { try MacLaunchGuard.check(product: product, device: "mac", in: ctx, apps: apps) }
+        let error = #expect(throws: XcdError.self) {
+            try MacLaunchGuard.check(product: product, device: "mac", in: ctx, apps: apps)
+        }
         #expect(error?.code == .appInUse && ErrorCode.appInUse.exitCode == 3)
-        #expect(error?.message == "dev.x.App is already running from the worktree at /Users/u/P.worktrees/beta (pid 41); "
-                    + "under isolation: shared both copies would share its data")
+        #expect(error?.message == "dev.x.App is already running from the worktree at /Users/u/P.worktrees/beta "
+                    + "(pid 41); under isolation: shared both copies would share its data")
         #expect(error?.next == "ask the user, or run `xcd terminate --device mac` in that worktree; "
                     + "`isolation: suffix` in .xcdev.yml gives each worktree its own copy")
         #expect(apps.queries == ["dev.x.App"])
@@ -80,13 +89,19 @@ import XcdevTestSupport
         let copy = AppProduct(path: ctx.paths.macCopies + "/App.app", bundleId: "dev.x.App.xcd-feature-login",
                               executableName: "App", platform: "macosx")
         let apps = FakeRunningApps()
-        apps.set([Self.running(42, copy.path), Self.running(43, "/Applications/App.app"),
-                  Self.running(41, "/Users/u/P.worktrees/feature_login/.xcdev/mac/App.app")], for: copy.bundleId)
-        let error = #expect(throws: XcdError.self) { try MacLaunchGuard.checkSuffix(copy: copy, device: "mac", in: ctx, apps: apps) }
+        apps.set([
+            Self.running(42, copy.path), Self.running(43, "/Applications/App.app"),
+            Self.running(41, "/Users/u/P.worktrees/feature_login/.xcdev/mac/App.app"),
+        ], for: copy.bundleId)
+        let error = #expect(throws: XcdError.self) {
+            try MacLaunchGuard.checkSuffix(copy: copy, device: "mac", in: ctx, apps: apps)
+        }
         #expect(error?.code == .appInUse && apps.queries == [copy.bundleId])
-        #expect(error?.message == "dev.x.App.xcd-feature-login is already running from the worktree at /Users/u/P.worktrees/feature_login "
-                    + "(pid 41); both worktrees slug to `.xcd-feature-login`, so under isolation: suffix they would share its data")
-        #expect(error?.next == "rename one worktree so its slug differs, or run `xcd terminate --device mac` in that worktree")
+        #expect(error?.message == "dev.x.App.xcd-feature-login is already running from the worktree at "
+                    + "/Users/u/P.worktrees/feature_login (pid 41); both worktrees slug to `.xcd-feature-login`, "
+                    + "so under isolation: suffix they would share its data")
+        #expect(error?.next == "rename one worktree so its slug differs, "
+                    + "or run `xcd terminate --device mac` in that worktree")
         apps.set([Self.running(42, copy.path), Self.running(43, "/Applications/App.app")], for: copy.bundleId)
         #expect(throws: Never.self) { try MacLaunchGuard.checkSuffix(copy: copy, device: "mac", in: ctx, apps: apps) }
     }
@@ -100,6 +115,7 @@ import XcdevTestSupport
         try FileManager.default.createSymbolicLink(atPath: base + "/link", withDestinationPath: base + "/real")
         let viaLink = Self.running(7, base + "/link/.xcdev/DerivedData/Build/Products/Debug/App.app")
         #expect(MacLaunchGuard.blocker(among: [viaLink], worktreeRoot: base + "/real") == nil)
-        #expect(MacLaunchGuard.blocker(among: [viaLink], worktreeRoot: base + "/other") == MacLaunchBlocker(worktreeRoot: base + "/link", pid: 7))
+        #expect(MacLaunchGuard.blocker(among: [viaLink], worktreeRoot: base + "/other")
+                == MacLaunchBlocker(worktreeRoot: base + "/link", pid: 7))
     }
 }

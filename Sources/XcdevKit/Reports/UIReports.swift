@@ -36,13 +36,15 @@ extension UIText {
     static let cappedNote = "note: the tree was capped (5000 nodes or depth 40); the rest is not listed"
     static let noWindowNext = "next: the app has no window; " + openWindowNext(newWindow: nil)
     /// After a menu list with a disabled item, of an app in the background (`MacMenu.backgroundNext` says why).
-    static let backgroundMenuNote = "note: the app is in the background, where items that act on a window read disabled; "
-        + "use the window's own control (`xcd ui tree`) or a link (`xcd open <route>`)"
+    static let backgroundMenuNote = "note: the app is in the background, where items that act on a window read "
+        + "disabled; use the window's own control (`xcd ui tree`) or a link (`xcd open <route>`)"
 
     /// How to open a window in a Mac app that has none, while it stays hidden: its New Window item (`newWindow`, the
-    /// path when xcd looked it up), or a link. Never `--show`, which puts the app in front and takes the person's focus.
+    /// path when xcd looked it up), or a link. Never `--show`, which puts the app in front and takes the person's
+    /// focus.
     static func openWindowNext(newWindow: String?) -> String {
-        let menu = newWindow.map { "`xcd ui menu \"\($0)\"`" } ?? "its New Window menu item (`xcd ui menu` lists the menus)"
+        let menu = newWindow.map { "`xcd ui menu \"\($0)\"`" }
+            ?? "its New Window menu item (`xcd ui menu` lists the menus)"
         return "open one with \(menu) or a link (`xcd open <route>`)"
     }
 
@@ -50,7 +52,9 @@ extension UIText {
     /// (`hidden` is set) has its own header; one of an app with no window has no rows to explain.
     static func tree(_ tree: TreeResult) -> [String] {
         var lines = [tree.hidden == nil ? header(tree) : macHeader(tree)] + UIText.rows(tree.elements)
-        if tree.elements.isEmpty, tree.windows != 0 { lines.append("(no elements; `xcd ui tree --all` shows containers and off-screen elements)") }
+        if tree.elements.isEmpty, tree.windows != 0 {
+            lines.append("(no elements; `xcd ui tree --all` shows containers and off-screen elements)")
+        }
         if tree.capped == true { lines.append(cappedNote) }
         return lines
     }
@@ -91,7 +95,9 @@ public struct UITreeReport: Reportable {
         var lines = UIText.tree(tree)
         if restarted { lines.append(UIText.restartNote) }
         if tree.state == "not_running" { lines.append("next: start the app with `xcd run` or `xcd launch`") }
-        if tree.state == "background" { lines.append("next: bring it forward with `xcd launch`, or act on the Home Screen with `--system`") }
+        if tree.state == "background" {
+            lines.append("next: bring it forward with `xcd launch`, or act on the Home Screen with `--system`")
+        }
         if tree.hidden != nil, tree.windows == 0 { lines.append(UIText.noWindowNext) }
         return lines.joined(separator: "\n")
     }
@@ -150,7 +156,10 @@ public struct UIWaitReport: Reportable {
     public let worktree: String
 
     public var text: String {
-        var lines = [gone ? "\(target) is gone after \(ms)ms" : "found \(element.map(UIText.name) ?? target) after \(ms)ms"]
+        let line = gone
+            ? "\(target) is gone after \(ms)ms"
+            : "found \(element.map(UIText.name) ?? target) after \(ms)ms"
+        var lines = [line]
         if restarted { lines.append(UIText.restartNote) }
         return lines.joined(separator: "\n")
     }
@@ -185,12 +194,15 @@ public struct UIMenuReport: Reportable {
     /// The tree after the press (`--tree`).
     public var tree: TreeResult?
     public let worktree: String
-    /// Says when `--tree` was asked and the tree could not be read after the press, or why a list's items read disabled.
+    /// Says when `--tree` was asked and the tree could not be read after the press, or why a list's items read
+    /// disabled.
     public var notes: [String] = []
 
     public var text: String {
         if let items {
-            let listed = items.isEmpty ? ["the app has no menu bar items"] : items.map { $0.path + ($0.enabled ? "" : " (disabled)") }
+            let listed = items.isEmpty
+                ? ["the app has no menu bar items"]
+                : items.map { $0.path + ($0.enabled ? "" : " (disabled)") }
             return (listed + notes).joined(separator: "\n")
         }
         var lines = ["pressed \(pressed ?? "")"]

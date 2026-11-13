@@ -12,25 +12,27 @@ public struct MacPermissions: Sendable, Equatable {
         MacPermissions(accessibility: api.isTrusted, screenRecording: api.screenCaptureAllowed, hostApp: hostApp)
     }
 
-    /// The one `next:` for a missing grant, shared with the doctor check and the grant command's failure: the switch by
-    /// hand, or `xcd doctor --grant-…` at the user's word.
+    /// The one `next:` for a missing grant, shared with the doctor check and the grant command's failure: the switch
+    /// by hand, or `xcd doctor --grant-…` at the user's word.
     public static func accessibilityNext(_ app: String) -> String {
-        "in System Settings > Privacy & Security > Accessibility, turn on \(app); or run `xcd doctor --grant-accessibility` "
-            + "at the user's word. Then run the command again"
+        "in System Settings > Privacy & Security > Accessibility, turn on \(app); "
+            + "or run `xcd doctor --grant-accessibility` at the user's word. Then run the command again"
     }
     public static func screenRecordingNext(_ app: String) -> String {
         "in System Settings > Privacy & Security > Screen & System Audio Recording, turn on \(app); or run "
-            + "`xcd doctor --grant-screen-recording` at the user's word. Then quit and reopen \(app) (macOS applies that grant "
-            + "at launch) and run the command again"
+            + "`xcd doctor --grant-screen-recording` at the user's word. Then quit and reopen \(app) "
+            + "(macOS applies that grant at launch) and run the command again"
     }
 
     public func require(screenRecording needed: Bool) throws {
         guard accessibility else {
-            throw XcdError(.permissionMissing, "\(hostApp) has no Accessibility permission, so xcd cannot read the app's windows",
+            throw XcdError(.permissionMissing, "\(hostApp) has no Accessibility permission, "
+                               + "so xcd cannot read the app's windows",
                            next: Self.accessibilityNext(hostApp))
         }
         guard !needed || screenRecording else {
-            throw XcdError(.permissionMissing, "\(hostApp) has no Screen Recording permission, so xcd cannot capture the app's window",
+            throw XcdError(.permissionMissing, "\(hostApp) has no Screen Recording permission, "
+                               + "so xcd cannot capture the app's window",
                            next: Self.screenRecordingNext(hostApp))
         }
     }
@@ -70,7 +72,7 @@ public enum MacHostApp {
     static func executablePath(_ pid: Int32) -> String? {
         // PROC_PIDPATHINFO_MAXSIZE, a macro Swift does not import.
         var buffer = [UInt8](repeating: 0, count: 4 * Int(MAXPATHLEN))
-        let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))       // the path's bytes, without the terminating 0
+        let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))  // the path's bytes, without the terminating 0
         guard length > 0 else { return nil }
         return String(decoding: buffer.prefix(Int(length)), as: UTF8.self)
     }

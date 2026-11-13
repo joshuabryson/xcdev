@@ -12,11 +12,13 @@ public enum Renderer {
             var lines = payload.text.components(separatedBy: "\n")
             // A result that ends with a `next:` of its own keeps it last: notes come before `next:`.
             let next = lines.last?.hasPrefix("next: ") == true ? lines.removeLast() : nil
-            lines += notes.map { "note: " + $0 } + [next].compactMap { $0 } + (payload.failure?.next.map { ["next: \($0)"] } ?? [])
+            lines += notes.map { "note: " + $0 } + [next].compactMap { $0 }
+            lines += payload.failure?.next.map { ["next: \($0)"] } ?? []
             return lines.joined(separator: "\n")
         case .json:
-            return encode(Envelope(ok: payload.failure == nil, command: command, worktree: payload.envelopeWorktree,
-                                   data: payload, error: payload.failure.map(ErrorBody.init), notes: notes.isEmpty ? nil : notes))
+            return encode(Envelope(ok: payload.failure == nil, command: command,
+                                   worktree: payload.envelopeWorktree, data: payload,
+                                   error: payload.failure.map(ErrorBody.init), notes: notes.isEmpty ? nil : notes))
         }
     }
 
@@ -53,7 +55,8 @@ public enum Renderer {
     /// A command-line parse error as a `usage` failure. The first line of `message` (minus ArgumentParser's
     /// "Error: " prefix) is the message; later lines become details. `arguments` excludes argv[0].
     public static func usageFailure(message: String, arguments: [String], environment: [String: String]) -> String {
-        var lines = message.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        var lines = message.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
         var first = lines.isEmpty ? "invalid command line" : lines.removeFirst()
         if first.hasPrefix("Error: ") { first.removeFirst("Error: ".count) }
         let error = XcdError(.usage, first, next: "run `xcd help` or `xcd <command> --help`", details: lines)

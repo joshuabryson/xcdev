@@ -16,12 +16,14 @@ struct OpenCommand: AsyncParsableCommand {
         `xcd run` first. A route with `expect` is checked: xcd waits for that element after the delivery. \
         `xcd guide deeplinks` explains routes.
         """)
-    @Argument(help: ArgumentHelp("A route name, or a URL (anything with a `:` in it). After a route name: its parameters, each name=value.",
+    @Argument(help: ArgumentHelp("A route name, or a URL (anything with a `:` in it). "
+                                     + "After a route name: its parameters, each name=value.",
                                  valueName: "route-or-url"), completion: .routes)
     var arguments: [String] = []
     @Option(help: "Restart the app with this launch preset first. Replaces the route's own preset.",
             completion: .project { await $0.presets() }) var preset: String?
-    @Flag(help: "Stop the app and let the link start it, the way a link arrives when the app is not running.") var cold = false
+    @Flag(help: "Stop the app and let the link start it, the way a link arrives when the app is not running.")
+    var cold = false
     @Flag(name: .customLong("dry-run"), help: "Print what would be sent, and send nothing.") var dryRun = false
     @OptionGroup var target: TargetOptions
     @OptionGroup var options: GlobalOptions
@@ -37,8 +39,8 @@ struct OpenCommand: AsyncParsableCommand {
             let request = try OpenRequest.parse(arguments)
             var ctx = try await services.open(worktree: options.worktree, xcode: target.xcode)
             if !dryRun { await Recording.stopOverdue(services, ctx) }
-            return try await services.routes.open(request, OpenOptions(device: target.device, preset: preset, cold: cold, dryRun: dryRun),
-                                                  in: &ctx)
+            let open = OpenOptions(device: target.device, preset: preset, cold: cold, dryRun: dryRun)
+            return try await services.routes.open(request, open, in: &ctx)
         }
     }
 }

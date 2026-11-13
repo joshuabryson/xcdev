@@ -18,7 +18,8 @@ import XcdevTestSupport
         let lastStarted = DispatchSemaphore(value: 0)
         let waited = Shared<DispatchTimeoutResult?>(nil)
         project.fake.stub(["swiftformat", "stdin", "--stdin-path", project.root + "/Sources/App/A.swift"]) { _ in
-            waited.set(lastStarted.wait(timeout: .now() + 10))                      // the limit only keeps a broken xcd from hanging the suite
+            // The limit only keeps a broken xcd from hanging the suite.
+            waited.set(lastStarted.wait(timeout: .now() + 10))
             return ProcessOutput(exitCode: 0, stdout: FormatServiceTests.lineSeven, stderr: "")
         }
         project.fake.stub(["swiftformat", "stdin", "--stdin-path", project.root + "/Sources/App/D.swift"]) { _ in
@@ -27,7 +28,7 @@ import XcdevTestSupport
         }
         let report = try await service.format(FormatOptions(), in: ctx)
 
-        #expect(waited.value == .success)                                            // D.swift was started while A.swift was under way
+        #expect(waited.value == .success)  // D.swift was started while A.swift was under way
         #expect(formatters.runs.map(\.file) == [project.root + "/Sources/App/C.swift"])
         #expect(report.changed.map(\.file) == ["Sources/App/A.swift", "Sources/App/C.swift", "Sources/App/D.swift"])
         #expect(report.failure == nil && report.failed.isEmpty)

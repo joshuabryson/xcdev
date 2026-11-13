@@ -4,12 +4,14 @@ import XcdevTestSupport
 @testable import XcdevKit
 
 private let enabled = ProcessInfo.processInfo.environment["XCD_INTEGRATION"] == "1"
-private let swiftLint = ToolLocator(environment: ProcessInfo.processInfo.environment).locate("swiftlint", path: nil, worktreeRoot: "/")
+private let swiftLint = ToolLocator(environment: ProcessInfo.processInfo.environment)
+    .locate("swiftlint", path: nil, worktreeRoot: "/")
 
 /// `xcd lint` with the real git and the real SwiftLint, on a throwaway repository. No
 /// simulator, no build. The project's lint config has what the scratch folder must carry over: an `included` and
 /// an `excluded` list, a parent config, a nested config, and a custom rule that goes by path.
-@Suite(.enabled(if: enabled && swiftLint != nil, "set XCD_INTEGRATION=1 to run (needs SwiftLint: brew install swiftlint)"), .serialized)
+@Suite(.enabled(if: enabled && swiftLint != nil,
+                "set XCD_INTEGRATION=1 to run (needs SwiftLint: brew install swiftlint)"), .serialized)
 struct LintIntegrationTests {
     static let longLine = "let text = \"" + String(repeating: "a", count: 60) + "\""
 
@@ -34,12 +36,13 @@ struct LintIntegrationTests {
 
     /// `main` holds the files below. Branch `work` is checked out, with nothing changed yet.
     func project() throws -> TempProject {
-        let project = try TempProject.make(config: "version: 1\nproject: Package.swift\nlint:\n  tool: swiftlint\n", name: "Lint App")
+        let project = try TempProject.make(config: "version: 1\nproject: Package.swift\nlint:\n  tool: swiftlint\n",
+                                           name: "Lint App")
         try project.write(Self.rootConfig, to: ".swiftlint.yml")
         try project.write("line_length: 60\n", to: "config/base.yml")
         try project.write("disabled_rules:\n  - line_length\n", to: "Sources/App/Legacy/.swiftlint.yml")
-        try project.write("func login() {\n    print(\"old\")\n    step()\n    step()\n    step()\n    step()\n}\n\nfunc step() {}\n",
-                          to: "Sources/App/Login.swift")
+        try project.write("func login() {\n    print(\"old\")\n    step()\n    step()\n    step()\n    step()\n}\n"
+                          + "\nfunc step() {}\n", to: "Sources/App/Login.swift")
         try project.write("func legacy() {}\n", to: "Sources/App/Legacy/Old.swift")
         try project.write("func untouched() {\n    print(\"untouched\")\n}\n", to: "Sources/App/Untouched.swift")
         try project.write("func generated() {}\n", to: "Sources/Generated/G.swift")
@@ -53,17 +56,20 @@ struct LintIntegrationTests {
     /// second `print`. A new file has a line that is too long by the parent config. A file under the nested config
     /// gets the same long line, and a `print`. A generated file and a test file get a `print` each.
     func change(_ project: TempProject) throws {
-        try project.write("// Signs the user in.\nfunc login() {\n    print(\"old\")\n    step()\n    step()\n    step()\n    step()\n"
-                          + "    step()\n    print(\"new\")\n}\n\nfunc step() {}\n", to: "Sources/App/Login.swift")
+        try project.write("// Signs the user in.\nfunc login() {\n    print(\"old\")\n    step()\n    step()\n"
+                          + "    step()\n    step()\n    step()\n    print(\"new\")\n}\n\nfunc step() {}\n",
+                          to: "Sources/App/Login.swift")
         try project.write(Self.longLine + "\n", to: "Sources/App/New.swift")
-        try project.write("func legacy() {\n    \(Self.longLine)\n    print(text)\n}\n", to: "Sources/App/Legacy/Old.swift")
+        try project.write("func legacy() {\n    \(Self.longLine)\n    print(text)\n}\n",
+                          to: "Sources/App/Legacy/Old.swift")
         try project.write("func generated() { print(\"generated\") }\n", to: "Sources/Generated/G.swift")
         try project.write("func tested() { print(\"tested\") }\n\(Self.longLine)\n", to: "Tests/T.swift")
     }
 
     func services(_ project: TempProject) -> Services {
-        Services(runner: SystemProcessRunner(), globalPaths: GlobalPaths(base: project.home), currentDirectory: project.root,
-                 environment: ProcessInfo.processInfo.environment, interrupts: Interrupts())
+        Services(runner: SystemProcessRunner(), globalPaths: GlobalPaths(base: project.home),
+                 currentDirectory: project.root, environment: ProcessInfo.processInfo.environment,
+                 interrupts: Interrupts())
     }
 
     /// Everything in the repository but git's own folder and xcd's state folder.
@@ -73,7 +79,8 @@ struct LintIntegrationTests {
     }
 
     func scratchFolders() -> [String] {
-        ((try? FileManager.default.contentsOfDirectory(atPath: NSTemporaryDirectory())) ?? []).filter { $0.hasPrefix("xcd-lint-") }
+        ((try? FileManager.default.contentsOfDirectory(atPath: NSTemporaryDirectory())) ?? [])
+            .filter { $0.hasPrefix("xcd-lint-") }
     }
 
     func summary(_ report: LintReport) -> [String] {
@@ -82,10 +89,13 @@ struct LintIntegrationTests {
 
     /// What the change introduced, as the default scope lists it.
     static let introduced = [
-        "Sources/App/Legacy/Old.swift:3 no_print warning",              // the nested config turns line_length off there, not this
-        "Sources/App/Login.swift:2 function_body_length warning",       // on `func login() {`, a line the change did not edit
+        // The nested config turns line_length off there, not this.
+        "Sources/App/Legacy/Old.swift:3 no_print warning",
+        // On `func login() {`, a line the change did not edit.
+        "Sources/App/Login.swift:2 function_body_length warning",
         "Sources/App/Login.swift:9 no_print warning",
-        "Sources/App/New.swift:1 line_length warning",                  // 60 is the parent config's limit
+        // 60 is the parent config's limit.
+        "Sources/App/New.swift:1 line_length warning",
     ]
 
     func expectIntroduced(_ report: LintReport) {
@@ -134,7 +144,8 @@ struct LintIntegrationTests {
         try change(project)
         let svc = services(project)
         let ctx = try await svc.open(worktree: nil)                           // makes .xcdev/, which ignores itself
-        try project.write("func dependency() { print(\"x\") }\n\(Self.longLine)\n", to: ".xcdev/SourcePackages/checkouts/Dep/Sources/App/D.swift")
+        try project.write("func dependency() { print(\"x\") }\n\(Self.longLine)\n",
+                          to: ".xcdev/SourcePackages/checkouts/Dep/Sources/App/D.swift")
         let report = try await svc.lint.lint(LintOptions(all: true), in: ctx)
         #expect(summary(report) == [
             "Sources/App/Legacy/Old.swift:3 no_print warning",
@@ -151,9 +162,11 @@ struct LintIntegrationTests {
         let project = try project()
         defer { project.remove() }
         try change(project)
-        try project.write("version: 1\nproject: Package.swift\nlint:\n  tool: swiftlint\n  args: [\"--strict\"]\n", to: ".xcdev.yml")
+        try project.write("version: 1\nproject: Package.swift\nlint:\n  tool: swiftlint\n  args: [\"--strict\"]\n",
+                          to: ".xcdev.yml")
         let svc = services(project)
-        let report = try await svc.lint.lint(LintOptions(paths: ["Sources/App/New.swift"]), in: try await svc.open(worktree: nil))
+        let report = try await svc.lint.lint(LintOptions(paths: ["Sources/App/New.swift"]),
+                                             in: try await svc.open(worktree: nil))
         #expect(summary(report) == ["Sources/App/New.swift:1 line_length error"], "\(report.text)")
         #expect(report.failure?.code == .lintFailed)
     }
@@ -190,7 +203,8 @@ struct LintIntegrationTests {
         try project.write("func windows() {\r\n    print(\"one\")\r\n}\r\n", to: "Sources/App/Windows.swift")
         try project.commit("Windows file")
         try project.git("checkout", "-q", "-B", "work")
-        try project.write("func windows() {\r\n    print(\"one\")\r\n    print(\"two\")\r\n}\r\n", to: "Sources/App/Windows.swift")
+        try project.write("func windows() {\r\n    print(\"one\")\r\n    print(\"two\")\r\n}\r\n",
+                          to: "Sources/App/Windows.swift")
         let svc = services(project)
         let report = try await svc.lint.lint(LintOptions(), in: try await svc.open(worktree: nil))
         #expect(summary(report) == ["Sources/App/Windows.swift:5 no_print warning"], "\(report.text)")

@@ -24,9 +24,12 @@ public struct Activity: Sendable {
     }
 
     /// Redraws about 10 times a second.
-    public static func animated(write: @escaping @Sendable (String) -> Void, now: @escaping @Sendable () -> Date = { Date() },
+    public static func animated(write: @escaping @Sendable (String) -> Void,
+                                now: @escaping @Sendable () -> Date = { Date() },
                                 columns: @escaping @Sendable () -> Int? = { nil },
-                                tick: @escaping @Sendable () async throws -> Void = { try await Task.sleep(for: .milliseconds(100)) },
+                                tick: @escaping @Sendable () async throws -> Void = {
+                                    try await Task.sleep(for: .milliseconds(100))
+                                },
                                 interrupts: Interrupts = .shared) -> Activity {
         Activity(line: { _ in }, terminal: write, now: now, columns: columns, tick: tick, interrupts: interrupts)
     }
@@ -62,7 +65,8 @@ public struct Activity: Sendable {
         let spinner = Task { [now, columns, tick] in
             var index = 0
             while !Task.isCancelled {
-                let frame = Self.frame(index, message: message, elapsed: now().timeIntervalSince(start), columns: columns())
+                let frame = Self.frame(index, message: message, elapsed: now().timeIntervalSince(start),
+                                       columns: columns())
                 guard interrupts.perform({ terminal(frame) }) else { break }
                 index += 1
                 do { try await tick() } catch { break }

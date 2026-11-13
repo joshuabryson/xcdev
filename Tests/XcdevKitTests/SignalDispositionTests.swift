@@ -46,7 +46,8 @@ import Testing
     }
 
     @Test func passthroughWinsOverAnOutputFile() async throws {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("xcd-pass-\(UUID().uuidString).log").path
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("xcd-pass-\(UUID().uuidString).log").path
         defer { try? FileManager.default.removeItem(atPath: file) }
         _ = try await runner.run(Invocation("/usr/bin/true", [], outputFile: file, passthrough: true))
         #expect(!FileManager.default.fileExists(atPath: file))
@@ -60,7 +61,9 @@ import Testing
     @Test func aPassthroughChildRunsWithSIGINTAndSIGQUITIgnoredInXcdThenRestored() throws {
         let before = (Self.current(SIGINT), Self.current(SIGQUIT))
         let interrupts = Interrupts(report: { _ in })
-        let child = try interrupts.launch(["xcd-asker"], foreground: true) { ChildProcess(pid: 100_051, leadsGroup: false) }
+        let child = try interrupts.launch(["xcd-asker"], foreground: true) {
+            ChildProcess(pid: 100_051, leadsGroup: false)
+        }
         #expect(Self.current(SIGINT) == Self.ignored && Self.current(SIGQUIT) == Self.ignored)
         interrupts.finished(child)
         #expect((Self.current(SIGINT), Self.current(SIGQUIT)) == before)

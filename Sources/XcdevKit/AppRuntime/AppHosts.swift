@@ -11,7 +11,8 @@ public protocol AppHost: Sendable {
     func uninstall(_ product: AppProduct) async throws
     /// Starts the app with stdout and stderr going to `logFile`; returns its pid, or nil when the launch went
     /// through but no process was ever seen (it may have crashed before it could be).
-    func launch(_ product: AppProduct, arguments: [String], environment: [String: String], logFile: String) async throws -> Int32?
+    func launch(_ product: AppProduct, arguments: [String], environment: [String: String],
+                logFile: String) async throws -> Int32?
     /// Stops the app; false when it wasn't running.
     func terminate(_ product: AppProduct) async throws -> Bool
     /// The pid of the app's running process, however it was started, or nil when it is not running. On a simulator,
@@ -42,7 +43,8 @@ struct ProcessLookup: Sendable {
         var pids: [String: Set<Int32>] = [:]
         for process in try await listing() {
             // Most processes are something else: compare names before resolving a path.
-            guard names.contains(where: { process.command.hasSuffix($0) }), let path = wanted[Paths.canonical(process.command)] else { continue }
+            guard names.contains(where: { process.command.hasSuffix($0) }),
+                  let path = wanted[Paths.canonical(process.command)] else { continue }
             pids[path, default: []].insert(process.pid)
         }
         return pids
@@ -185,7 +187,8 @@ public struct MacAppHost: AppHost {
     /// and `-g` keeps it in the background.
     public func open(_ url: String, in product: AppProduct) async throws {
         try await runner.runChecked(Invocation("/usr/bin/open", ["-g", "-a", product.path, url]),
-                                    next: "check that the app is still at \(product.path) (`xcd build` puts it there), then retry")
+                                    next: "check that the app is still at \(product.path) (`xcd build` puts it there), "
+                                        + "then retry")
     }
 
     public func launching(with url: String) -> (any AppHost)? {

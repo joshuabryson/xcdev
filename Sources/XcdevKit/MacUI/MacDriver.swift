@@ -11,8 +11,8 @@ public final class MacDriver: DeviceDriving {
     var focusedElement: AXElement?
 
     /// The message every failed read carries: what a person at the Mac may have to do.
-    public static let notAnswering = "the app did not answer the accessibility request within 2 s; its main thread may be busy, "
-        + "or it may be waiting on a system prompt only the person at the Mac can answer"
+    public static let notAnswering = "the app did not answer the accessibility request within 2 s; "
+        + "its main thread may be busy, or it may be waiting on a system prompt only the person at the Mac can answer"
     /// The message for an element the app no longer has.
     static let gone = "the element is no longer there; the app may have quit or the window closed"
 
@@ -57,7 +57,8 @@ public final class MacDriver: DeviceDriving {
 
     public func systemSnapshot() throws -> SnapshotNode {
         throw RunnerFailure(code: RunnerFailure.Code.unsupported,
-                            message: "a Mac has no Home Screen to read, and the desktop is the person's; read the app's own windows with `xcd ui tree`")
+                            message: "a Mac has no Home Screen to read, and the desktop is the person's; "
+                                + "read the app's own windows with `xcd ui tree`")
     }
 
     /// A Mac shows no system alert over the app: a sheet or an alert window is the app's own and is in its tree.
@@ -77,7 +78,8 @@ public final class MacDriver: DeviceDriving {
     /// The element a node names, from the handle the snapshot gave it.
     func element(of node: FlatNode) throws -> AXElement {
         guard let handle = node.handle, let token = Int(handle) else {
-            throw RunnerFailure(code: RunnerFailure.Code.internal, message: "the element has no handle; read the tree again")
+            throw RunnerFailure(code: RunnerFailure.Code.internal,
+                                message: "the element has no handle; read the tree again")
         }
         return AXElement(token: token)
     }

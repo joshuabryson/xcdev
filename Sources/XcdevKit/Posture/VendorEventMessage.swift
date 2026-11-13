@@ -8,11 +8,17 @@ enum VendorEventMessage {
     static func payload(_ request: PostureRequest, _ recipe: DirectRecipe) throws -> [String: Any] {
         switch request {
         case .hinge(let degrees):
-            return ["provider": recipe.provider, "source": recipe.hinge.source, "type": recipe.hinge.type, "value": degrees]
+            return [
+                "provider": recipe.provider, "source": recipe.hinge.source, "type": recipe.hinge.type, "value": degrees,
+            ]
         case .orientation(let orientation):
-            guard let value = recipe.orientation.values[orientation.rawValue] else { throw recipe.unsupported(orientation) }
-            return ["provider": recipe.provider, "source": recipe.orientation.source, "type": recipe.orientation.type,
-                    "value": value]
+            guard let value = recipe.orientation.values[orientation.rawValue] else {
+                throw recipe.unsupported(orientation)
+            }
+            return [
+                "provider": recipe.provider, "source": recipe.orientation.source, "type": recipe.orientation.type,
+                "value": value,
+            ]
         }
     }
 

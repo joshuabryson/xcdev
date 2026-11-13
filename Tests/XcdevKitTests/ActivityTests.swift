@@ -25,7 +25,9 @@ import XcdevTestSupport
 
     /// Runs until the spinner has drawn at least `frames` frames, without sleeping.
     func waitForFrames(_ recorder: Recorder, _ frames: Int) async {
-        while recorder.all.filter({ $0.hasPrefix("\r") && !$0.hasPrefix("\r\u{1B}[K") }).count < frames { await Task.yield() }
+        while recorder.all.filter({ $0.hasPrefix("\r") && !$0.hasPrefix("\r\u{1B}[K") }).count < frames {
+            await Task.yield()
+        }
     }
 
     @Test func framesRedrawOneLineWithTheElapsedTime() {
@@ -33,7 +35,8 @@ import XcdevTestSupport
                 == "\r⠹ xcd: resolving Swift packages… 23s\u{1B}[K")
         #expect(Activity.frame(12, message: "m", elapsed: 0).hasPrefix("\r⠹ xcd: m 0s"))      // frames wrap
         #expect(Activity.frame(0, message: "m", elapsed: 125).hasSuffix(" 2m05s\u{1B}[K"))
-        #expect(Activity.finished("resolved Swift packages", elapsed: 41.7) == "\r\u{1B}[Kxcd: resolved Swift packages (41s)\n")
+        #expect(Activity.finished("resolved Swift packages", elapsed: 41.7)
+                == "\r\u{1B}[Kxcd: resolved Swift packages (41s)\n")
         #expect(Activity.frames.count == 10)
     }
 
@@ -44,12 +47,14 @@ import XcdevTestSupport
         #expect(frame.dropFirst().dropLast(3).count == 39)                    // one column spare: no wrap at the edge
         #expect(Activity.frame(0, message: "short", elapsed: 1, columns: 40) == "\r⠋ xcd: short 1s\u{1B}[K")
         #expect(Activity.frame(0, message: long, elapsed: 1, columns: nil).contains(long))
-        #expect(Activity.frame(0, message: long, elapsed: 1, columns: 5) == "\r⠋ xcd: … 1s\u{1B}[K")   // too narrow: just the time
+        // too narrow: just the time
+        #expect(Activity.frame(0, message: long, elapsed: 1, columns: 5) == "\r⠋ xcd: … 1s\u{1B}[K")
     }
 
     @Test func aPlainReporterPrintsTheMessageOnceWithoutControlCharacters() async throws {
         let lines = Recorder()
-        let value = try await Activity.plain(lines.write).step("reading build settings of 12 schemes", done: "read") { 42 }
+        let value = try await Activity.plain(lines.write)
+            .step("reading build settings of 12 schemes", done: "read") { 42 }
         #expect(value == 42)
         #expect(lines.all == ["reading build settings of 12 schemes"])
         #expect(!lines.all.joined().contains("\u{1B}") && !lines.all.joined().contains("\r"))
@@ -131,13 +136,14 @@ import XcdevTestSupport
     @Test func servicesAnimateOnlyWhenTheyHaveATerminalAndPrintText() {
         let lines = Recorder()
         let terminal = Recorder()
-        var services = Services(runner: FakeProcessRunner(), globalPaths: GlobalPaths(base: "/tmp/none"), currentDirectory: "/",
-                                environment: [:], progress: lines.write, terminal: terminal.write)
+        var services = Services(runner: FakeProcessRunner(), globalPaths: GlobalPaths(base: "/tmp/none"),
+                                currentDirectory: "/", environment: [:], progress: lines.write,
+                                terminal: terminal.write)
         #expect(services.activity.isAnimated)
         services.output = .json
         #expect(!services.activity.isAnimated)
-        let plain = Services(runner: FakeProcessRunner(), globalPaths: GlobalPaths(base: "/tmp/none"), currentDirectory: "/",
-                             environment: [:], progress: lines.write)
+        let plain = Services(runner: FakeProcessRunner(), globalPaths: GlobalPaths(base: "/tmp/none"),
+                             currentDirectory: "/", environment: [:], progress: lines.write)
         #expect(!plain.activity.isAnimated)
     }
 }

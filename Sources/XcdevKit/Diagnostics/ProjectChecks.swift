@@ -22,7 +22,8 @@ public struct ProjectCheck: DoctorCheck {
 
     /// The Xcode the devices are checked against (the pin while it stands, else what `xcode:` resolves to), and what is
     /// wrong with either.
-    func xcodeProblems(_ config: XcdevConfig, _ project: DoctorProject, _ env: DoctorEnvironment) async -> (XcodeInstall?, [DoctorProblem]) {
+    func xcodeProblems(_ config: XcdevConfig, _ project: DoctorProject,
+                       _ env: DoctorEnvironment) async -> (XcodeInstall?, [DoctorProblem]) {
         var problems: [DoctorProblem] = []
         var xcode: XcodeInstall?
         do {
@@ -33,7 +34,8 @@ public struct ProjectCheck: DoctorCheck {
         if let pinned = project.state?.xcode {
             if let wrong = await Self.whyWrong(pinned, spec: config.xcode, env) {
                 problems.append(DoctorProblem(
-                    check: id, message: "worktree '\(project.state?.name ?? "?")' is pinned to \(pinned.summary)" + wrong,
+                    check: id,
+                    message: "worktree '\(project.state?.name ?? "?")' is pinned to \(pinned.summary)" + wrong,
                     action: .unpinXcode, fix: "unpin it, so the next command resolves `xcode:` again",
                     subject: project.location.worktreeRoot))
             } else {
@@ -53,9 +55,9 @@ public struct ProjectCheck: DoctorCheck {
     /// What `xcode`'s simulator SDKs allow; nil without an Xcode or when its SDKs can't be read. The one thing a plain
     /// `doctor` may write: SDKStore caches `-showsdks` under <home>/cache.
     func compatibility(with xcode: XcodeInstall?, _ env: DoctorEnvironment) async -> RuntimeCompatibility? {
-        guard let xcode,
-              let sdks = try? await SDKStore(runner: env.runner, cacheDirectory: env.globalPaths.cacheDirectory).sdks(for: xcode)
-        else { return nil }
+        guard let xcode else { return nil }
+        let store = SDKStore(runner: env.runner, cacheDirectory: env.globalPaths.cacheDirectory)
+        guard let sdks = try? await store.sdks(for: xcode) else { return nil }
         return RuntimeCompatibility(xcode: xcode, sdks: sdks)
     }
 
@@ -66,7 +68,8 @@ public struct ProjectCheck: DoctorCheck {
             var effective = spec
             if let pinned = project.state?.devices[name] { effective.runtime = pinned.runtimeIdentifier }
             do {
-                _ = try DeviceResolver.resolve(name: name, spec: effective, catalog: catalog, compatibility: compatibility)
+                _ = try DeviceResolver.resolve(name: name, spec: effective, catalog: catalog,
+                                               compatibility: compatibility)
                 return nil
             } catch let error as XcdError {
                 return problem(error)
@@ -80,8 +83,10 @@ public struct ProjectCheck: DoctorCheck {
     /// re-pinned since.
     public func fix(_ problem: DoctorProblem, _ env: DoctorEnvironment) async throws {
         guard problem.action == .unpinXcode, let root = problem.subject,
-              var state = try WorktreeStateStore.load(WorktreePaths(root: root)), let pinned = state.xcode else { return }
-        guard pinned == env.project?.state?.xcode, await Self.whyWrong(pinned, spec: env.project?.config?.xcode, env) != nil else {
+              var state = try WorktreeStateStore.load(WorktreePaths(root: root)),
+              let pinned = state.xcode else { return }
+        guard pinned == env.project?.state?.xcode,
+              await Self.whyWrong(pinned, spec: env.project?.config?.xcode, env) != nil else {
             throw DoctorLeftAlone(note: "worktree '\(state.name)' is now pinned to \(pinned.summary); left alone")
         }
         state.xcode = nil

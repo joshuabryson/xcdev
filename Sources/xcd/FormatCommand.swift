@@ -22,14 +22,15 @@ struct FormatCommand: AsyncParsableCommand {
     var paths: [String] = []
     @Flag(help: "Reformat the changed files whole, not only the lines the change touched.") var files = false
     @Flag(help: "Reformat every Swift file in the project that git knows.") var all = false
-    @Option(help: "Measure the change against this branch, tag, or commit instead of the worktree's base.") var base: String?
+    @Option(help: "Measure the change against this branch, tag, or commit instead of the worktree's base.")
+    var base: String?
     @Flag(help: "Write nothing. List what would change, and exit 1 when something would.") var check = false
     @OptionGroup var options: GlobalOptions
 
     func run() async throws {
         try await Emit.run("format", options) { services in
             let request = FormatOptions(paths: paths, files: files, all: all, base: base, check: check)
-            _ = try request.scope()                                  // a mistake in the flags comes before anything is opened
+            _ = try request.scope()    // a mistake in the flags comes before anything is opened
             let ctx = try await services.open(worktree: options.worktree)
             return try await services.format.format(request, in: ctx)
         }

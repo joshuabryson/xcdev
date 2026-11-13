@@ -27,14 +27,17 @@ import Testing
                 time += 0.05
                 if taken == count { stop.fire() }
                 return try MacWindowRecorderTests.image(shade: taken)
-            }, now: { [self] in time }, sleep: { [self] in time += $0 / .seconds(1) }, started: { [self] in started += 1 })
+            }, now: { [self] in time }, sleep: { [self] in time += $0 / .seconds(1) }, started: { [self] in
+                started += 1
+            })
         }
     }
 
     /// A 65x49 still of one colour; odd sides, which the clip rounds down to even ones for H.264.
     static func image(shade: Int) throws -> CGImage {
         let context = try #require(CGContext(data: nil, width: 65, height: 49, bitsPerComponent: 8, bytesPerRow: 0,
-                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                                             space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.setFillColor(CGColor(red: Double(shade % 10) / 10, green: 0.5, blue: 0.2, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: 65, height: 49))
         return try #require(context.makeImage())
@@ -53,12 +56,17 @@ import Testing
         let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
         let reader = try AVAssetReader(asset: asset)
         // Decoded frames, which come in presentation order with their own times.
-        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+        ])
         reader.add(output)
         reader.startReading()
         var times: [Double] = []
-        while let sample = output.copyNextSampleBuffer() { times.append(CMSampleBufferGetPresentationTimeStamp(sample).seconds) }
-        return Clip(times: times, seconds: try await asset.load(.duration).seconds, size: try await track.load(.naturalSize))
+        while let sample = output.copyNextSampleBuffer() {
+            times.append(CMSampleBufferGetPresentationTimeStamp(sample).seconds)
+        }
+        return Clip(times: times, seconds: try await asset.load(.duration).seconds,
+                    size: try await track.load(.naturalSize))
     }
 
     @Test func stillsBecomeAnMP4WithAFramePerStillEachAtItsOwnTime() async throws {
@@ -79,7 +87,8 @@ import Testing
         let writer = try MacClipWriter(path: clip, width: 64, height: 48)
         writer.writer.cancelWriting()
         let error = await #expect(throws: XcdError.self) { try await writer.append(try Self.image(shade: 1), at: 0) }
-        #expect(error?.code == .runnerFailed && error?.message.hasPrefix("the video encoder did not take the frame: ") == true)
+        #expect(error?.code == .runnerFailed
+                && error?.message.hasPrefix("the video encoder did not take the frame: ") == true)
         #expect(error?.next != nil)
     }
 
@@ -89,7 +98,8 @@ import Testing
         let error = await #expect(throws: XcdError.self) {
             try await MacWindowRecorder.record(script.stills(count: 5, failing: 1), to: clip, until: script.stop)
         }
-        #expect(error?.message == "the window is gone" && script.started == 0 && !FileManager.default.fileExists(atPath: clip))
+        #expect(error?.message == "the window is gone" && script.started == 0
+                && !FileManager.default.fileExists(atPath: clip))
     }
 
     @Test func aStillThatFailsLaterEndsTheClipWithWhatCameBefore() async throws {
@@ -98,7 +108,8 @@ import Testing
         let error = await #expect(throws: XcdError.self) {
             try await MacWindowRecorder.record(script.stills(count: 99, failing: 4), to: clip, until: script.stop)
         }
-        #expect(error?.code == .runnerFailed && error?.message == "the recording ended early: the window is gone" && error?.next != nil)
+        #expect(error?.code == .runnerFailed && error?.message == "the recording ended early: the window is gone"
+                && error?.next != nil)
         let read = try await Self.read(clip)
         #expect(read.times.count == 3 && abs(read.seconds - 0.6) < 0.01)
     }

@@ -30,7 +30,8 @@ extension FormatProject {
     func failLaunch(for path: String, in project: FormatProject, then: (@Sendable () -> Void)? = nil) {
         project.fake.stub(["swiftformat", "stdin", "--stdin-path", project.root + "/" + path]) { call in
             defer { then?() }
-            throw XcdError(.subprocessFailed, "could not launch \(call.executable): No such file or directory", details: ["command: \(call.commandLine)"])
+            throw XcdError(.subprocessFailed, "could not launch \(call.executable): No such file or directory",
+                           details: ["command: \(call.commandLine)"])
         }
     }
 
@@ -49,11 +50,13 @@ extension FormatProject {
 
         #expect(error?.code == .subprocessFailed && error?.code.exitCode == 3)
         #expect(error?.message == "could not launch \(project.bin)/swiftformat: No such file or directory")
-        #expect(error?.next == "see that \(project.bin)/swiftformat can be run, or set format.path in .xcdev.local.yml to one that can")
+        #expect(error?.next == "see that \(project.bin)/swiftformat can be run, "
+                + "or set format.path in .xcdev.local.yml to one that can")
         #expect(error?.details.first?.hasPrefix("command: swiftformat stdin --stdin-path ") == true)
         #expect(end(error) == [Self.heading, "Sources/App/A.swift"])
-        #expect(try project.read("Sources/App/A.swift") == FormatServiceTests.lineSeven)     // rewritten, as the error says
-        #expect(try project.read("Sources/App/D.swift") == "let d = 1   \n")                 // no further file was started
+        // Rewritten, as the error says.
+        #expect(try project.read("Sources/App/A.swift") == FormatServiceTests.lineSeven)
+        #expect(try project.read("Sources/App/D.swift") == "let d = 1   \n")  // no further file was started
         #expect(formatters.runs.map(\.file) == [project.root + "/Sources/App/A.swift"])
     }
 
@@ -68,7 +71,8 @@ extension FormatProject {
         let failed = DispatchSemaphore(value: 0)
         failLaunch(for: "Sources/App/C.swift", in: project) { failed.signal() }
         project.fake.stub(["swiftformat", "stdin", "--stdin-path", project.root + "/Sources/App/A.swift"]) { _ in
-            _ = failed.wait(timeout: .now() + 5)                                     // a guard against hanging, not what the test rests on
+            // A guard against hanging, not what the test rests on.
+            _ = failed.wait(timeout: .now() + 5)
             return ProcessOutput(exitCode: 0, stdout: FormatServiceTests.lineSeven, stderr: "")
         }
         let error = await #expect(throws: XcdError.self) { _ = try await service.format(FormatOptions(), in: ctx) }
@@ -85,13 +89,16 @@ extension FormatProject {
         let ctx = try await project.context()
         let service = project.service(FakeFormatters(), atOnce: 1)
         failLaunch(for: "Sources/App/C.swift", in: project)
-        let checked = await #expect(throws: XcdError.self) { _ = try await service.format(FormatOptions(check: true), in: ctx) }
+        let checked = await #expect(throws: XcdError.self) {
+            _ = try await service.format(FormatOptions(check: true), in: ctx)
+        }
         #expect(checked?.code == .subprocessFailed && checked?.details.count == 1 && checked?.next != nil)
         #expect(try project.read("Sources/App/A.swift") == changed)
 
         failLaunch(for: "Sources/App/A.swift", in: project)
         let first = await #expect(throws: XcdError.self) { _ = try await service.format(FormatOptions(), in: ctx) }
-        #expect(first?.code == .subprocessFailed && first?.details.count == 1 && first?.details.contains(Self.heading) == false)
+        #expect(first?.code == .subprocessFailed && first?.details.count == 1
+                && first?.details.contains(Self.heading) == false)
         #expect(try project.read("Sources/App/A.swift") == changed)
     }
 
@@ -101,16 +108,21 @@ extension FormatProject {
         defer { project.project.remove() }
         try project.change()
         let ctx = try await project.context()
-        let error = await #expect(throws: XcdError.self) { _ = try await project.service(FakeFormatters()).format(FormatOptions(), in: ctx) }
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await project.service(FakeFormatters()).format(FormatOptions(), in: ctx)
+        }
 
         #expect(error?.code == .subprocessFailed && error?.code.exitCode == 3)
         #expect(error?.message == "the project's format command could not be run (exit 127)")
-        #expect(error?.next == "its command was not found; check format.run in .xcdev.yml (paths are relative to the worktree root)")
+        #expect(error?.next == "its command was not found; check format.run in .xcdev.yml "
+                + "(paths are relative to the worktree root)")
         #expect(error?.details.first == "command: \(run)")
         #expect(end(error) == [Self.heading, "Sources/App/A.swift"])
         #expect(try project.read("Sources/App/A.swift").contains("    let d = 40\n"))
         // A check command is trusted to rewrite nothing, so its error names no file.
-        let checked = await #expect(throws: XcdError.self) { _ = try await project.service(FakeFormatters()).format(FormatOptions(check: true), in: ctx) }
+        let checked = await #expect(throws: XcdError.self) {
+            _ = try await project.service(FakeFormatters()).format(FormatOptions(check: true), in: ctx)
+        }
         #expect(checked?.code == .subprocessFailed && checked?.details.contains(Self.heading) == false)
     }
 
@@ -126,9 +138,12 @@ extension FormatProject {
             try Data("struct C {}\n".utf8).write(to: rewritten)
             throw XcdError(.timeout, "`\(call.argv.prefix(3).joined(separator: " "))` timed out after \(call.timeout)")
         }
-        let host = QualityHost(runner: RoutingRunner(fake: project.fake, realExecutables: ["git"]), locator: ToolLocator(environment: [:], extraFolders: []),
+        let host = QualityHost(runner: RoutingRunner(fake: project.fake, realExecutables: ["git"]),
+                               locator: ToolLocator(environment: [:], extraFolders: []),
                                currentDirectory: project.root, interrupts: Interrupts())
-        let error = await #expect(throws: XcdError.self) { _ = try await FormatService(host).format(FormatOptions(), in: ctx) }
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await FormatService(host).format(FormatOptions(), in: ctx)
+        }
 
         #expect(error?.code == .timeout && error?.code.exitCode == 3)
         #expect(error?.message == "the project's format command timed out after 10m00s")

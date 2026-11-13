@@ -79,7 +79,8 @@ public final class Interrupts: Sendable {
             var ignore = sigaction()
             var old = sigaction()
             sigaction(signal, nil, &old)
-            if unsafeBitCast(old.__sigaction_u.__sa_handler, to: Int.self) == unsafeBitCast(SIG_IGN, to: Int.self) { continue }
+            let handler = unsafeBitCast(old.__sigaction_u.__sa_handler, to: Int.self)
+            if handler == unsafeBitCast(SIG_IGN, to: Int.self) { continue }
             ignore.__sigaction_u.__sa_handler = SIG_IGN
             sigaction(signal, &ignore, nil)
             previous.append((signal, old))
@@ -200,7 +201,8 @@ public final class Interrupts: Sendable {
     func launch(_ argv: [String], foreground: Bool, _ spawn: () throws -> ChildProcess) throws -> ChildProcess {
         try state.withLock { state in
             guard !state.fired else {
-                throw XcdError(.subprocessFailed, "xcd was interrupted, so `\(argv.prefix(3).joined(separator: " "))` was not started")
+                throw XcdError(.subprocessFailed,
+                               "xcd was interrupted, so `\(argv.prefix(3).joined(separator: " "))` was not started")
             }
             if foreground { TerminalSignals.ignore() }
             do {

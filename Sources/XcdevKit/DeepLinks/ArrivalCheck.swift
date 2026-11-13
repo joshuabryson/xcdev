@@ -12,7 +12,8 @@ public enum ArrivalSight: Sendable, Equatable {
 public protocol ArrivalLooking: Sendable {
     /// Waits up to `timeout` for `target` to be on screen in the app last built for `device`. Throws when the look
     /// could not be made at all: the runner cannot be built or started, or no app has been built.
-    func look(for target: String, timeout: Duration, device: String, in ctx: inout WorktreeContext) async throws -> ArrivalSight
+    func look(for target: String, timeout: Duration, device: String,
+              in ctx: inout WorktreeContext) async throws -> ArrivalSight
 }
 
 /// How a route's arrival check goes for one delivery.
@@ -56,11 +57,14 @@ enum ArrivalCheck {
     static func result(_ sight: ArrivalSight, _ target: String, after sent: String, web: Bool) -> ArrivalResult {
         switch sight {
         case .found(let seconds):
-            return ArrivalResult(check: OpenReport.Check(target: target, outcome: .appeared, seconds: seconds, reason: nil))
+            return ArrivalResult(check: OpenReport.Check(target: target, outcome: .appeared, seconds: seconds,
+                                                         reason: nil))
         case .missing(let onScreen, let away):
-            let check = OpenReport.Check(target: target, outcome: .missing, seconds: DurationText.seconds(wait), reason: away)
+            let check = OpenReport.Check(target: target, outcome: .missing, seconds: DurationText.seconds(wait),
+                                         reason: away)
             let message = "\(sent), but \(target) did not appear within \(DurationText.format(wait))"
-            return ArrivalResult(check: check, failure: XcdError(.waitTimeout, message, next: next(onScreen: onScreen, away: away, web: web)))
+            return ArrivalResult(check: check, failure: XcdError(.waitTimeout, message,
+                                                                 next: next(onScreen: onScreen, away: away, web: web)))
         }
     }
 
@@ -69,15 +73,18 @@ enum ArrivalCheck {
     /// took. A look that did not find the element, or that could not be made, is a failure as it stands.
     static func doubted(_ result: ArrivalResult, because why: String?) -> ArrivalResult {
         guard let why, let check = result.check, check.outcome == .appeared else { return result }
-        let reason = "xcd could not look before the link was sent (\(why)), so \(check.target) may already have been on screen"
-        return ArrivalResult(check: OpenReport.Check(target: check.target, outcome: .inconclusive, seconds: nil, reason: reason))
+        let reason = "xcd could not look before the link was sent (\(why)), "
+            + "so \(check.target) may already have been on screen"
+        return ArrivalResult(check: OpenReport.Check(target: check.target, outcome: .inconclusive, seconds: nil,
+                                                     reason: reason))
     }
 
     /// What to do about an element that did not show. An app that was not in front is where a link that opened
     /// somewhere else ends: Safari takes an https link unless the app's associated domains work on the simulator.
     static func next(onScreen: [String], away: String?, web: Bool) -> String {
         if let away {
-            let why = web ? ": an https link opens in Safari unless the app's associated domains work on this simulator" : ""
+            let why = web
+                ? ": an https link opens in Safari unless the app's associated domains work on this simulator" : ""
             return away + why + "; see what is in front with `xcd ui tree --system`"
         }
         guard !onScreen.isEmpty else { return "run `xcd ui tree` to see what is on screen" }
@@ -88,18 +95,21 @@ enum ArrivalCheck {
     /// promises a check, so this is a failure and not a skip: it keeps the error's code, and its message says what
     /// had already reached the device. It keeps the error's `next` too, except for an app that is not built: that
     /// `next` is written for `xcd ui` and names flags `xcd open` does not take.
-    static func unchecked(_ error: any Error, _ target: String, after route: ResolvedRoute, on device: String) -> ArrivalResult {
+    static func unchecked(_ error: any Error, _ target: String, after route: ResolvedRoute,
+                          on device: String) -> ArrivalResult {
         var failure = error as? XcdError ?? XcdError(.runnerFailed, "\(error)", next: "run `xcd ui stop`, then retry")
         let reason = failure.message
         failure.message = "\(OpenReport.sent(route.delivery.kind)), but the arrival check could not run: \(reason)"
         if failure.code == .appNotBuilt { failure.next = notBuiltNext(route, on: device) }
-        return ArrivalResult(check: OpenReport.Check(target: target, outcome: .failed, seconds: nil, reason: reason), failure: failure)
+        return ArrivalResult(check: OpenReport.Check(target: target, outcome: .failed, seconds: nil, reason: reason),
+                             failure: failure)
     }
 
     /// What to do when no app has been built for `device`, so xcd does not know which app to look in. Only a script
     /// route gets this far without a build, and its script may be where the build belongs.
     static func notBuiltNext(_ route: ResolvedRoute, on device: String) -> String {
-        "build first with `xcd build --device \(device)` (or have the script build), then run `xcd open \(route.name ?? "<route>")` again"
+        "build first with `xcd build --device \(device)` (or have the script build), "
+            + "then run `xcd open \(route.name ?? "<route>")` again"
     }
 }
 
@@ -147,7 +157,8 @@ extension RouteService {
         case .none:
             return ArrivalResult()
         case .skipped(let target, let reason):
-            return ArrivalResult(check: OpenReport.Check(target: target, outcome: .skipped, seconds: nil, reason: reason))
+            return ArrivalResult(check: OpenReport.Check(target: target, outcome: .skipped, seconds: nil,
+                                                         reason: reason))
         case .inconclusive(let target):
             return ArrivalResult(check: OpenReport.Check(target: target, outcome: .inconclusive, seconds: nil,
                                                          reason: "\(target) was already on screen"))
@@ -156,7 +167,8 @@ extension RouteService {
             // The device is cloned and booted by now, so the look changes nothing in the context: its copy is dropped.
             var context = ctx
             do {
-                let sight = try await arrival.look(for: target, timeout: ArrivalCheck.wait, device: device, in: &context)
+                let sight = try await arrival.look(for: target, timeout: ArrivalCheck.wait, device: device,
+                                                   in: &context)
                 let result = ArrivalCheck.result(sight, target, after: sent, web: route.isWebLink)
                 return ArrivalCheck.doubted(result, because: unsure)
             } catch {

@@ -12,18 +12,18 @@ public enum FileLock {
     }
 
     /// `flock`, tried again when a signal interrupts it. Returns 0, or the errno that stopped it.
-    private static func attempt(_ operation: Int32, on fd: Int32) -> Int32 {
+    private static func attempt(_ operation: Int32, on descriptor: Int32) -> Int32 {
         var code: Int32 = 0
         repeat {
-            code = flock(fd, operation) == 0 ? 0 : errno
+            code = flock(descriptor, operation) == 0 ? 0 : errno
         } while code == EINTR
         return code
     }
 
-    /// Takes the lock (`LOCK_EX` or `LOCK_SH`) on `fd`. While someone else has it this waits off the threads that run
-    /// Swift tasks, counted among the lock's waiters. Returns 0, or the errno that stopped it.
-    private static func take(_ operation: Int32, on fd: Int32, at path: String) async -> Int32 {
-        let first = attempt(operation | LOCK_NB, on: fd)
+    /// Takes the lock (`LOCK_EX` or `LOCK_SH`) on `descriptor`. While someone else has it this waits off the threads
+    /// that run Swift tasks, counted among the lock's waiters. Returns 0, or the errno that stopped it.
+    private static func take(_ operation: Int32, on descriptor: Int32, at path: String) async -> Int32 {
+        let first = attempt(operation | LOCK_NB, on: descriptor)
         guard first == EWOULDBLOCK else { return first }
         waiting.withLock { $0[path, default: 0] += 1 }
         defer {
@@ -33,7 +33,7 @@ public enum FileLock {
             }
         }
         return await withCheckedContinuation { continuation in
-            DispatchQueue.global().async { continuation.resume(returning: attempt(operation, on: fd)) }
+            DispatchQueue.global().async { continuation.resume(returning: attempt(operation, on: descriptor)) }
         }
     }
 
@@ -41,23 +41,23 @@ public enum FileLock {
     private static func openLockFile(at path: String) throws -> Int32 {
         let directory = (path as NSString).deletingLastPathComponent
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-        let fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
-        guard fd >= 0 else {
+        let descriptor = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
+        guard descriptor >= 0 else {
             throw XcdError(.internalError, "cannot open lock file \(path) (errno \(errno))")
         }
-        return fd
+        return descriptor
     }
 
     /// Exclusive advisory lock (flock) held for the duration of `body`. Works across processes and,
     /// because each call opens its own file descriptor, across tasks in the same process.
     public static func withLock<T: Sendable>(at path: String, _ body: () async throws -> T) async throws -> T {
-        let fd = try openLockFile(at: path)
-        defer { close(fd) }
-        let lockErrno = await take(LOCK_EX, on: fd, at: path)
+        let descriptor = try openLockFile(at: path)
+        defer { close(descriptor) }
+        let lockErrno = await take(LOCK_EX, on: descriptor, at: path)
         guard lockErrno == 0 else {
-            throw XcdError(.internalError, "cannot lock \(path) (errno \(lockErrno): \(String(cString: strerror(lockErrno))))")
+            throw XcdError(.internalError, "cannot lock \(path) (\(describe(lockErrno)))")
         }
-        defer { flock(fd, LOCK_UN) }
+        defer { flock(descriptor, LOCK_UN) }
         return try await body()
     }
 
@@ -70,14 +70,14 @@ public enum FileLock {
         } catch {
             throw unusable(path, "cannot make the folder of lock file \(path)", details: [error.localizedDescription])
         }
-        let fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
-        guard fd >= 0 else { throw unusable(path, "cannot open lock file \(path) (\(describe(errno)))") }
-        let lockErrno = await take(LOCK_SH, on: fd, at: path)
+        let descriptor = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
+        guard descriptor >= 0 else { throw unusable(path, "cannot open lock file \(path) (\(describe(errno)))") }
+        let lockErrno = await take(LOCK_SH, on: descriptor, at: path)
         guard lockErrno == 0 else {
-            close(fd)
+            close(descriptor)
             throw unusable(path, "cannot lock \(path) (\(describe(lockErrno)))")
         }
-        return fd
+        return descriptor
     }
 
     /// A lock file `hold` cannot use, most often because a `sudo xcd` left its folder owned by root. `next:` names the
@@ -86,8 +86,8 @@ public enum FileLock {
         var folder = (path as NSString).deletingLastPathComponent
         while !Disk.exists(folder), folder.count > 1 { folder = (folder as NSString).deletingLastPathComponent }
         return XcdError(.internalError, message,
-                        next: "check that \(folder) and its files belong to you and are writable (a `sudo xcd` can leave "
-                            + "them owned by root): `ls -l \(Shell.quote(folder))`",
+                        next: "check that \(folder) and its files belong to you and are writable "
+                            + "(a `sudo xcd` can leave them owned by root): `ls -l \(Shell.quote(folder))`",
                         details: details)
     }
 
@@ -106,17 +106,17 @@ public enum FileLock {
     public static func withLockIfFree<T: Sendable>(at path: String, _ body: () async throws -> T) async throws -> T? {
         let directory = (path as NSString).deletingLastPathComponent
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-        let fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
-        guard fd >= 0 else {
+        let descriptor = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
+        guard descriptor >= 0 else {
             throw XcdError(.internalError, "cannot open lock file \(path) (errno \(errno))")
         }
-        defer { close(fd) }
-        let lockErrno = attempt(LOCK_EX | LOCK_NB, on: fd)
+        defer { close(descriptor) }
+        let lockErrno = attempt(LOCK_EX | LOCK_NB, on: descriptor)
         if lockErrno == EWOULDBLOCK { return nil }
         guard lockErrno == 0 else {
-            throw XcdError(.internalError, "cannot lock \(path) (errno \(lockErrno): \(String(cString: strerror(lockErrno))))")
+            throw XcdError(.internalError, "cannot lock \(path) (\(describe(lockErrno)))")
         }
-        defer { flock(fd, LOCK_UN) }
+        defer { flock(descriptor, LOCK_UN) }
         return try await body()
     }
 
@@ -124,12 +124,12 @@ public enum FileLock {
     /// without --fix writes nothing). A lock taken just after this returns false is missed, so a caller that acts
     /// on false must still take the lock before changing anything.
     public static func isHeld(at path: String) -> Bool {
-        let fd = open(path, O_RDWR | O_CLOEXEC)
-        guard fd >= 0 else { return false }          // never created, so never held
-        defer { close(fd) }
-        let code = attempt(LOCK_EX | LOCK_NB, on: fd)
+        let descriptor = open(path, O_RDWR | O_CLOEXEC)
+        guard descriptor >= 0 else { return false }          // never created, so never held
+        defer { close(descriptor) }
+        let code = attempt(LOCK_EX | LOCK_NB, on: descriptor)
         guard code == 0 else { return code == EWOULDBLOCK }
-        flock(fd, LOCK_UN)
+        flock(descriptor, LOCK_UN)
         return false
     }
 }

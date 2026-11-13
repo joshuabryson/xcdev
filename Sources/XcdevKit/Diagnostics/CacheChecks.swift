@@ -12,9 +12,11 @@ public struct InitScratchCheck: DoctorCheck {
         guard !stale.isEmpty else { return [] }
         let bytes = await DiskUsage(runner: env.runner).bytes(of: stale).values.reduce(0, +)
         let count = stale.count == 1 ? "1 scratch folder" : "\(stale.count) scratch folders"
-        return [DoctorProblem(check: id, message: "\(count) of interrupted `xcd init` runs, older than an hour, use "
-                                  + "\(bytes > 0 ? ByteText.format(bytes) : "an unknown amount of space") in \(cache)",
-                              action: .deleteScratch, fix: "delete them", subject: cache)]
+        let space = bytes > 0 ? ByteText.format(bytes) : "an unknown amount of space"
+        let problem = DoctorProblem(check: id, message: "\(count) of interrupted `xcd init` runs, older than an hour, "
+                                        + "use \(space) in \(cache)",
+                                    action: .deleteScratch, fix: "delete them", subject: cache)
+        return [problem]
     }
 
     /// Deletes the folders that are stale now, so one an `init` started using since `detect` is kept. Tries every
@@ -49,7 +51,8 @@ public struct PackageCacheCheck: DoctorCheck {
         return ((try? FileManager.default.contentsOfDirectory(atPath: packages)) ?? []).sorted().compactMap { name in
             var isDirectory: ObjCBool = false
             let path = packages + "/" + name
-            return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue ? path : nil
+            let exists = FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
+            return exists && isDirectory.boolValue ? path : nil
         }
     }
 
@@ -58,8 +61,8 @@ public struct PackageCacheCheck: DoctorCheck {
         let sizes = await DiskUsage(runner: env.runner).bytes(of: caches)
         return caches.map { directory in
             let size = sizes[directory].map { " (\(ByteText.format($0)))" } ?? ""
-            return DoctorProblem(check: id, message: "the Swift package cache \(directory)\(size) is left over from an earlier "
-                                     + "version of xcd; `xcd init` no longer keeps one",
+            return DoctorProblem(check: id, message: "the Swift package cache \(directory)\(size) is left over "
+                                     + "from an earlier version of xcd; `xcd init` no longer keeps one",
                                  action: .deletePackageCache, fix: "delete it", subject: directory)
         }
     }

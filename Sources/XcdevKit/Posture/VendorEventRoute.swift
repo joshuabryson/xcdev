@@ -21,7 +21,8 @@ public struct VendorEventRoute: PostureRoute {
     public func apply<Result: Sendable>(_ request: PostureRequest, _ ctx: PostureContext,
                                         holdingUntil witness: () async throws -> Result) async throws -> Result {
         let message = try VendorEventMessage.build(request, ctx.recipe)
-        let connection = try VendorEventConnection(udid: ctx.udid, developerDir: ctx.developerDir, feature: ctx.recipe.feature)
+        let connection = try VendorEventConnection(udid: ctx.udid, developerDir: ctx.developerDir,
+                                                   feature: ctx.recipe.feature)
         defer { connection.close() }
         try await connection.send(message)
         return try await witness()
@@ -41,11 +42,13 @@ struct PrivateSymbols {
 
     static func load() throws -> PrivateSymbols {
         guard dlopen(coreSimulator, RTLD_NOW) != nil else {
-            throw VendorEventError(step: "load CoreSimulator", detail: dlerror().map { String(cString: $0) } ?? "dlopen failed")
+            throw VendorEventError(step: "load CoreSimulator",
+                                   detail: dlerror().map { String(cString: $0) } ?? "dlopen failed")
         }
         return PrivateSymbols(
             objcMsgSend: try symbol("objc_msgSend"),
-            endpointFromPort: unsafeBitCast(try symbol("xpc_endpoint_create_mach_port_4sim"), to: EndpointFromPort.self),
+            endpointFromPort: unsafeBitCast(try symbol("xpc_endpoint_create_mach_port_4sim"),
+                                            to: EndpointFromPort.self),
             enableSim2Host: unsafeBitCast(try symbol("xpc_connection_enable_sim2host_4sim"), to: EnableSim2Host.self))
     }
 
@@ -60,10 +63,12 @@ struct PrivateSymbols {
 
 /// One connection to a clone's HID bridge daemon. Lives in one task; `close` cancels it.
 final class VendorEventConnection {
-    typealias MsgSend1 = @convention(c) (AnyObject, Selector, AnyObject, UnsafeMutablePointer<Unmanaged<NSError>?>?) -> Unmanaged<AnyObject>?
-    typealias MsgSend0 = @convention(c) (AnyObject, Selector, UnsafeMutablePointer<Unmanaged<NSError>?>?) -> Unmanaged<AnyObject>?
+    /// An Objective-C `NSError **` out-parameter.
+    typealias ErrorOut = UnsafeMutablePointer<Unmanaged<NSError>?>?
+    typealias MsgSend1 = @convention(c) (AnyObject, Selector, AnyObject, ErrorOut) -> Unmanaged<AnyObject>?
+    typealias MsgSend0 = @convention(c) (AnyObject, Selector, ErrorOut) -> Unmanaged<AnyObject>?
     typealias MsgSendGet = @convention(c) (AnyObject, Selector) -> Unmanaged<AnyObject>?
-    typealias MsgSendPort = @convention(c) (AnyObject, Selector, AnyObject, UnsafeMutablePointer<Unmanaged<NSError>?>?) -> mach_port_t
+    typealias MsgSendPort = @convention(c) (AnyObject, Selector, AnyObject, ErrorOut) -> mach_port_t
 
     /// A reference to the last event's text, so the `@Sendable` event handler shares it without capturing `self`.
     private final class LastEvent: Sendable { let text = Mutex<String?>(nil) }
@@ -88,9 +93,11 @@ final class VendorEventConnection {
     }
 
     /// CoreSimulator's `SimDevice` for the clone, from the default set, where every xcd clone lives.
-    private static func device(udid: String, developerDir: String, msgSend: UnsafeMutableRawPointer) throws -> AnyObject {
+    private static func device(udid: String, developerDir: String,
+                               msgSend: UnsafeMutableRawPointer) throws -> AnyObject {
         guard let contextClass: AnyClass = NSClassFromString("SimServiceContext") else {
-            throw VendorEventError(step: "SimServiceContext", detail: "the class is not in CoreSimulator; this needs an xcd change")
+            throw VendorEventError(step: "SimServiceContext",
+                                   detail: "the class is not in CoreSimulator; this needs an xcd change")
         }
         var error: Unmanaged<NSError>?
         let shared = unsafeBitCast(msgSend, to: MsgSend1.self)
@@ -99,7 +106,8 @@ final class VendorEventConnection {
             throw VendorEventError(step: "service context", detail: text(error))
         }
         let defaultSet = unsafeBitCast(msgSend, to: MsgSend0.self)
-        guard let set = defaultSet(context, NSSelectorFromString("defaultDeviceSetWithError:"), &error)?.takeUnretainedValue() else {
+        guard let set = defaultSet(context, NSSelectorFromString("defaultDeviceSetWithError:"),
+                                   &error)?.takeUnretainedValue() else {
             throw VendorEventError(step: "default device set", detail: text(error))
         }
         let get = unsafeBitCast(msgSend, to: MsgSendGet.self)
@@ -111,12 +119,14 @@ final class VendorEventConnection {
     }
 
     /// The mach port of the daemon's vendor-event service inside the clone.
-    private static func servicePort(_ device: AnyObject, feature: String, msgSend: UnsafeMutableRawPointer) throws -> mach_port_t {
+    private static func servicePort(_ device: AnyObject, feature: String,
+                                    msgSend: UnsafeMutableRawPointer) throws -> mach_port_t {
         var error: Unmanaged<NSError>?
         let lookup = unsafeBitCast(msgSend, to: MsgSendPort.self)
         let port = lookup(device, NSSelectorFromString("lookup:error:"), feature as NSString, &error)
         guard port != 0 else {
-            throw VendorEventError(step: "lookup \(feature)", detail: error == nil ? "no port; is the clone booted?" : text(error))
+            throw VendorEventError(step: "lookup \(feature)",
+                                   detail: error == nil ? "no port; is the clone booted?" : text(error))
         }
         return port
     }
@@ -131,7 +141,8 @@ final class VendorEventConnection {
         let barrier = Signal()
         xpc_connection_send_barrier(connection) { barrier.fire() }
         guard await barrier.wait(timeout: .seconds(3)) else {
-            throw VendorEventError(step: "barrier", detail: lastEvent.text.withLock { $0 } ?? "the daemon did not take the message within 3 s")
+            let detail = lastEvent.text.withLock { $0 } ?? "the daemon did not take the message within 3 s"
+            throw VendorEventError(step: "barrier", detail: detail)
         }
     }
 

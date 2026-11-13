@@ -12,12 +12,16 @@ public struct MacRefs: Codable, Sendable, Equatable {
 }
 
 public enum MacRefStore {
-    public static func file(_ paths: WorktreePaths, device: String) -> String { paths.stateDirectory + "/ui-mac-\(device).json" }
+    public static func file(_ paths: WorktreePaths, device: String) -> String {
+        paths.stateDirectory + "/ui-mac-\(device).json"
+    }
 
     /// A file that is missing or unreadable is an empty table: every old ref is then unknown, which is the safe answer.
     public static func load(_ file: String) -> MacRefs {
         guard let data = try? Data(contentsOf: URL(fileURLWithPath: file)),
-              let refs = try? JSONCoding.decoder.decode(MacRefs.self, from: data) else { return MacRefs(refs: [:], lastRef: 0) }
+              let refs = try? JSONCoding.decoder.decode(MacRefs.self, from: data) else {
+            return MacRefs(refs: [:], lastRef: 0)
+        }
         return refs
     }
 

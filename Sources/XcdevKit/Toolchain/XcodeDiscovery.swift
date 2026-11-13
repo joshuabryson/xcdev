@@ -46,7 +46,8 @@ public struct XcodeDiscovery: Sendable {
             }
             resolveSpec = normalizedPath
         }
-        return try XcodeResolver.resolve(spec: resolveSpec, installs: all, selectedDeveloperDir: await selectedDeveloperDir())
+        return try XcodeResolver.resolve(spec: resolveSpec, installs: all,
+                                         selectedDeveloperDir: await selectedDeveloperDir())
     }
 
     /// Why `pinned` no longer stands for the `xcode:` spec it was resolved from, or nil while it does or when xcd can't
@@ -67,7 +68,8 @@ public struct XcodeDiscovery: Sendable {
     /// read directly as `readInstall` does, so that tests say what is installed at a pinned path.
     func installNow(at path: String) async -> XcodeInstall? {
         let plist = path + "/Contents/version.plist"
-        guard let out = try? await runner.run(Invocation("/usr/bin/plutil", ["-convert", "json", "-o", "-", plist], timeout: .seconds(10))),
+        let invocation = Invocation("/usr/bin/plutil", ["-convert", "json", "-o", "-", plist], timeout: .seconds(10))
+        guard let out = try? await runner.run(invocation),
               out.succeeded,
               let info = (try? JSONSerialization.jsonObject(with: out.stdout)) as? [String: Any],
               let version = info["CFBundleShortVersionString"] as? String,

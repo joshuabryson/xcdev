@@ -9,19 +9,19 @@ public struct ScreenRect: Codable, Sendable, Equatable {
     public var w: Double
     public var h: Double
 
-    public init(x: Double, y: Double, w: Double, h: Double) {
+    public init(x: Double, y: Double, w width: Double, h height: Double) {
         self.x = x
         self.y = y
-        self.w = w
-        self.h = h
+        self.w = width
+        self.h = height
     }
 
     public var midX: Double { x + w / 2 }
     public var midY: Double { y + h / 2 }
     public var isEmpty: Bool { w <= 0 || h <= 0 }
 
-    public func contains(x px: Double, y py: Double) -> Bool {
-        px >= x && px < x + w && py >= y && py < y + h
+    public func contains(x pointX: Double, y pointY: Double) -> Bool {
+        pointX >= x && pointX < x + w && pointY >= y && pointY < y + h
     }
 
     /// "24,700 354x50": whole numbers without a decimal, others with one.
@@ -49,8 +49,9 @@ public struct SnapshotNode: Codable, Sendable, Equatable {
     /// The driver's own name for the element, so it can act on it; nil from the simulator runner.
     public var handle: String?
 
-    public init(elementType: Int, identifier: String, label: String, value: String?, placeholder: String?, frame: ScreenRect,
-                enabled: Bool, selected: Bool, children: [SnapshotNode], focused: Bool? = nil, handle: String? = nil) {
+    public init(elementType: Int, identifier: String, label: String, value: String?, placeholder: String?,
+                frame: ScreenRect, enabled: Bool, selected: Bool, children: [SnapshotNode], focused: Bool? = nil,
+                handle: String? = nil) {
         self.focused = focused
         self.elementType = elementType
         self.identifier = identifier

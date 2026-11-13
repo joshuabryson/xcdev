@@ -27,15 +27,19 @@ import XcdevTestSupport
         try project.write("# Ours\n\n" + Self.old + "\n\n## After\n", to: "CLAUDE.md")
         let report = await quality.doctor(project).run(fix: false, checks: [AgentDocsCheck()], from: project.root)
         #expect(report.problems == [
-            DoctorProblem(check: "agent-docs", message: "CLAUDE.md's xcd block differs from this xcd's", action: .rewriteAgentBlock,
-                          fix: "rewrite it", subject: project.root + "/CLAUDE.md", done: "rewrote it; the change is yours to commit")
-                .inProject(project.root)])
-        #expect(report.text.contains("problem  agent-docs  CLAUDE.md's xcd block differs from this xcd's  (--fix: rewrite it)"))
+            DoctorProblem(check: "agent-docs", message: "CLAUDE.md's xcd block differs from this xcd's",
+                          action: .rewriteAgentBlock, fix: "rewrite it", subject: project.root + "/CLAUDE.md",
+                          done: "rewrote it; the change is yours to commit")
+                .inProject(project.root),
+        ])
+        #expect(report.text.contains(
+            "problem  agent-docs  CLAUDE.md's xcd block differs from this xcd's  (--fix: rewrite it)"))
 
         try project.write("# Ours, edited and not committed\n\n" + Self.old + "\n\n## After\n", to: "CLAUDE.md")
         let fixed = await quality.doctor(project).run(fix: true, checks: [AgentDocsCheck()], from: project.root)
         #expect(fixed.problems.map(\.fixed) == [true] && fixed.failure == nil)
-        #expect(try read(project, "CLAUDE.md") == "# Ours, edited and not committed\n\n" + AgentBlock.text + "\n\n## After\n")
+        #expect(try read(project, "CLAUDE.md")
+                == "# Ours, edited and not committed\n\n" + AgentBlock.text + "\n\n## After\n")
     }
 
     @Test func aBeginMarkerWithNoEndIsAProblemWithoutAFix() async throws {
@@ -51,7 +55,8 @@ import XcdevTestSupport
     @Test func theCheckDoesNotRunWhenDoctorCannotTellWhichProjectItIsIn() async throws {
         let project = try quality.setup()
         defer { project.remove() }
-        let worktrees = WorktreeService(runner: RoutingRunner(fake: quality.shared.fake), globalPaths: GlobalPaths(base: project.home))
+        let worktrees = WorktreeService(runner: RoutingRunner(fake: quality.shared.fake),
+                                        globalPaths: GlobalPaths(base: project.home))
         let (feat, _) = try await worktrees.create(name: "feat", in: try await worktrees.open(from: project.root))
         try project.write(Self.old + "\n", to: "CLAUDE.md", in: feat.path)
         try FileManager.default.moveItem(atPath: project.root, toPath: project.base + "/Moved App")
@@ -64,13 +69,16 @@ import XcdevTestSupport
         let project = try quality.setup()
         defer { project.remove() }
         let mark = Data([0xEF, 0xBB, 0xBF])
-        try (mark + Data(("# Ours\n\n" + Self.old + "\n").utf8)).write(to: URL(fileURLWithPath: project.root + "/CLAUDE.md"))
-        try FileManager.default.createSymbolicLink(atPath: project.root + "/AGENTS.md", withDestinationPath: "CLAUDE.md")
+        try (mark + Data(("# Ours\n\n" + Self.old + "\n").utf8))
+            .write(to: URL(fileURLWithPath: project.root + "/CLAUDE.md"))
+        try FileManager.default.createSymbolicLink(atPath: project.root + "/AGENTS.md",
+                                                   withDestinationPath: "CLAUDE.md")
         let report = await quality.doctor(project).run(fix: true, checks: [AgentDocsCheck()], from: project.root)
         #expect(report.problems.map(\.fixed) == [true])
         let bytes = try Data(contentsOf: URL(fileURLWithPath: project.root + "/CLAUDE.md"))
         #expect(bytes == mark + Data(("# Ours\n\n" + AgentBlock.text + "\n").utf8))
-        #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: project.root + "/AGENTS.md")) == "CLAUDE.md")
+        #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: project.root + "/AGENTS.md"))
+                == "CLAUDE.md")
     }
 
     @Test func aFileOutsideTheCheckoutIsNotDoctorsAndALinkIsReportedOnce() async throws {
@@ -85,7 +93,8 @@ import XcdevTestSupport
 
         try FileManager.default.removeItem(atPath: project.root + "/AGENTS.md")
         try project.write(Self.old + "\n", to: "CLAUDE.md")
-        try FileManager.default.createSymbolicLink(atPath: project.root + "/AGENTS.md", withDestinationPath: "CLAUDE.md")
+        try FileManager.default.createSymbolicLink(atPath: project.root + "/AGENTS.md",
+                                                   withDestinationPath: "CLAUDE.md")
         let second = await quality.doctor(project).run(fix: false, checks: [AgentDocsCheck()], from: project.root)
         #expect(second.problems.map(\.message) == ["CLAUDE.md's xcd block differs from this xcd's"])
     }
@@ -99,7 +108,8 @@ import XcdevTestSupport
         let changes = [
             (AgentBlock.text + "\n", "CLAUDE.md's xcd block is this xcd's now; left alone"),
             ("# Ours, no block\n", "CLAUDE.md's xcd block is gone now; left alone"),
-            ("<!-- xcd:begin: x -->\nhalf\n", "CLAUDE.md's xcd end marker is gone now; left alone")]
+            ("<!-- xcd:begin: x -->\nhalf\n", "CLAUDE.md's xcd end marker is gone now; left alone"),
+        ]
         for (text, note) in changes {
             try project.write(text, to: "CLAUDE.md")
             #expect(throws: DoctorLeftAlone(note: note)) { try AgentDocsCheck().fix(problem, env) }

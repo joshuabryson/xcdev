@@ -4,15 +4,19 @@ import Testing
 
 /// What `xcd lint` prints, and what it fails with.
 @Suite struct LintReportTests {
-    static let lineLength = LintFinding(file: "Sources/App/LoginView.swift", line: 42, column: 121, severity: .warning, rule: "line_length",
-                                        message: "Line should be 120 characters or less; currently it has 134 characters")
-    static let bodyLength = LintFinding(file: "Sources/App/Session.swift", line: 88, column: 1, severity: .error, rule: "function_body_length",
-                                        message: "Function body should span 60 lines or less; currently spans 64 lines")
+    static let lineLength = LintFinding(
+        file: "Sources/App/LoginView.swift", line: 42, column: 121, severity: .warning, rule: "line_length",
+        message: "Line should be 120 characters or less; currently it has 134 characters")
+    static let bodyLength = LintFinding(
+        file: "Sources/App/Session.swift", line: 88, column: 1, severity: .error, rule: "function_body_length",
+        message: "Function body should span 60 lines or less; currently spans 64 lines")
 
     /// A SwiftLint result over three files against `main`.
-    func report(_ scope: QualityScope = .lines, findings: [LintFinding] = [], older: Int = 0, notes: [String] = []) -> LintReport {
+    func report(_ scope: QualityScope = .lines, findings: [LintFinding] = [], older: Int = 0,
+                notes: [String] = []) -> LintReport {
         var report = LintReport(tool: "swiftlint", scope: scope, base: scope == .all ? nil : "main",
-                                baseCommit: scope == .all ? nil : "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567", files: 3, worktree: "feat")
+                                baseCommit: scope == .all ? nil : "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
+                                files: 3, worktree: "feat")
         report.findings = findings
         report.older = older
         report.notes = notes
@@ -25,8 +29,10 @@ import Testing
         let report = report(findings: [Self.lineLength, Self.bodyLength], older: 14)
         #expect(Renderer.report(report, command: "lint", format: .text) == """
         lint: 2 new findings  tool=swiftlint  files=3  base=main  1.8s
-        Sources/App/LoginView.swift:42:121: warning: Line should be 120 characters or less; currently it has 134 characters (line_length)
-        Sources/App/Session.swift:88:1: error: Function body should span 60 lines or less; currently spans 64 lines (function_body_length)
+        Sources/App/LoginView.swift:42:121: warning: Line should be 120 characters or less; currently it has 134 \
+        characters (line_length)
+        Sources/App/Session.swift:88:1: error: Function body should span 60 lines or less; currently spans 64 lines \
+        (function_body_length)
         14 older findings in these files (xcd lint --files)
         next: fix the findings and run `xcd lint` again
         """)
@@ -39,33 +45,43 @@ import Testing
         #expect(report.failure == nil)
         #expect(report.text == """
         lint: 1 new finding  tool=swiftlint  files=3  base=main  1.8s
-        Sources/App/LoginView.swift:42:121: warning: Line should be 120 characters or less; currently it has 134 characters (line_length)
+        Sources/App/LoginView.swift:42:121: warning: Line should be 120 characters or less; currently it has 134 \
+        characters (line_length)
         1 older finding in these files (xcd lint --files)
         """)
     }
 
     @Test func theFirstLineSaysWhatIsShownInEachScope() {
         #expect(report().text == "lint: no new findings  tool=swiftlint  files=3  base=main  1.8s")
-        #expect(report(older: 5).text.hasPrefix("lint: no new findings  tool=swiftlint  files=3  base=main  1.8s\n5 older findings"))
+        #expect(report(older: 5).text
+                .hasPrefix("lint: no new findings  tool=swiftlint  files=3  base=main  1.8s\n5 older findings"))
         #expect(report(.files).text == "lint: no findings  tool=swiftlint  files=3  base=main  1.8s")
-        #expect(report(.files, findings: [Self.lineLength]).text.hasPrefix("lint: 1 finding  tool=swiftlint  files=3  base=main  1.8s\n"))
-        #expect(report(.all, findings: [Self.lineLength, Self.bodyLength]).text.hasPrefix("lint: 2 findings  tool=swiftlint  files=3  1.8s\n"))
+        #expect(report(.files, findings: [Self.lineLength]).text
+                .hasPrefix("lint: 1 finding  tool=swiftlint  files=3  base=main  1.8s\n"))
+        #expect(report(.all, findings: [Self.lineLength, Self.bodyLength]).text
+                .hasPrefix("lint: 2 findings  tool=swiftlint  files=3  1.8s\n"))
     }
 
     /// What the tool wrote to stderr comes before the findings: three lines at most, then where the rest is.
     @Test func theToolsOwnWarningsComeFirstWithTheLog() {
-        let few = report(findings: [Self.lineLength], notes: ["swiftlint: warning: Cannot parse YAML file – Falling back to default configuration"])
+        let few = report(findings: [Self.lineLength],
+                         notes: ["swiftlint: warning: Cannot parse YAML file – Falling back to default configuration"])
         #expect(few.text == """
         lint: 1 new finding  tool=swiftlint  files=3  base=main  1.8s
         note: swiftlint: warning: Cannot parse YAML file – Falling back to default configuration
         log: /w/.xcdev/logs/20261011-181500-lint.log
-        Sources/App/LoginView.swift:42:121: warning: Line should be 120 characters or less; currently it has 134 characters (line_length)
+        Sources/App/LoginView.swift:42:121: warning: Line should be 120 characters or less; currently it has 134 \
+        characters (line_length)
         """)
-        #expect(LintReport.toolNotes(["a", "b", "c"], from: "swiftlint") == ["swiftlint: a", "swiftlint: b", "swiftlint: c"])
-        #expect(LintReport.toolNotes((1...269).map { "line \($0)" }, from: "swiftlint")
-                == ["swiftlint: line 1", "swiftlint: line 2", "swiftlint: line 3", "swiftlint: 266 more lines are in the log"])
-        #expect(LintReport.toolNotes(["a", "b", "c", "d"], from: "swiftlint").last == "swiftlint: 1 more line is in the log")
-        #expect(report().text == "lint: no new findings  tool=swiftlint  files=3  base=main  1.8s")       // no notes, no log line
+        #expect(LintReport.toolNotes(["a", "b", "c"], from: "swiftlint")
+                == ["swiftlint: a", "swiftlint: b", "swiftlint: c"])
+        #expect(LintReport.toolNotes((1...269).map { "line \($0)" }, from: "swiftlint") == [
+            "swiftlint: line 1", "swiftlint: line 2", "swiftlint: line 3", "swiftlint: 266 more lines are in the log",
+        ])
+        #expect(LintReport.toolNotes(["a", "b", "c", "d"], from: "swiftlint").last
+                == "swiftlint: 1 more line is in the log")
+        // No notes, no log line.
+        #expect(report().text == "lint: no new findings  tool=swiftlint  files=3  base=main  1.8s")
     }
 
     @Test func nothingInScopeSaysSoAndPointsAtTheWholeProject() {
@@ -79,7 +95,8 @@ import Testing
         note: `xcd lint --all` lints the whole project
         """)
         let narrowed = empty("swiftlint", .files, base: "develop").nothingInScope(under: ["Sources/App", "Tests"])
-        #expect(narrowed.text.hasPrefix("lint: no Swift files changed since develop under Sources/App, Tests  tool=swiftlint\n"))
+        #expect(narrowed.text
+                .hasPrefix("lint: no Swift files changed since develop under Sources/App, Tests  tool=swiftlint\n"))
         let all = empty("./scripts/lint.sh", .all, base: nil).nothingInScope(under: [])
         #expect(all.text == "lint: no Swift files in the project  tool=./scripts/lint.sh")
         let allNarrowed = empty("swiftlint", .all, base: nil).nothingInScope(under: ["Docs"])
@@ -97,7 +114,8 @@ import Testing
     }
 
     @Test func aProjectsOwnCommandPassesOrFailsWithItsOutput() {
-        var passed = LintReport(tool: "./scripts/lint.sh", scope: .files, base: "main", baseCommit: "0a1b2c3", files: 3, worktree: "feat")
+        var passed = LintReport(tool: "./scripts/lint.sh", scope: .files, base: "main", baseCommit: "0a1b2c3",
+                                files: 3, worktree: "feat")
         passed.exitCode = 0
         passed.output = "checked 3 files\n"
         passed.seconds = 2.1
@@ -119,22 +137,28 @@ import Testing
 
     /// A failing result is still the whole result: `data` beside `error`.
     @Test func jsonCarriesTheFindingsBesideTheError() throws {
-        let json = Renderer.report(report(findings: [Self.bodyLength], older: 2, notes: ["swiftlint: warning: x"]), command: "lint", format: .json)
+        let result = report(findings: [Self.bodyLength], older: 2, notes: ["swiftlint: warning: x"])
+        let json = Renderer.report(result, command: "lint", format: .json)
         let object = try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
         #expect(object["ok"] as? Bool == false && object["worktree"] as? String == "feat")
         let error = try #require(object["error"] as? [String: Any])
-        #expect(error["code"] as? String == "lint_failed" && error["next"] as? String == "fix the findings and run `xcd lint` again")
+        #expect(error["code"] as? String == "lint_failed"
+                && error["next"] as? String == "fix the findings and run `xcd lint` again")
         let data = try #require(object["data"] as? [String: Any])
         #expect(data["tool"] as? String == "swiftlint" && data["scope"] as? String == "lines")
-        #expect(data["base"] as? String == "main" && data["baseCommit"] as? String == "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567")
+        #expect(data["base"] as? String == "main"
+                && data["baseCommit"] as? String == "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567")
         #expect(data["files"] as? Int == 3 && data["older"] as? Int == 2 && data["seconds"] as? Double == 1.84)
-        #expect(data["notes"] as? [String] == ["swiftlint: warning: x"] && data["log"] as? String == "/w/.xcdev/logs/20261011-181500-lint.log")
+        #expect(data["notes"] as? [String] == ["swiftlint: warning: x"]
+                && data["log"] as? String == "/w/.xcdev/logs/20261011-181500-lint.log")
         let finding = try #require((data["findings"] as? [[String: Any]])?.first)
-        #expect(finding["file"] as? String == "Sources/App/Session.swift" && finding["line"] as? Int == 88 && finding["column"] as? Int == 1)
+        #expect(finding["file"] as? String == "Sources/App/Session.swift" && finding["line"] as? Int == 88
+                && finding["column"] as? Int == 1)
         #expect(finding["severity"] as? String == "error" && finding["rule"] as? String == "function_body_length")
         #expect((finding["message"] as? String)?.hasPrefix("Function body should span") == true)
 
         let all = Renderer.report(report(.all), command: "lint", format: .json)
-        #expect(all.contains(#""scope":"all""#) && !all.contains("\"base\"") && !all.contains("baseCommit") && all.contains(#""ok":true"#))
+        #expect(all.contains(#""scope":"all""#) && !all.contains("\"base\"") && !all.contains("baseCommit")
+                && all.contains(#""ok":true"#))
     }
 }

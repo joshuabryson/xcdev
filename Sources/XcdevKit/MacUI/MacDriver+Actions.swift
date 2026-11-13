@@ -4,16 +4,23 @@ import Foundation
 extension MacDriver {
     /// Why a background Mac app refuses what a simulator does.
     public enum Refusal {
-        public static let pointClick = "clicks posted to a background Mac app do not land; name the element instead (id:, label:, or a ref)"
-        public static let noDrag = "a drag between points does not reach a background Mac app; swipe on an element with --on"
-        public static let noButtons = "a Mac has no hardware buttons; use `xcd ui menu` for the app's commands or `xcd ui tap` on an element"
+        public static let pointClick = "clicks posted to a background Mac app do not land; name the element instead "
+            + "(id:, label:, or a ref)"
+        public static let noDrag = "a drag between points does not reach a background Mac app; "
+            + "swipe on an element with --on"
+        public static let noButtons = "a Mac has no hardware buttons; use `xcd ui menu` for the app's commands "
+            + "or `xcd ui tap` on an element"
         public static let noRotation = "a Mac window does not rotate; use `xcd ui rotate` on a simulator device instead"
-        public static let noChord = "keyboard shortcuts posted to a background Mac app do not land; use `xcd ui menu \"<Menu> > <Item>\"`"
-        public static let popUpMenu = "a tap on a pop-up or menu button opens its menu on the person's screen; use `xcd ui menu` for the app's "
-            + "commands, or set the value another way, such as a link with `xcd open`"
+        public static let noChord = "keyboard shortcuts posted to a background Mac app do not land; "
+            + "use `xcd ui menu \"<Menu> > <Item>\"`"
+        public static let popUpMenu = "a tap on a pop-up or menu button opens its menu on the person's screen; "
+            + "use `xcd ui menu` for the app's commands, or set the value another way, "
+            + "such as a link with `xcd open`"
     }
 
-    static func unsupported(_ message: String) -> RunnerFailure { RunnerFailure(code: RunnerFailure.Code.unsupported, message: message) }
+    static func unsupported(_ message: String) -> RunnerFailure {
+        RunnerFailure(code: RunnerFailure.Code.unsupported, message: message)
+    }
 
     /// Runs an Accessibility call, reporting its errors as every read does (`during` names what was being done).
     func guarded<T>(_ during: String, _ body: () throws -> T) throws -> T {
@@ -28,11 +35,16 @@ extension MacDriver {
     public func setPasteboard(image: Data) -> Bool { false }
 
     public func tap(node: FlatNode) throws {
-        if MacRoles.opensMenu.contains(where: { ElementRole.name(for: $0) == node.role }) { throw Self.unsupported(Refusal.popUpMenu) }
-        if MacRoles.textEntry.contains(where: { ElementRole.name(for: $0) == node.role }) { return try focus(node: node) }
+        if MacRoles.opensMenu.contains(where: { ElementRole.name(for: $0) == node.role }) {
+            throw Self.unsupported(Refusal.popUpMenu)
+        }
+        if MacRoles.textEntry.contains(where: { ElementRole.name(for: $0) == node.role }) {
+            return try focus(node: node)
+        }
         let element = try element(of: node)
         guard api.actions(of: element).contains(kAXPressAction) else {
-            throw RunnerFailure(code: RunnerFailure.Code.notHittable, message: "the element has no press action", frame: node.frame)
+            throw RunnerFailure(code: RunnerFailure.Code.notHittable, message: "the element has no press action",
+                                frame: node.frame)
         }
         guard api.perform(kAXPressAction, on: element) else {
             throw RunnerFailure(code: RunnerFailure.Code.internal, message: "the app refused the press")
@@ -44,7 +56,8 @@ extension MacDriver {
     public func press(node: FlatNode, duration: Double) throws {
         let element = try element(of: node)
         guard api.actions(of: element).contains("AXShowMenu") else {
-            throw RunnerFailure(code: RunnerFailure.Code.notHittable, message: "the element has no context menu action", frame: node.frame)
+            throw RunnerFailure(code: RunnerFailure.Code.notHittable, message: "the element has no context menu action",
+                                frame: node.frame)
         }
         _ = api.perform("AXShowMenu", on: element)
     }
@@ -55,7 +68,8 @@ extension MacDriver {
         _ = api.set(kAXFocusedAttribute, of: element, to: .bool(true))
         let focused = try guarded("focusing the element") { try api.bool(kAXFocusedAttribute, of: element) }
         guard focused == true else {
-            throw RunnerFailure(code: RunnerFailure.Code.notHittable, message: "the element would not take keyboard focus", frame: node.frame)
+            throw RunnerFailure(code: RunnerFailure.Code.notHittable,
+                                message: "the element would not take keyboard focus", frame: node.frame)
         }
         focusedElement = element
     }
@@ -69,7 +83,9 @@ extension MacDriver {
     public func pressKey(_ key: String, command: Bool) throws {
         guard command else { return try typeText(key) }
         guard key == "a" else { throw Self.unsupported(Refusal.noChord) }
-        let focused = try focusedElement ?? guarded("finding the focused field") { try api.element(kAXFocusedUIElementAttribute, of: app) }
+        let focused = try focusedElement ?? guarded("finding the focused field") {
+            try api.element(kAXFocusedUIElementAttribute, of: app)
+        }
         guard let focused else {
             throw RunnerFailure(code: RunnerFailure.Code.nothingFocused, message: "nothing has keyboard focus")
         }
@@ -79,13 +95,18 @@ extension MacDriver {
     }
 
     /// A direction swipe with no element: the content window's first scroll area, in the direction the points imply.
-    public func drag(from: ScreenPoint, to: ScreenPoint, duration: Double) throws {
-        let dx = to.x - from.x
-        let dy = to.y - from.y
-        let direction: SwipeDirection = abs(dy) >= abs(dx) ? (dy < 0 ? .up : .down) : (dx < 0 ? .left : .right)
-        let area = try guarded("looking for a scroll area") { try lastScene?.mainWindow.flatMap { try firstScrollArea(under: $0, depth: 0) } }
+    public func drag(from: ScreenPoint, to end: ScreenPoint, duration: Double) throws {
+        let deltaX = end.x - from.x
+        let deltaY = end.y - from.y
+        let direction: SwipeDirection = abs(deltaY) >= abs(deltaX)
+            ? (deltaY < 0 ? .up : .down)
+            : (deltaX < 0 ? .left : .right)
+        let area = try guarded("looking for a scroll area") {
+            try lastScene?.mainWindow.flatMap { try firstScrollArea(under: $0, depth: 0) }
+        }
         guard let area else {
-            throw RunnerFailure(code: RunnerFailure.Code.notFound, message: "the window has no scroll area to scroll; \(Refusal.noDrag)")
+            throw RunnerFailure(code: RunnerFailure.Code.notFound,
+                                message: "the window has no scroll area to scroll; \(Refusal.noDrag)")
         }
         try guarded("scrolling") { try scrollArea(area, direction: direction) }
     }
@@ -97,10 +118,13 @@ extension MacDriver {
                 try guarded("scrolling") { try scrollArea(element, direction: direction) }
                 return true
             }
-            guard let parent = try guarded("scrolling", { try api.element(kAXParentAttribute, of: element) }) else { break }
+            guard let parent = try guarded("scrolling", { try api.element(kAXParentAttribute, of: element) }) else {
+                break
+            }
             element = parent
         }
-        throw RunnerFailure(code: RunnerFailure.Code.notHittable, message: "no scroll area encloses it", frame: node.frame)
+        throw RunnerFailure(code: RunnerFailure.Code.notHittable, message: "no scroll area encloses it",
+                            frame: node.frame)
     }
 
     func firstScrollArea(under element: AXElement, depth: Int) throws -> AXElement? {
@@ -116,11 +140,15 @@ extension MacDriver {
     /// is not readable. `up` moves the content up, towards its end, as a swipe up does on a simulator.
     func scrollArea(_ area: AXElement, direction: SwipeDirection) throws {
         let vertical = direction == .up || direction == .down
-        guard let bar = try api.element(vertical ? kAXVerticalScrollBarAttribute : kAXHorizontalScrollBarAttribute, of: area) else {
-            throw RunnerFailure(code: RunnerFailure.Code.notHittable, message: "the scroll area has no \(vertical ? "vertical" : "horizontal") scroll bar")
+        let barAttribute = vertical ? kAXVerticalScrollBarAttribute : kAXHorizontalScrollBarAttribute
+        guard let bar = try api.element(barAttribute, of: area) else {
+            throw RunnerFailure(code: RunnerFailure.Code.notHittable,
+                                message: "the scroll area has no \(vertical ? "vertical" : "horizontal") scroll bar")
         }
         let visible = try api.rect(of: area)
-        let content = try api.elements(kAXChildrenAttribute, of: area).first { try api.string(kAXRoleAttribute, of: $0) != "AXScrollBar" }
+        let content = try api.elements(kAXChildrenAttribute, of: area).first {
+            try api.string(kAXRoleAttribute, of: $0) != "AXScrollBar"
+        }
         let extent = try content.flatMap { try api.rect(of: $0) }
         var page = 0.25
         if let visible, let extent, extent.w > 0, extent.h > 0 {

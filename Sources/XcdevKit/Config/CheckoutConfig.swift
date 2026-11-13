@@ -21,16 +21,19 @@ extension ConfigLoader {
     /// has no `.xcdev.yml`. `.xcdev.local.yml` is looked for as `load` does.
     public static func checkout(worktreeRoot: String, projectRoot: String) throws -> CheckoutConfig {
         guard worktreeRoot != projectRoot, !Disk.exists(worktreeRoot + "/" + fileName) else {
-            return CheckoutConfig(config: try load(worktreeRoot: worktreeRoot, projectRoot: projectRoot), borrowedFrom: nil,
-                                  droppedHooks: false)
+            return CheckoutConfig(config: try load(worktreeRoot: worktreeRoot, projectRoot: projectRoot),
+                                  borrowedFrom: nil, droppedHooks: false)
         }
         let borrowed = projectRoot + "/" + fileName
         guard Disk.exists(borrowed) else {
-            throw XcdError(.configMissing, "no \(fileName) in this branch or in the main checkout (\(projectRoot))", next: setUp)
+            throw XcdError(.configMissing, "no \(fileName) in this branch or in the main checkout (\(projectRoot))",
+                           next: setUp)
         }
         guard let main = try? String(contentsOfFile: borrowed, encoding: .utf8) else {
-            throw XcdError(.configInvalid, "xcd could not read the main checkout's \(fileName) (\(borrowed)) as UTF-8 text",
-                           next: "ask the user to check \(borrowed); this branch has no \(fileName) of its own and uses that one")
+            throw XcdError(.configInvalid,
+                           "xcd could not read the main checkout's \(fileName) (\(borrowed)) as UTF-8 text",
+                           next: "ask the user to check \(borrowed); this branch has no \(fileName) of its own "
+                               + "and uses that one")
         }
         let local = [worktreeRoot, projectRoot].lazy
             .compactMap { try? String(contentsOfFile: $0 + "/" + localFileName, encoding: .utf8) }
@@ -47,7 +50,8 @@ extension ConfigLoader {
             return try parse(main: main, local: local)
         } catch var error as XcdError where error.code == .configInvalid {
             error.details.append("this branch has no \(fileName), so xcd uses the main checkout's (\(borrowed))")
-            error.next = "fix the file it names; the \(fileName) is the main checkout's (\(borrowed)), so ask the user before changing it"
+            error.next = "fix the file it names; the \(fileName) is the main checkout's (\(borrowed)), "
+                + "so ask the user before changing it"
             throw error
         }
     }

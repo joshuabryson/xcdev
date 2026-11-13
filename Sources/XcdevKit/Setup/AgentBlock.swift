@@ -45,8 +45,9 @@ enum AgentBlock {
         return nil
     }
 
-    /// `file` with this xcd's block in place of the one there, or after it, following one blank line. The block's lines
-    /// end as the file's first line break does (`\r\n`, `\n`, or `\r`). Nil when a begin marker has no end marker after it.
+    /// `file` with this xcd's block in place of the one there, or after it, following one blank line. The block's
+    /// lines end as the file's first line break does (`\r\n`, `\n`, or `\r`). Nil when a begin marker has no end
+    /// marker after it.
     static func written(into file: String) -> String? {
         let ending = file.first(where: { ["\r\n", "\n", "\r"].contains($0) }).map { String($0) } ?? "\n"
         let block = text.replacingOccurrences(of: "\n", with: ending)
@@ -76,12 +77,14 @@ enum AgentBlock {
         return outside.split(whereSeparator: \.isNewline).contains { $0.contains("`xcd ") || $0.contains("xcdev") }
     }
 
-    /// Whether the Claude file at `claudeFile` (relative to the checkout) imports the checkout's AGENTS.md, on a line of
-    /// its own, so that Claude Code reads the block through it. Claude Code resolves the import from the Claude file's
-    /// folder: `@AGENTS.md` or `@./AGENTS.md` in `CLAUDE.md`, `@../AGENTS.md` in `.claude/CLAUDE.md`.
+    /// Whether the Claude file at `claudeFile` (relative to the checkout) imports the checkout's AGENTS.md, on a line
+    /// of its own, so that Claude Code reads the block through it. Claude Code resolves the import from the Claude
+    /// file's folder: `@AGENTS.md` or `@./AGENTS.md` in `CLAUDE.md`, `@../AGENTS.md` in `.claude/CLAUDE.md`.
     static func importsAgentsFile(_ file: String, from claudeFile: String = "CLAUDE.md") -> Bool {
-        let up = String(repeating: "../", count: max(0, claudeFile.split(separator: "/").count - 1))
-        let imports = up.isEmpty ? ["@AGENTS.md", "@./AGENTS.md"] : ["@\(up)AGENTS.md"]
-        return file.split(whereSeparator: \.isNewline).contains { imports.contains($0.trimmingCharacters(in: .whitespaces)) }
+        let parents = String(repeating: "../", count: max(0, claudeFile.split(separator: "/").count - 1))
+        let imports = parents.isEmpty ? ["@AGENTS.md", "@./AGENTS.md"] : ["@\(parents)AGENTS.md"]
+        return file.split(whereSeparator: \.isNewline).contains {
+            imports.contains($0.trimmingCharacters(in: .whitespaces))
+        }
     }
 }

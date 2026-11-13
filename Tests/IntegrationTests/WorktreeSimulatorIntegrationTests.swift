@@ -33,18 +33,19 @@ struct WorktreeSimulatorIntegrationTests {
 
         var configured = Services(runner: runner, globalPaths: GlobalPaths(base: project.home),
                                   currentDirectory: project.root, environment: [:])
-        configured.xcdExecutable = repoRoot + "/.build/debug/xcd"   // a clone it boots gets the real watchdog, not the test host
+        // A clone it boots gets the real watchdog, not the test host.
+        configured.xcdExecutable = repoRoot + "/.build/debug/xcd"
         let services = configured
         let main = try await services.open(worktree: nil)
-        let a = try await services.worktrees.create(name: "agent-a", in: main).state
-        let b = try await services.worktrees.create(name: "agent-b", in: main).state
+        let worktreeA = try await services.worktrees.create(name: "agent-a", in: main).state
+        let worktreeB = try await services.worktrees.create(name: "agent-b", in: main).state
 
         @Sendable func provision(_ path: String) async throws -> ProvisionedDevice {
             var ctx = try await services.worktrees.open(from: path)
             return try await services.provisioner.ensure("iphone", in: &ctx)
         }
-        async let deviceA = provision(a.path)
-        async let deviceB = provision(b.path)
+        async let deviceA = provision(worktreeA.path)
+        async let deviceB = provision(worktreeB.path)
         let (cloneA, cloneB) = try await (deviceA, deviceB)
         #expect(cloneA.udid != cloneB.udid)
 
@@ -53,7 +54,7 @@ struct WorktreeSimulatorIntegrationTests {
         #expect(after.devices.filter { $0.name == templateName }.count == 1)
         #expect(after.device(udid: cloneA.udid)?.name == "xcd · \(main.state.project) · agent-a · iphone")
 
-        var ctxA = try await services.worktrees.open(from: a.path)
+        var ctxA = try await services.worktrees.open(from: worktreeA.path)
         _ = try await services.provisioner.boot("iphone", in: &ctxA)
         #expect(try await simctl.catalog().device(udid: cloneA.udid)?.state == "Booted")
         #expect(try await simctl.catalog().device(udid: cloneB.udid)?.state == "Shutdown")

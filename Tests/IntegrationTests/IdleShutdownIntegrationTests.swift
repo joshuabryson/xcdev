@@ -7,7 +7,8 @@ private let enabled = ProcessInfo.processInfo.environment["XCD_INTEGRATION"] == 
 
 /// A clone's idle session on a real simulator. The watchdog is the built xcd, which `services(_:)` names, so run
 /// `swift build` first.
-@Suite(.enabled(if: enabled, "set XCD_INTEGRATION=1 to run (needs Xcode + an iOS simulator runtime, and swift build first)"),
+@Suite(.enabled(if: enabled,
+                "set XCD_INTEGRATION=1 to run (needs Xcode + an iOS simulator runtime, and swift build first)"),
        .serialized)
 struct IdleShutdownIntegrationTests {
     let runner = SystemProcessRunner()
@@ -19,7 +20,8 @@ struct IdleShutdownIntegrationTests {
         defaultDevice: iphone
         devices:
           iphone: { type: "\(try await firstIPhoneType(runner).name)" }
-        """, name: "Idle App \(UUID().uuidString.prefix(6))", fixture: repoRoot + "/Fixtures/SampleApp", parent: testsHome)
+        """, name: "Idle App \(UUID().uuidString.prefix(6))",
+             fixture: repoRoot + "/Fixtures/SampleApp", parent: testsHome)
     }
 
     @Test(.timeLimit(.minutes(5))) func anIdleCloneShutsItselfDown() async throws {

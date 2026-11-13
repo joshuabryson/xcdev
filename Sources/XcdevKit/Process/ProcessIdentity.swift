@@ -27,7 +27,8 @@ public protocol ProcessInspecting: Sendable {
 extension ProcessInspecting {
     /// Whether `identity` still runs: same pid and start time, and with `marker`, an argument containing it.
     public func isRunning(_ identity: ProcessIdentity, marker: String? = nil) -> Bool {
-        guard let current = self.identity(of: identity.pid), current.startTime == identity.startTime else { return false }
+        guard let current = self.identity(of: identity.pid),
+              current.startTime == identity.startTime else { return false }
         return marker.map { marker in current.arguments.contains { $0.contains(marker) } } ?? true
     }
 }
@@ -42,7 +43,8 @@ public struct SystemProcessInspector: ProcessInspecting {
         guard pid > 0 else { return nil }
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
-        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size, info.pbi_status != Self.zombie else { return nil }
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size,
+              info.pbi_status != Self.zombie else { return nil }
         let start = Double(info.pbi_start_tvsec) + Double(info.pbi_start_tvusec) / 1_000_000
         return ProcessIdentity(pid: pid, startTime: start, arguments: Self.arguments(of: pid) ?? [])
     }

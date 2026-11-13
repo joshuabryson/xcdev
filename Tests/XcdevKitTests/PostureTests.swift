@@ -34,13 +34,21 @@ import Testing
     }
 
     @Test func foldOptionsRefuseBadWordsAnglesAndRoutes() {
-        let word = #expect(throws: XcdError.self) { try FoldOptions.parse(posture: "tent", angle: nil, route: nil, device: nil) }
+        let word = #expect(throws: XcdError.self) {
+            try FoldOptions.parse(posture: "tent", angle: nil, route: nil, device: nil)
+        }
         #expect(word?.code == .usage && word?.next == "use one of: closed, half, open, or --angle <degrees>")
-        let both = #expect(throws: XcdError.self) { try FoldOptions.parse(posture: "open", angle: 90, route: nil, device: nil) }
+        let both = #expect(throws: XcdError.self) {
+            try FoldOptions.parse(posture: "open", angle: 90, route: nil, device: nil)
+        }
         #expect(both?.message == "a posture and --angle can't be combined")
-        let range = #expect(throws: XcdError.self) { try FoldOptions.parse(posture: nil, angle: 190, route: nil, device: nil) }
+        let range = #expect(throws: XcdError.self) {
+            try FoldOptions.parse(posture: nil, angle: 190, route: nil, device: nil)
+        }
         #expect(range?.code == .usage && range?.next == "0 is closed, 90 half open, 180 open flat")
-        let route = #expect(throws: XcdError.self) { try FoldOptions.parse(posture: nil, angle: nil, route: "carrier-pigeon", device: nil) }
+        let route = #expect(throws: XcdError.self) {
+            try FoldOptions.parse(posture: nil, angle: nil, route: "carrier-pigeon", device: nil)
+        }
         #expect(route?.code == .usage && route?.next == "use one of: direct")
     }
 
@@ -49,7 +57,8 @@ import Testing
         #expect(closed.satisfies(.hinge(degrees: 0)) && !closed.satisfies(.hinge(degrees: 180)))
         #expect(closed.satisfies(.orientation(.portrait)) && !closed.satisfies(.orientation(.landscapeLeft)))
         let open = PostureState(innerActive: true, degrees: 180, posture: .open, orientation: .portrait)
-        #expect(open.satisfies(.hinge(degrees: 180)) && open.satisfies(.hinge(degrees: 179.5)) && !open.satisfies(.hinge(degrees: 170)))
+        #expect(open.satisfies(.hinge(degrees: 180)) && open.satisfies(.hinge(degrees: 179.5))
+                && !open.satisfies(.hinge(degrees: 170)))
         // Closed with no line of this boot: the cover being active is proof enough for 0°, and for nothing else.
         let unknownAngle = PostureState(innerActive: false, degrees: nil, posture: nil, orientation: nil)
         #expect(unknownAngle.satisfies(.hinge(degrees: 0)) && !unknownAngle.satisfies(.hinge(degrees: 10)))
@@ -57,8 +66,8 @@ import Testing
         #expect(unknownAngle.postureText == "closed" && unknownAngle.display == "cover")
         #expect(PostureState(innerActive: true).postureText == "open or half")
         #expect(PostureState(innerActive: true, posture: .half).display == "inner")
-        // With a known angle the 3° rule decides, even on the cover, which the Duo keeps on at 61.7°; and the angle names
-        // its nearest posture when the line's state word is none of the three.
+        // With a known angle the 3° rule decides, even on the cover, which the Duo keeps on at 61.7°; and the angle
+        // names its nearest posture when the line's state word is none of the three.
         #expect(PostureState(innerActive: false, degrees: 61.7).satisfies(.hinge(degrees: 0)) == false)
         #expect(PostureState(innerActive: false, degrees: 61.7).postureText == "half")
         // iOS 27.2 leaves a half fold 2.6° past 90°, from either side: that is half already, and 3.1° off is not.

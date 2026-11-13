@@ -41,28 +41,34 @@ public struct TestService: Sendable {
         let results = await testResults(bundle: run.bundle, xcode: plan.xcode, root: ctx.location.worktreeRoot)
         let verdict = Self.verdict(run, results)
         var report = TestReport(outcome: verdict.outcome, scheme: plan.scheme, target: plan.target.name,
-                                targetSummary: plan.target.summary, seconds: builds.now().timeIntervalSince(run.started),
-                                counts: results?.counts ?? TestCounts(total: 0, passed: 0, failed: 0, skipped: 0, expectedFailures: 0),
+                                targetSummary: plan.target.summary,
+                                seconds: builds.now().timeIntervalSince(run.started),
+                                counts: results?.counts
+                                    ?? TestCounts(total: 0, passed: 0, failed: 0, skipped: 0, expectedFailures: 0),
                                 failures: results?.failures ?? [], buildErrors: verdict.buildErrors,
                                 filtered: !options.only.isEmpty || !options.skip.isEmpty,
                                 exampleFilter: options.only.first, resultBundle: run.resultBundle, log: run.log,
                                 logTail: verdict.logTail, worktree: ctx.state.name)
-        report.notes = stopped.map { "\($0) first: these tests may drive the UI themselves; the next `xcd ui` command starts it again" }
-            + SetupNotes.build(in: ctx.location.worktreeRoot)
-        report.show(await WarningKeeper(runner: builds.runner).keep(run, of: plan, configuration: options.configuration, in: ctx),
-                    all: options.showWarnings)
+        report.notes = stopped.map {
+            "\($0) first: these tests may drive the UI themselves; the next `xcd ui` command starts it again"
+        } + SetupNotes.build(in: ctx.location.worktreeRoot)
+        let known = await WarningKeeper(runner: builds.runner).keep(run, of: plan,
+                                                                    configuration: options.configuration, in: ctx)
+        report.show(known, all: options.showWarnings)
         return report
     }
 
     /// Runs xcodebuild. It boots the clone itself, so the clone's idle session begins first: the lease is written and
     /// held for the whole run, and the watchdog started, so a run that is interrupted, times out, or is killed still
     /// leaves the clone watched. Until xcodebuild boots it, the watchdog waits while this command holds the lease.
-    func runTests(_ plan: BuildPlan, _ options: TestOptions, in ctx: WorktreeContext) async throws -> BuildService.ResultBundleRun {
+    func runTests(_ plan: BuildPlan, _ options: TestOptions,
+                  in ctx: WorktreeContext) async throws -> BuildService.ResultBundleRun {
         if let name = plan.target.configDevice, let device = plan.target.device {
             await builds.provisioner.leased(name, device, in: ctx)
         }
         let paths = ctx.paths
-        let step = BuildStep(kind: "test", progress: "testing \(plan.scheme) on \(plan.target.summary)", timeout: options.timeout)
+        let step = BuildStep(kind: "test", progress: "testing \(plan.scheme) on \(plan.target.summary)",
+                             timeout: options.timeout)
         return try await builds.runWithResultBundle(plan, step, paths: paths) { bundle in
             XcodebuildRequest(actions: [.test], container: plan.container, scheme: plan.scheme,
                               destination: plan.target.destination, configuration: options.configuration,
@@ -73,8 +79,10 @@ public struct TestService: Sendable {
     /// Stops this device's UI runner when the run includes UI tests, or xcd can't tell: the project's UI tests and
     /// the runner would both drive the device. A run of unit tests only leaves the runner alone.
     func stopRunner(for plan: BuildPlan, _ options: TestOptions, in ctx: WorktreeContext) async -> [String] {
-        guard let detached, let device = plan.target.configDevice, Runners.load(ctx.paths.runnerFile(device: device)) != nil,
-              UITestBundles.included(scheme: plan.scheme, container: plan.container, only: options.only, skip: options.skip) != false
+        guard let detached, let device = plan.target.configDevice,
+              Runners.load(ctx.paths.runnerFile(device: device)) != nil,
+              UITestBundles.included(scheme: plan.scheme, container: plan.container, only: options.only,
+                                     skip: options.skip) != false
         else { return [] }
         return await Runners.stopAll(in: ctx.paths, device: device, detached: detached)
     }
@@ -101,7 +109,8 @@ public struct TestService: Sendable {
         guard !run.output.succeeded else { return Verdict(outcome: .noTests) }
         // The build succeeded yet no test ran (e.g. the test host crashed at launch): not a build failure.
         let (errors, tail) = BuildService.fallbackErrors(logFile: run.log, exitCode: run.output.exitCode)
-        return Verdict(outcome: run.buildResults?.succeeded == true ? .failed : .buildFailed, buildErrors: errors, logTail: tail)
+        return Verdict(outcome: run.buildResults?.succeeded == true ? .failed : .buildFailed, buildErrors: errors,
+                       logTail: tail)
     }
 
     /// nil when the bundle is missing or has no readable summary. A failure Xcode names by its file alone is looked
@@ -116,7 +125,8 @@ public struct TestService: Sendable {
         }
         guard let summary = await get("summary"),
               let results = try? TestResults.parse(summary: summary, tests: await get("tests")) else { return nil }
-        guard results.needsPlacing, let files = try? await ChangeFinder(runner: builds.runner).knownPaths(in: root) else { return results }
+        guard results.needsPlacing,
+              let files = try? await ChangeFinder(runner: builds.runner).knownPaths(in: root) else { return results }
         return results.placing(files, under: root)
     }
 }

@@ -34,8 +34,11 @@ public struct WorktreeCreateReport: Reportable {
 
     /// What this command set up. Only the clauses that happened are included.
     private var setup: String {
-        var parts = [branchClause, "DerivedData at .xcdev/DerivedData, empty until the first build",
-                     "simulators clone on first use"]
+        var parts = [
+            branchClause,
+            "DerivedData at .xcdev/DerivedData, empty until the first build",
+            "simulators clone on first use",
+        ]
         if packagesSeeded { parts.append("source packages copied from the main checkout") }
         if hookRan { parts.append("post-worktree-create ran") }
         return parts.joined(separator: "; ")
@@ -62,9 +65,12 @@ public struct WorktreeListReport: Reportable {
         guard !worktrees.isEmpty else { return "no worktrees" }
         return worktrees.map { item in
             let name = includeProject ? "\(item.project)/\(item.name)" : item.name
-            let devices = item.devices.isEmpty ? "none" : item.devices.map { "\($0.name):\($0.state)" }.joined(separator: ",")
+            let devices = item.devices.isEmpty
+                ? "none"
+                : item.devices.map { "\($0.name):\($0.state)" }.joined(separator: ",")
             let disk = item.diskBytes.map { "  disk=" + ByteText.format($0) } ?? ""
-            return "\(name)  \(item.status.rawValue)  branch=\(item.branch ?? "-")  devices=\(devices)\(disk)  \(item.path)"
+            return "\(name)  \(item.status.rawValue)  branch=\(item.branch ?? "-")  devices=\(devices)\(disk)  "
+                + item.path
         }.joined(separator: "\n")
     }
 }
@@ -108,7 +114,8 @@ extension WorktreeRemoval: Reportable {
             : ["removed worktree \(name)  " + devices, "branch kept: \(branch ?? name)"]
         lines.append(FreedDisk.line(checkoutBytes, stateBytes, cloneBytes))
         if stateMissing {
-            lines.append("note: the worktree's state was already gone, so any simulators it cloned may remain (named \"xcd · \(project) · \(name) · …\")")
+            lines.append("note: the worktree's state was already gone, so any simulators it cloned may remain "
+                + "(named \"xcd · \(project) · \(name) · …\")")
         }
         lines += stoppedRecordings
         lines += stoppedRunners
@@ -138,7 +145,8 @@ public struct SimReport: Reportable {
 
     public var text: String {
         guard let udid else { return "\(device) has no clone in this worktree; nothing to do" }
-        return (["\(action) \(device)  udid=\(udid)" + (retries > 0 ? "  retries=\(retries)" : "")] + notes).joined(separator: "\n")
+        let line = "\(action) \(device)  udid=\(udid)" + (retries > 0 ? "  retries=\(retries)" : "")
+        return ([line] + notes).joined(separator: "\n")
     }
 
     public var envelopeWorktree: String? { worktree }

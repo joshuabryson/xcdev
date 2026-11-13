@@ -10,7 +10,8 @@ struct WarningFolder {
     @discardableResult
     func file(_ name: String, _ text: String = "let a = 1\n") throws -> String {
         let file = path + "/" + name
-        try FileManager.default.createDirectory(atPath: (file as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: (file as NSString).deletingLastPathComponent,
+                                                withIntermediateDirectories: true)
         try text.write(toFile: file, atomically: false, encoding: .utf8)
         return try #require(Disk.realPath(file))
     }

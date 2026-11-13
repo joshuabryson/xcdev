@@ -19,7 +19,9 @@ import XcdevTestSupport
         return root
     }
 
-    func read(_ root: String, _ file: String) -> String? { try? String(contentsOfFile: root + "/" + file, encoding: .utf8) }
+    func read(_ root: String, _ file: String) -> String? {
+        try? String(contentsOfFile: root + "/" + file, encoding: .utf8)
+    }
 
     @Test func aClaudeFileAloneGetsTheBlockAndNoAgentsFileIsMade() throws {
         let root = try folder(["CLAUDE.md": "# Ours\n"])
@@ -54,7 +56,8 @@ import XcdevTestSupport
         let root = try folder([:])
         defer { try? FileManager.default.removeItem(atPath: root) }
         let decision = try #require(AgentsInit(root: root).decision)
-        #expect(decision.key == "agents" && decision.options == ["both", "AGENTS.md", "CLAUDE.md", "none"] && decision.recommended == "both")
+        #expect(decision.key == "agents" && decision.options == ["both", "AGENTS.md", "CLAUDE.md", "none"]
+                && decision.recommended == "both")
         let done = try AgentsInit(root: root).install(answer: nil)
         #expect(read(root, "AGENTS.md") == Self.block && read(root, "CLAUDE.md") == "@AGENTS.md\n")
         #expect(done.lines == ["AGENTS.md: created with xcd's block", "CLAUDE.md: created, importing AGENTS.md"])
@@ -73,14 +76,19 @@ import XcdevTestSupport
     }
 
     @Test func handWrittenXcdLinesAndBrokenMarkersAreWarnedAbout() throws {
-        let root = try folder(["CLAUDE.md": "- Build with `xcd build --scheme SampleAgent`.\n", "AGENTS.md": "<!-- xcd:begin: x -->\nhalf\n"])
+        let root = try folder([
+            "CLAUDE.md": "- Build with `xcd build --scheme SampleAgent`.\n",
+            "AGENTS.md": "<!-- xcd:begin: x -->\nhalf\n",
+        ])
         defer { try? FileManager.default.removeItem(atPath: root) }
         let done = try AgentsInit(root: root).install(answer: nil)
         #expect(done.changed == ["CLAUDE.md"] && read(root, "AGENTS.md") == "<!-- xcd:begin: x -->\nhalf\n")
         #expect(done.warnings == [
-            "AGENTS.md has an xcd begin marker with no end marker after it, so xcd left it alone: fix the markers by hand",
+            "AGENTS.md has an xcd begin marker with no end marker after it, so xcd left it alone: "
+                + "fix the markers by hand",
             "CLAUDE.md also mentions xcd outside xcd's block: show the user those lines, and ask which to keep; "
-                + "the block now says what xcd needs agents to know"])
+                + "the block now says what xcd needs agents to know",
+        ])
     }
 
     @Test func aCurrentBlockIsLeftAsItIs() throws {
@@ -94,14 +102,19 @@ import XcdevTestSupport
     @Test func initAgentsInAProjectWithNeitherFileAsksForTheAnswer() async throws {
         let (project, service) = try InitServiceTests().setup()
         defer { project.remove() }
-        let error = await #expect(throws: XcdError.self) { try await service.installAgents(answers: [:], from: project.root) }
+        let error = await #expect(throws: XcdError.self) {
+            try await service.installAgents(answers: [:], from: project.root)
+        }
         #expect(error?.code == .usage && error?.message == "this project has neither AGENTS.md nor CLAUDE.md")
         #expect(error?.next == "ask the user which files should hold xcd's block, then run "
                     + "`xcd init --agents --set agents=<both|AGENTS.md|CLAUDE.md>`")
         let report = try await service.installAgents(answers: ["agents": "both"], from: project.root)
-        #expect(report.text == "AGENTS.md: created with xcd's block\nCLAUDE.md: created, importing AGENTS.md\ncommit AGENTS.md and CLAUDE.md")
+        #expect(report.text == "AGENTS.md: created with xcd's block\nCLAUDE.md: created, importing AGENTS.md\n"
+                    + "commit AGENTS.md and CLAUDE.md")
         #expect(!FileManager.default.fileExists(atPath: project.root + "/.xcdev.yml"))
-        await #expect(throws: XcdError.self) { try await service.installAgents(answers: ["xcode": "system"], from: project.root) }
+        await #expect(throws: XcdError.self) {
+            try await service.installAgents(answers: ["xcode": "system"], from: project.root)
+        }
     }
 
     @Test func initWritesTheBlockAndSaysWhatToCommit() async throws {
@@ -113,7 +126,9 @@ import XcdevTestSupport
         let lines = report.text.components(separatedBy: "\n")
         #expect(lines.contains("CLAUDE.md: added xcd's block"))
         #expect(lines.contains("commit .xcdev.yml, .gitignore, and CLAUDE.md"))
-        await #expect(throws: XcdError.self) { try await service.write(answers: ["agents": "README.md"], force: true, from: project.root) }
+        await #expect(throws: XcdError.self) {
+            try await service.write(answers: ["agents": "README.md"], force: true, from: project.root)
+        }
     }
 
     @Test func aByteOrderMarkIsKept() throws {
@@ -141,11 +156,13 @@ import XcdevTestSupport
         let other = try folder(["rules.md": "# Shared\n"])
         let root = try folder([:])
         defer { try? FileManager.default.removeItem(atPath: root); try? FileManager.default.removeItem(atPath: other) }
-        try FileManager.default.createSymbolicLink(atPath: root + "/AGENTS.md", withDestinationPath: other + "/rules.md")
+        try FileManager.default.createSymbolicLink(atPath: root + "/AGENTS.md",
+                                                   withDestinationPath: other + "/rules.md")
         let done = try AgentsInit(root: root).install(answer: nil)
         #expect(read(other, "rules.md") == "# Shared\n" && done.changed.isEmpty && done.lines.isEmpty)
         #expect(done.warnings.count == 1 && done.warnings[0].hasPrefix("AGENTS.md is a link to ")
-                && done.warnings[0].hasSuffix(", outside this checkout, so xcd left it alone: ask the user whether xcd's block belongs there"))
+                && done.warnings[0].hasSuffix(", outside this checkout, so xcd left it alone: "
+                                              + "ask the user whether xcd's block belongs there"))
     }
 
     @Test func aDanglingLinkIsNotReplaced() throws {
@@ -154,7 +171,8 @@ import XcdevTestSupport
         try FileManager.default.createSymbolicLink(atPath: root + "/AGENTS.md", withDestinationPath: "missing.md")
         let done = try AgentsInit(root: root).install(answer: nil)
         #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: root + "/AGENTS.md")) == "missing.md")
-        #expect(!FileManager.default.fileExists(atPath: root + "/CLAUDE.md") && done.changed.isEmpty && done.warnings.count == 1)
+        #expect(!FileManager.default.fileExists(atPath: root + "/CLAUDE.md")
+                && done.changed.isEmpty && done.warnings.count == 1)
     }
 
     @Test func aReadOnlyFileIsLeftWithAWarning() throws {
@@ -178,20 +196,28 @@ import XcdevTestSupport
         }
         let done = try AgentsInit(root: root).install(answer: "both")
         #expect(done.changed.isEmpty && !FileManager.default.fileExists(atPath: root + "/AGENTS.md"))
-        #expect(done.warnings == ["xcd could not create AGENTS.md, so it left it out", "xcd could not create CLAUDE.md, so it left it out"])
+        #expect(done.warnings == [
+            "xcd could not create AGENTS.md, so it left it out",
+            "xcd could not create CLAUDE.md, so it left it out",
+        ])
     }
 
     @Test func anAnswerThatDoesNotApplyIsRefused() async throws {
         let root = try folder(["CLAUDE.md": "# Ours\n"])
         defer { try? FileManager.default.removeItem(atPath: root) }
         let error = #expect(throws: XcdError.self) { try AgentsInit(root: root).install(answer: "AGENTS.md") }
-        #expect(error?.code == .usage && error?.next == "leave out agents to put xcd's block in the files it has, or use agents=none for none")
-        #expect(error?.message == "agents=AGENTS.md applies only to a project with neither AGENTS.md nor CLAUDE.md, and this one has CLAUDE.md")
+        #expect(error?.code == .usage
+                && error?.next == "leave out agents to put xcd's block in the files it has, "
+                    + "or use agents=none for none")
+        #expect(error?.message == "agents=AGENTS.md applies only to a project with neither AGENTS.md nor CLAUDE.md, "
+                    + "and this one has CLAUDE.md")
         #expect(try AgentsInit(root: root).install(answer: "none") == AgentsInstall())
         let (project, service) = try InitServiceTests().setup()
         defer { project.remove() }
         try project.write("# Ours\n", to: "CLAUDE.md")
-        await #expect(throws: XcdError.self) { try await service.write(answers: ["agents": "both"], force: false, from: project.root) }
+        await #expect(throws: XcdError.self) {
+            try await service.write(answers: ["agents": "both"], force: false, from: project.root)
+        }
         #expect(!FileManager.default.fileExists(atPath: project.root + "/.xcdev.yml"))
     }
 

@@ -16,7 +16,8 @@ public struct ScratchFolder: Sendable {
     public static func create(for purpose: String, removedBy interrupts: Interrupts? = nil,
                               under parent: String = NSTemporaryDirectory()) throws -> ScratchFolder {
         let root = (parent as NSString).appendingPathComponent("xcd-\(purpose)-" + UUID().uuidString)
-        let folder = ScratchFolder(root: root, purpose: purpose, guarded: interrupts.map { ($0, $0.addCleanup { Disk.remove(root) }) })
+        let folder = ScratchFolder(root: root, purpose: purpose,
+                                   guarded: interrupts.map { ($0, $0.addCleanup { Disk.remove(root) }) })
         do {
             try folder.writing { try Disk.makeFolder(root) }
         } catch {
@@ -44,7 +45,10 @@ public struct ScratchFolder: Sendable {
             do { try work() } catch { failure = error }
         }
         if let failure { throw failure }
-        guard ran else { throw XcdError(.subprocessFailed, "xcd was interrupted, so nothing more was written to its \(purpose) folder") }
+        guard ran else {
+            throw XcdError(.subprocessFailed,
+                           "xcd was interrupted, so nothing more was written to its \(purpose) folder")
+        }
     }
 
     /// Deletes the folder, and takes it off the handler's list.

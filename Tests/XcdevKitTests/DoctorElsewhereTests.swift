@@ -11,11 +11,13 @@ import Testing
     }
 
     var own: DoctorProblem {
-        scoped(DoctorProblem(check: "orphaned-clones", message: "own", action: .deleteSimulator, fix: "shut it down and delete it"), .project)
+        scoped(DoctorProblem(check: "orphaned-clones", message: "own", action: .deleteSimulator,
+                             fix: "shut it down and delete it"), .project)
     }
 
     var nearby: DoctorProblem {
-        scoped(DoctorProblem(check: "orphaned-clones", message: "nearby", action: .deleteSimulator, fix: "shut it down and delete it",
+        scoped(DoctorProblem(check: "orphaned-clones", message: "nearby", action: .deleteSimulator,
+                             fix: "shut it down and delete it",
                              next: "ask the user before running `xcd doctor --fix` in /p/Nearby"), .otherProject)
     }
 
@@ -35,13 +37,16 @@ import Testing
     @Test func aFixRunCountsWhatItFixedHereAndWhatIsElsewhere() {
         var fixed = own
         fixed.fixed = true
-        let report = DoctorReport(fixMode: true, checks: [.init(id: "orphaned-clones", problems: [fixed, nearby])], disk: nil)
-        #expect(report.text.hasPrefix("doctor: 1 problem, 1 fixed, 1 elsewhere\nfixed    orphaned-clones  own\nelsewhere"))
+        let report = DoctorReport(fixMode: true, checks: [.init(id: "orphaned-clones", problems: [fixed, nearby])],
+                                  disk: nil)
+        #expect(report.text.hasPrefix("doctor: 1 problem, 1 fixed, 1 elsewhere\n"
+                                      + "fixed    orphaned-clones  own\nelsewhere"))
         #expect(report.failure == nil)
     }
 
     @Test func theFailuresNextNeverNamesAnotherProjectsFolder() {
-        let report = DoctorReport(fixMode: true, checks: [.init(id: "orphaned-clones", problems: [nearby, own])], disk: nil)
+        let report = DoctorReport(fixMode: true, checks: [.init(id: "orphaned-clones", problems: [nearby, own])],
+                                  disk: nil)
         #expect(report.failure?.message == "1 problem remain")
         #expect(report.failure?.next == "read the problems above; `xcd doctor` checks again")
     }
@@ -51,9 +56,10 @@ import Testing
     @Test func whenDoctorCannotTellWhichProjectItIsInNothingIsElsewhere() {
         let mine = scoped(DoctorProblem(check: ProjectLocationCheck().id, message: "main is missing", action: nil,
                                         next: "check out main"), .project)
-        let report = DoctorReport(fixMode: false, checks: [.init(id: "orphaned-clones", problems: [nearby]),
-                                                           .init(id: ProjectLocationCheck().id, problems: [mine])],
-                                  disk: nil, located: false)
+        let report = DoctorReport(fixMode: false, checks: [
+            .init(id: "orphaned-clones", problems: [nearby]),
+            .init(id: ProjectLocationCheck().id, problems: [mine]),
+        ], disk: nil, located: false)
         #expect(!report.text.contains("elsewhere (not this project's to fix; ask the user):"))
         #expect(report.text.hasPrefix("doctor: 2 problems\n"))
         #expect(report.elsewhere.isEmpty)

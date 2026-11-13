@@ -12,10 +12,12 @@ public enum Guides {
     /// Every guide: `start`, where an agent begins, then the others by topic. The sources are
     /// docs/agents/guides/<topic>.md.
     public static var all: [Guide] {
-        GuideText.topics.sorted { ($0.key == "start" ? 0 : 1, $0.key) < ($1.key == "start" ? 0 : 1, $1.key) }.map { topic, markdown in
-            let title = markdown.split(separator: "\n").first.map(String.init) ?? topic
-            return Guide(topic: topic, summary: title.hasPrefix("# ") ? String(title.dropFirst(2)) : title, markdown: markdown)
-        }
+        GuideText.topics.sorted { ($0.key == "start" ? 0 : 1, $0.key) < ($1.key == "start" ? 0 : 1, $1.key) }
+            .map { topic, markdown in
+                let title = markdown.split(separator: "\n").first.map(String.init) ?? topic
+                let summary = title.hasPrefix("# ") ? String(title.dropFirst(2)) : title
+                return Guide(topic: topic, summary: summary, markdown: markdown)
+            }
     }
 
     public static func guide(_ topic: String) throws -> Guide {
@@ -23,7 +25,8 @@ public enum Guides {
         let topics = all.map(\.topic)
         let close = Suggest.closest(to: topic, in: topics, limit: 1)
         throw XcdError(.usage, "there is no guide named '\(topic)'",
-                       next: close.first.map { "did you mean `xcd guide \($0)`?" } ?? "use one of: \(topics.joined(separator: ", "))")
+                       next: close.first.map { "did you mean `xcd guide \($0)`?" }
+                           ?? "use one of: \(topics.joined(separator: ", "))")
     }
 }
 

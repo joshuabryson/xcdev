@@ -69,12 +69,15 @@ public struct DoctorReport: Reportable {
             for note in check.inProgress { lines.append("busy     \(check.id)  \(note)") }
             lines += mine.map(line(for:))
         }
-        if !elsewhere.isEmpty { lines += ["elsewhere (not this project's to fix; ask the user):"] + elsewhere.map(line(for:)) }
+        if !elsewhere.isEmpty {
+            lines += ["elsewhere (not this project's to fix; ask the user):"] + elsewhere.map(line(for:))
+        }
         if let disk { lines.append(disk.text) }
         return lines.joined(separator: "\n")
     }
 
-    /// `doctor: 2 problems, 1 fixed, 1 elsewhere`: the problems here, what a fix run fixed of them, and those elsewhere.
+    /// `doctor: 2 problems, 1 fixed, 1 elsewhere`: the problems here, what a fix run fixed of them, and those
+    /// elsewhere.
     var header: String {
         let away = elsewhere.isEmpty ? "" : ", \(elsewhere.count) elsewhere"
         if here.isEmpty, !elsewhere.isEmpty { return "doctor: no problems here" + away }
@@ -83,8 +86,12 @@ public struct DoctorReport: Reportable {
     }
 
     func line(for problem: DoctorProblem) -> String {
-        if problem.fixed { return "fixed    \(problem.check)  \(problem.message)" + (problem.done.map { "  (\($0))" } ?? "") }
-        if let error = problem.fixError { return "failed   \(problem.check)  \(problem.message)  (fix failed: \(error))" }
+        if problem.fixed {
+            return "fixed    \(problem.check)  \(problem.message)" + (problem.done.map { "  (\($0))" } ?? "")
+        }
+        if let error = problem.fixError {
+            return "failed   \(problem.check)  \(problem.message)  (fix failed: \(error))"
+        }
         var line = "problem  \(problem.check)  \(problem.message)"
         if let hint = hint(for: problem) { line += "  (\(hint))" }
         if let next = problem.next { line += "  next: \(next)" }
@@ -104,7 +111,8 @@ public struct DoctorReport: Reportable {
 
     public var failure: XcdError? {
         guard !remaining.isEmpty else { return nil }
-        return XcdError(.doctorProblems, "\(remaining.count) problem\(remaining.count == 1 ? "" : "s") remain", next: next)
+        return XcdError(.doctorProblems, "\(remaining.count) problem\(remaining.count == 1 ? "" : "s") remain",
+                        next: next)
     }
 
     /// Plain `--fix` for what it reaches, before a `--fix` run; asking the user before restarting CoreSimulator; or
@@ -115,13 +123,16 @@ public struct DoctorReport: Reportable {
         var parts: [String] = []
         let fixable = remaining.filter { plainFix.repairs($0) && $0.fixError == nil }
         if located, !fixMode, !fixable.isEmpty {
-            parts.append("run `xcd doctor --fix` to fix \(fixable.count) of them" + (fixable.count < remaining.count ? "; the others say what to do" : ""))
+            parts.append("run `xcd doctor --fix` to fix \(fixable.count) of them"
+                + (fixable.count < remaining.count ? "; the others say what to do" : ""))
         }
         if !located { parts.append(first ?? "read the problems above; `xcd doctor` checks again") }
         if remaining.contains(where: { $0.scope == .mac && $0.action != nil && $0.fixError == nil }) {
-            parts.append("ask the user before running `xcd doctor --restart-simulators`: it shuts down every booted simulator on this Mac, other agents' too")
+            parts.append("ask the user before running `xcd doctor --restart-simulators`: it shuts down every booted "
+                + "simulator on this Mac, other agents' too")
         }
-        return parts.isEmpty ? first ?? "read the problems above; `xcd doctor` checks again" : parts.joined(separator: "; ")
+        let fallback = first ?? "read the problems above; `xcd doctor` checks again"
+        return parts.isEmpty ? fallback : parts.joined(separator: "; ")
     }
 }
 
@@ -167,20 +178,25 @@ public struct DoctorService: Sendable {
     /// folders and package caches depend on nothing else, so they come after the simulators, before the project's
     /// `lint:` section, its own setup, and its SwiftLint config.
     public static var allChecks: [any DoctorCheck] {
-        [ProjectLocationCheck(), CoreSimulatorCheck(), BootedSimulatorsCheck(), MissingWorktreesCheck(), IncompleteWorktreesCheck(),
-         OrphanedClonesCheck(), StuckClonesCheck(), TemplatesCheck(), RecordingsCheck(), StaleUIRunnersCheck(), MacPermissionsCheck(),
-         InitScratchCheck(), PackageCacheCheck(),
-         QualitySetupCheck(), QualityToolsCheck(), ProjectCheck(), SwiftLintCheck(), AgentDocsCheck()]
+        [
+            ProjectLocationCheck(), CoreSimulatorCheck(), BootedSimulatorsCheck(), MissingWorktreesCheck(),
+            IncompleteWorktreesCheck(), OrphanedClonesCheck(), StuckClonesCheck(), TemplatesCheck(), RecordingsCheck(),
+            StaleUIRunnersCheck(), MacPermissionsCheck(),
+            InitScratchCheck(), PackageCacheCheck(),
+            QualitySetupCheck(), QualityToolsCheck(), ProjectCheck(), SwiftLintCheck(), AgentDocsCheck(),
+        ]
     }
 
     /// `xcd prune`: worktrees that are gone, and clones nothing owns, with the same reach as `--fix`.
-    public static var pruneChecks: [any DoctorCheck] { [ProjectLocationCheck(), MissingWorktreesCheck(), OrphanedClonesCheck()] }
+    public static var pruneChecks: [any DoctorCheck] {
+        [ProjectLocationCheck(), MissingWorktreesCheck(), OrphanedClonesCheck()]
+    }
 
     /// `directory` is where doctor was run; inside a project, its setup is checked too. `fix` repairs that project's
     /// problems, those of projects that are gone, and xcd's own; `restartSimulators` restarts CoreSimulator when it
     /// is not answering.
-    public func run(fix: Bool, restartSimulators: Bool = false, checks: [any DoctorCheck] = allChecks, from directory: String?,
-                    includeDisk: Bool = true) async -> DoctorReport {
+    public func run(fix: Bool, restartSimulators: Bool = false, checks: [any DoctorCheck] = allChecks,
+                    from directory: String?, includeDisk: Bool = true) async -> DoctorReport {
         var env = await environment(from: directory, fixing: fix)
         let fixes = DoctorFixes(fix: fix, restartSimulators: restartSimulators, located: env.projectFailure == nil)
         var results: [DoctorReport.CheckResult] = []
@@ -195,7 +211,8 @@ public struct DoctorService: Sendable {
                 env = await environment(from: directory, fixing: fix)
                 env.formerEntries = Self.formerEntries(before, now: env.registry)
             }
-            results.append(.init(id: check.id, problems: problems, inProgress: inProgress, summary: await check.summary(env)))
+            results.append(.init(id: check.id, problems: problems, inProgress: inProgress,
+                                 summary: await check.summary(env)))
         }
         return DoctorReport(fixMode: fix, checks: results, disk: includeDisk ? await disk(env) : nil,
                             restartSimulators: restartSimulators, located: fixes.located)
@@ -246,10 +263,10 @@ public struct DoctorService: Sendable {
         }.map(\.id))
         let (location, projectFailure) = await locate(directory)
         let project = location.flatMap(read)
-        var env = DoctorEnvironment(runner: runner, globalPaths: globalPaths, catalog: catalog, catalogFailure: catalogFailure,
-                                 registry: registry, registryError: registryError, states: states,
-                                 project: project, projectFailure: projectFailure, discovery: discovery, now: now(), sleep: sleep,
-                                 busy: busy, fixing: fixing)
+        var env = DoctorEnvironment(runner: runner, globalPaths: globalPaths, catalog: catalog,
+                                    catalogFailure: catalogFailure, registry: registry, registryError: registryError,
+                                    states: states, project: project, projectFailure: projectFailure,
+                                    discovery: discovery, now: now(), sleep: sleep, busy: busy, fixing: fixing)
         env.location = location
         env.useProcesses(detached: detached, runnerClient: runnerClient)
         env.accessibility = accessibility
@@ -261,7 +278,8 @@ public struct DoctorService: Sendable {
     /// The simulators, or why `simctl list` failed after its retries.
     func listCatalog() async -> (SimCatalog?, XcdError?) {
         do {
-            return (try await CoreSimulatorCheck.listCatalog(SimctlClient(runner: runner, developerDir: nil, sleep: sleep)), nil)
+            let simctl = SimctlClient(runner: runner, developerDir: nil, sleep: sleep)
+            return (try await CoreSimulatorCheck.listCatalog(simctl), nil)
         } catch let error as XcdError {
             return (nil, error)
         } catch {
@@ -298,10 +316,11 @@ public struct DoctorService: Sendable {
     func read(_ location: ProjectLocation) -> DoctorProject? {
         let paths = WorktreePaths(root: location.worktreeRoot)
         do {
-            let loaded = try ConfigLoader.checkout(worktreeRoot: location.worktreeRoot, projectRoot: location.projectRoot)
+            let loaded = try ConfigLoader.checkout(worktreeRoot: location.worktreeRoot,
+                                                   projectRoot: location.projectRoot)
             if let note = loaded.note { Notes.current?.add(note) }
-            return DoctorProject(location: location, config: loaded.config, configError: nil, state: try? WorktreeStateStore.load(paths),
-                                 borrowedConfig: loaded.borrowedFrom)
+            return DoctorProject(location: location, config: loaded.config, configError: nil,
+                                 state: try? WorktreeStateStore.load(paths), borrowedConfig: loaded.borrowedFrom)
         } catch let error as XcdError where error.code == .configMissing {
             return nil
         } catch let error as XcdError {
@@ -313,9 +332,12 @@ public struct DoctorService: Sendable {
 
     func disk(_ env: DoctorEnvironment) async -> DiskSummary {
         let existing = env.registry.filter { env.states[$0.id] != nil }
-        let sizes = await DiskUsage(runner: runner).bytes(of: existing.map { WorktreePaths(root: $0.path).stateDirectory })
+        let folders = existing.map { WorktreePaths(root: $0.path).stateDirectory }
+        let sizes = await DiskUsage(runner: runner).bytes(of: folders)
         let worktrees = existing.compactMap { entry in
-            sizes[WorktreePaths(root: entry.path).stateDirectory].map { DiskSummary.Worktree(project: entry.project, name: entry.name, bytes: $0) }
+            sizes[WorktreePaths(root: entry.path).stateDirectory].map {
+                DiskSummary.Worktree(project: entry.project, name: entry.name, bytes: $0)
+            }
         }.sorted { ($0.bytes, $1.name) > ($1.bytes, $0.name) }
         let devices = env.catalog?.devices ?? []
         func total(_ prefix: String) -> Int64 {
@@ -323,12 +345,13 @@ public struct DoctorService: Sendable {
         }
         let projectRoots = Set(env.registry.map(\.projectRoot)).sorted()
         let mediaRoots = projectRoots.compactMap { root -> String? in
-            let template = (try? ConfigLoader.load(worktreeRoot: root, projectRoot: root))?.mediaDirTemplate ?? XcdevConfig.defaultMediaDir
+            let config = try? ConfigLoader.load(worktreeRoot: root, projectRoot: root)
+            let template = config?.mediaDirTemplate ?? XcdevConfig.defaultMediaDir
             return MediaFolder.root(template: template, projectRoot: root)
         }
         let measured = MediaFolder.measurableRoots(mediaRoots, projectRoots: projectRoots)
         let mediaBytes = await DiskUsage(runner: runner).bytes(of: measured).values.reduce(0, +)
-        return DiskSummary(worktrees: worktrees, clonesBytes: total(SimNaming.clonePrefix), templatesBytes: total(SimNaming.templatePrefix),
-                           mediaBytes: mediaBytes)
+        return DiskSummary(worktrees: worktrees, clonesBytes: total(SimNaming.clonePrefix),
+                           templatesBytes: total(SimNaming.templatePrefix), mediaBytes: mediaBytes)
     }
 }

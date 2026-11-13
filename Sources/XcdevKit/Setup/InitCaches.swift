@@ -17,12 +17,16 @@ public enum InitScratch {
     /// Scratch folders in `cacheDirectory` last modified more than an hour before `now`. Only folders named `init-`
     /// and a UUID count; anything else there is left alone.
     public static func stale(in cacheDirectory: String, now: Date) -> [String] {
-        let fm = FileManager.default
-        return ((try? fm.contentsOfDirectory(atPath: cacheDirectory)) ?? []).sorted().compactMap { name in
-            guard name.hasPrefix(prefix), UUID(uuidString: String(name.dropFirst(prefix.count))) != nil else { return nil }
+        let fileManager = FileManager.default
+        return ((try? fileManager.contentsOfDirectory(atPath: cacheDirectory)) ?? []).sorted().compactMap { name in
+            guard name.hasPrefix(prefix), UUID(uuidString: String(name.dropFirst(prefix.count))) != nil else {
+                return nil
+            }
             let path = cacheDirectory + "/" + name
-            guard let attributes = try? fm.attributesOfItem(atPath: path), attributes[.type] as? FileAttributeType == .typeDirectory,
-                  let modified = attributes[.modificationDate] as? Date, now.timeIntervalSince(modified) > staleAfter else { return nil }
+            guard let attributes = try? fileManager.attributesOfItem(atPath: path),
+                  attributes[.type] as? FileAttributeType == .typeDirectory,
+                  let modified = attributes[.modificationDate] as? Date,
+                  now.timeIntervalSince(modified) > staleAfter else { return nil }
             return path
         }
     }

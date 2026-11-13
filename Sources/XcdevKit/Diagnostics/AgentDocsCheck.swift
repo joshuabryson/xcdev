@@ -31,8 +31,9 @@ public struct AgentDocsCheck: DoctorCheck {
                                  next: "fix the xcd markers in \(name) by hand", subject: source.path)
         case .block:
             guard !AgentBlock.isCurrent(in: source.text) else { return nil }
-            return DoctorProblem(check: id, message: "\(name)'s xcd block differs from this xcd's", action: .rewriteAgentBlock,
-                                 fix: "rewrite it", subject: source.path, done: "rewrote it; the change is yours to commit")
+            return DoctorProblem(check: id, message: "\(name)'s xcd block differs from this xcd's",
+                                 action: .rewriteAgentBlock, fix: "rewrite it", subject: source.path,
+                                 done: "rewrote it; the change is yours to commit")
         }
     }
 
@@ -41,12 +42,17 @@ public struct AgentDocsCheck: DoctorCheck {
     /// this xcd's, gone, or has lost its end marker, or the file leads outside the checkout) is left alone.
     public func fix(_ problem: DoctorProblem, _ env: DoctorEnvironment) throws {
         guard let path = problem.subject, let root = env.location?.worktreeRoot else { return }
-        guard let source = AgentFile.read(path) else { throw DoctorLeftAlone(note: "the file cannot be read as UTF-8 now; left alone") }
+        guard let source = AgentFile.read(path) else {
+            throw DoctorLeftAlone(note: "the file cannot be read as UTF-8 now; left alone")
+        }
         let file = URL(fileURLWithPath: path).lastPathComponent
-        guard let name = source.name(in: root) else { throw DoctorLeftAlone(note: "\(file) leads outside this checkout now; left alone") }
+        guard let name = source.name(in: root) else {
+            throw DoctorLeftAlone(note: "\(file) leads outside this checkout now; left alone")
+        }
         guard case .block = AgentBlock.find(in: source.text) else {
             let gone = AgentBlock.find(in: source.text) == .none
-            throw DoctorLeftAlone(note: "\(name)'s xcd " + (gone ? "block is gone" : "end marker is gone") + " now; left alone")
+            let what = gone ? "block is gone" : "end marker is gone"
+            throw DoctorLeftAlone(note: "\(name)'s xcd \(what) now; left alone")
         }
         guard !AgentBlock.isCurrent(in: source.text), let written = AgentBlock.written(into: source.text) else {
             throw DoctorLeftAlone(note: "\(name)'s xcd block is this xcd's now; left alone")

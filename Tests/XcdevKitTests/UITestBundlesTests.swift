@@ -15,20 +15,24 @@ import XcdevTestSupport
             let text = try String(contentsOfFile: scheme, encoding: .utf8)
             let testable = """
                      <TestableReference skipped = "NO">
-                        <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "A10000000000000000000103"
-                           BuildableName = "PhoneUITests.xctest" BlueprintName = "PhoneUITests" ReferencedContainer = "container:Phone.xcodeproj">
+                        <BuildableReference BuildableIdentifier = "primary" \
+            BlueprintIdentifier = "A10000000000000000000103"
+                           BuildableName = "PhoneUITests.xctest" BlueprintName = "PhoneUITests" \
+            ReferencedContainer = "container:Phone.xcodeproj">
                         </BuildableReference>
                      </TestableReference>
                   </Testables>
             """
-            try text.replacingOccurrences(of: "      </Testables>", with: testable).write(toFile: scheme, atomically: true, encoding: .utf8)
+            try text.replacingOccurrences(of: "      </Testables>", with: testable)
+                .write(toFile: scheme, atomically: true, encoding: .utf8)
         }
         return .project(worktree.root + "/Phone.xcodeproj")
     }
 
     @Test func aSchemeThatTestsOnlyUnitTestsHasNone() throws {
         defer { worktree.remove() }
-        #expect(UITestBundles.included(scheme: "Phone", container: try phone(testing: false), only: [], skip: []) == false)
+        #expect(UITestBundles.included(scheme: "Phone", container: try phone(testing: false), only: [], skip: [])
+                == false)
     }
 
     @Test func aUITestBundleCountsUnlessTheFiltersLeaveItOut() throws {
@@ -49,7 +53,9 @@ import XcdevTestSupport
     @Test func whatCannotBeReadIsUnknown() throws {
         defer { worktree.remove() }
         let container = try phone(testing: true)
-        func included(_ scheme: String = "Phone") -> Bool? { UITestBundles.included(scheme: scheme, container: container, only: [], skip: []) }
+        func included(_ scheme: String = "Phone") -> Bool? {
+            UITestBundles.included(scheme: scheme, container: container, only: [], skip: [])
+        }
         #expect(included("Nope") == nil)                                        // no scheme file
         let pbxproj = worktree.root + "/Phone.xcodeproj/project.pbxproj"
         let project = try Data(contentsOf: URL(fileURLWithPath: pbxproj))
@@ -57,7 +63,8 @@ import XcdevTestSupport
         #expect(included() == nil)
         try project.write(to: URL(fileURLWithPath: pbxproj))
         #expect(included() == true)
-        try FixtureEdit.removeTestables(scheme: worktree.root + "/Phone.xcodeproj/xcshareddata/xcschemes/Phone.xcscheme")
+        let scheme = worktree.root + "/Phone.xcodeproj/xcshareddata/xcschemes/Phone.xcscheme"
+        try FixtureEdit.removeTestables(scheme: scheme)
         #expect(included() == nil)                                              // nothing listed, as with a test plan
     }
 
@@ -84,16 +91,17 @@ import XcdevTestSupport
 
     @Test func aPackageHasNoneAndAWorkspaceLooksInItsProjects() throws {
         defer { worktree.remove() }
-        #expect(UITestBundles.included(scheme: "Anything", container: .package(directory: worktree.root), only: [], skip: []) == false)
+        #expect(UITestBundles.included(scheme: "Anything", container: .package(directory: worktree.root), only: [],
+                                       skip: []) == false)
         try Fixture.copy("ProjectFiles/Suite", to: worktree.root)
         let workspace = ProjectContainer.workspace(worktree.root + "/Suite.xcworkspace")
-        #expect(UITestBundles.schemeFile("Everything", in: workspace) == worktree.root + "/Suite.xcworkspace/xcshareddata/xcschemes/Everything.xcscheme")
+        let everything = worktree.root + "/Suite.xcworkspace/xcshareddata/xcschemes/Everything.xcscheme"
+        #expect(UITestBundles.schemeFile("Everything", in: workspace) == everything)
         #expect(UITestBundles.schemeFile("Missing", in: workspace) == nil)
         // A scheme kept inside one of the workspace's projects is found too.
         let folder = worktree.root + "/App/App.xcodeproj/xcshareddata/xcschemes"
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(atPath: worktree.root + "/Suite.xcworkspace/xcshareddata/xcschemes/Everything.xcscheme",
-                                         toPath: folder + "/Inner.xcscheme")
+        try FileManager.default.copyItem(atPath: everything, toPath: folder + "/Inner.xcscheme")
         #expect(UITestBundles.schemeFile("Inner", in: workspace) == folder + "/Inner.xcscheme")
     }
 }

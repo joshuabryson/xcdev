@@ -20,8 +20,8 @@ import XcdevTestSupport
                       discovery: XcodeDiscovery(runner: fake, applicationsDirectories: []))
     }
 
-    static let lintProblem = ".swiftlint.yml doesn't exclude .xcdev/, so SwiftLint searches xcd's build folder on every run, "
-        + "which can add minutes to a build"
+    static let lintProblem = ".swiftlint.yml doesn't exclude .xcdev/, "
+        + "so SwiftLint searches xcd's build folder on every run, which can add minutes to a build"
 
     func lintConfig(_ project: TempProject) throws -> String {
         try String(contentsOfFile: project.root + "/.swiftlint.yml", encoding: .utf8)
@@ -37,8 +37,11 @@ import XcdevTestSupport
         #expect(report.checks.map(\.id).suffix(2) == ["swiftlint", "agent-docs"])
         #expect(report.problems.filter { $0.check == "swiftlint" } == [
             DoctorProblem(check: "swiftlint", message: Self.lintProblem, action: .excludeFromSwiftLint,
-                          fix: "add `.xcdev` to its `excluded` list", subject: project.root + "/.swiftlint.yml").inProject(project.root)])
-        #expect(report.text.contains("problem  swiftlint  \(Self.lintProblem)  (--fix: add `.xcdev` to its `excluded` list)"))
+                          fix: "add `.xcdev` to its `excluded` list", subject: project.root + "/.swiftlint.yml")
+                .inProject(project.root),
+        ])
+        #expect(report.text.contains(
+            "problem  swiftlint  \(Self.lintProblem)  (--fix: add `.xcdev` to its `excluded` list)"))
         #expect(try lintConfig(project) == "excluded:\n  - Pods\n")              // reported only, without --fix
 
         let fixed = await doctor(project).run(fix: true, checks: [SwiftLintCheck()], from: project.root)
@@ -54,8 +57,10 @@ import XcdevTestSupport
         defer { project.remove() }
         try project.write("excluded: Pods\n", to: ".swiftlint.yml")
         let report = await doctor(project).run(fix: true, checks: [SwiftLintCheck()], from: project.root)
-        #expect(report.problems == [DoctorProblem(check: "swiftlint", message: Self.lintProblem,
-                                                  next: "add `.xcdev` to the `excluded` list in .swiftlint.yml").inProject(project.root)])
+        #expect(report.problems == [
+            DoctorProblem(check: "swiftlint", message: Self.lintProblem,
+                          next: "add `.xcdev` to the `excluded` list in .swiftlint.yml").inProject(project.root),
+        ])
         #expect(report.failure?.next == "add `.xcdev` to the `excluded` list in .swiftlint.yml")
         #expect(try lintConfig(project) == "excluded: Pods\n")
     }

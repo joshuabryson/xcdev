@@ -18,7 +18,8 @@ public struct InitService: Sendable {
 
     public init(runner: any ProcessRunning, globalPaths: GlobalPaths, discovery: XcodeDiscovery? = nil,
                 progress: Activity = .silent, interrupts: Interrupts = .shared,
-                xcodeDerivedData: String = ProjectDetector.defaultXcodeDerivedData, now: @escaping @Sendable () -> Date = { Date() }) {
+                xcodeDerivedData: String = ProjectDetector.defaultXcodeDerivedData,
+                now: @escaping @Sendable () -> Date = { Date() }) {
         self.runner = runner
         self.globalPaths = globalPaths
         self.discovery = discovery ?? XcodeDiscovery(runner: runner)
@@ -47,7 +48,9 @@ public struct InitService: Sendable {
     /// know, so the note then names what does add the entry.
     func swiftLintNote(in root: String, configExists: Bool) -> String? {
         guard let lint = SwiftLintConfig.load(in: root), lint.searchesStateFolder else { return nil }
-        guard !configExists, lint.excludingStateFolder != nil else { return lint.warning(fixedBy: SwiftLintConfig.doctorFix) }
+        guard !configExists, lint.excludingStateFolder != nil else {
+            return lint.warning(fixedBy: SwiftLintConfig.doctorFix)
+        }
         return SwiftLintConfig.problem + "; `xcd init` adds `\(SwiftLintConfig.stateFolder)` to its `excluded` list"
     }
 
@@ -62,7 +65,8 @@ public struct InitService: Sendable {
         if configExists(root), !force { return try keep(path: path, root: root, answers: answers) }
         let plan = try await makePlan(location, container: answers["project"])
         let linter = try QualityInit.chosen(answers, from: await quality.lintDecision(in: root))
-        let formatter = try QualityInit.chosen(answers, from: await quality.formatDecision(in: root, developerDir: plan.selectedXcode?.developerDir))
+        let formatDecision = await quality.formatDecision(in: root, developerDir: plan.selectedXcode?.developerDir)
+        let formatter = try QualityInit.chosen(answers, from: formatDecision)
         try AgentsInit(root: root).check(answer: answers[AgentsInit.key])
         let rest = answers.filter { !QualityInit.keys.contains($0.key) && $0.key != AgentsInit.key }
         let generated = try QualityInit.adding(lint: linter, format: formatter, to: plan.config(answers: rest))
@@ -74,7 +78,8 @@ public struct InitService: Sendable {
         return report
     }
 
-    /// What `init` reports when it keeps the .xcdev.yml that is there; answers given with it were not applied, so that fails.
+    /// What `init` reports when it keeps the .xcdev.yml that is there; answers given with it were not applied, so
+    /// that fails.
     private func keep(path: String, root: String, answers: [String: String]) throws -> InitReport {
         guard answers.isEmpty else {
             throw XcdError(.usage, "\(ConfigLoader.fileName) already exists, so these answers were not applied",
@@ -95,7 +100,8 @@ public struct InitService: Sendable {
         }
         if agents.decision != nil, answers[AgentsInit.key] == nil {
             throw XcdError(.usage, "this project has neither AGENTS.md nor CLAUDE.md",
-                           next: "ask the user which files should hold xcd's block, then run `xcd init --agents --set agents=<both|AGENTS.md|CLAUDE.md>`")
+                           next: "ask the user which files should hold xcd's block, then run "
+                               + "`xcd init --agents --set agents=<both|AGENTS.md|CLAUDE.md>`")
         }
         return AgentsReport(agents: try agents.install(answer: answers[AgentsInit.key]))
     }
@@ -105,7 +111,8 @@ public struct InitService: Sendable {
     func unchanged(path: String, root: String) -> InitReport {
         let config = try? ConfigLoader.load(worktreeRoot: root, projectRoot: root)
         let lint = SwiftLintConfig.load(in: root).flatMap { $0.searchesStateFolder ? $0 : nil }
-        let warnings = (lint.map { [$0.warning(fixedBy: SwiftLintConfig.doctorFix)] } ?? []) + QualityInit.missingSections(config, in: root)
+        let warnings = (lint.map { [$0.warning(fixedBy: SwiftLintConfig.doctorFix)] } ?? [])
+            + QualityInit.missingSections(config, in: root)
         return InitReport(status: .unchanged, path: path, summary: (config?.project).map { ["project: \($0)"] } ?? [],
                           gitignoreAdded: [], warnings: warnings)
     }
@@ -153,10 +160,12 @@ public struct InitService: Sendable {
         }
         let detector = ProjectDetector(runner: runner, developerDir: selected?.developerDir, scratch: scratch,
                                        xcodeDerivedData: xcodeDerivedData, progress: progress)
-        let detected = try await detector.detect(root: root, container: container ?? best, projectRoot: location.projectRoot)
+        let detected = try await detector.detect(root: root, container: container ?? best,
+                                                 projectRoot: location.projectRoot)
         let catalog = try await SimctlClient(runner: runner, developerDir: selected?.developerDir).catalog()
-        return InitPlanner.plan(detected: detected, containers: containers, folder: URL(fileURLWithPath: root).lastPathComponent,
-                                catalog: catalog, xcodes: installs, selected: selected)
+        return InitPlanner.plan(detected: detected, containers: containers,
+                                folder: URL(fileURLWithPath: root).lastPathComponent,
+                                installed: .init(catalog: catalog, xcodes: installs, selected: selected))
     }
 }
 
@@ -171,8 +180,9 @@ extension InitPlan {
 public enum Gitignore {
     /// Appends each entry `.gitignore` in `root` doesn't already list (with or without leading and trailing
     /// slashes), creating the file if needed. Returns the entries it added.
-    public static func ensure(_ entries: [String], in root: String,
-                              comment: String = "per-worktree build state and per-machine overrides") throws -> [String] {
+    public static func ensure(
+        _ entries: [String], in root: String, comment: String = "per-worktree build state and per-machine overrides"
+    ) throws -> [String] {
         let path = root + "/.gitignore"
         var text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
         func normalized(_ line: some StringProtocol) -> String {
@@ -210,23 +220,25 @@ public struct InitReport: Reportable {
 
     public var text: String {
         guard status == .written else {
+            let next = "next: inspect it with `xcd config show`; regenerate it with `xcd init --force` "
+                + "(plus any --set answers from `xcd init --plan`); "
+                + "to write only xcd's block into AGENTS.md or CLAUDE.md, run `xcd init --agents`"
             return (["\(ConfigLoader.fileName) already exists, so nothing changed  path=\(path)"] + summary
-                + warnings.map { "warning: " + $0 }
-                + ["next: inspect it with `xcd config show`; regenerate it with `xcd init --force` (plus any --set answers from `xcd init --plan`); "
-                    + "to write only xcd's block into AGENTS.md or CLAUDE.md, run `xcd init --agents`"])
+                + warnings.map { "warning: " + $0 } + [next])
                 .joined(separator: "\n")
         }
         var lines = ["wrote \(path)"] + summary
         lines.append(gitignoreAdded.isEmpty ? ".gitignore: already ignores .xcdev/, .xcdev.local.yml, and .xcdev-media/"
                                             : ".gitignore: added " + gitignoreAdded.joined(separator: ", "))
         if !swiftlintExcluded.isEmpty {
-            lines.append("\(SwiftLintConfig.fileName): added \(swiftlintExcluded.joined(separator: ", ")) to `excluded`, "
-                + "so SwiftLint stays out of xcd's build folder")
+            lines.append("\(SwiftLintConfig.fileName): added \(swiftlintExcluded.joined(separator: ", ")) "
+                + "to `excluded`, so SwiftLint stays out of xcd's build folder")
         }
         lines += agents.lines
         lines += (warnings + agents.warnings).map { "warning: " + $0 }
         lines.append("commit " + AgentsReport.listed(toCommit))
-        lines.append("change a choice: `xcd init --force --set <key>=<value>` (`xcd init --plan` lists the keys), or edit .xcdev.yml (`xcd config explain <key>`)")
+        lines.append("change a choice: `xcd init --force --set <key>=<value>` (`xcd init --plan` lists the keys), or "
+            + "edit .xcdev.yml (`xcd config explain <key>`)")
         lines.append("next: run `xcd config show` to check the result, then `xcd doctor`")
         return lines.joined(separator: "\n")
     }
@@ -241,7 +253,8 @@ public enum InitAnswers {
                 throw XcdError(.usage, "--set \(pair) is not KEY=VALUE",
                                next: "pass answers like `--set devices.default=\"iPhone 17 Pro\" xcode=system`")
             }
-            answers[String(pair[..<equals]).trimmingCharacters(in: .whitespaces)] = String(pair[pair.index(after: equals)...])
+            let key = String(pair[..<equals]).trimmingCharacters(in: .whitespaces)
+            answers[key] = String(pair[pair.index(after: equals)...])
         }
         return answers
     }

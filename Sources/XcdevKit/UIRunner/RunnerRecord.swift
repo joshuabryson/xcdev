@@ -55,7 +55,8 @@ public enum Runners {
     /// file is created with that mode, before anything is written to it, and then moved into place, so the token is
     /// never in a file anyone else can read.
     public static func save(_ record: RunnerRecord, to file: String) throws {
-        try FileManager.default.createDirectory(atPath: (file as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: (file as NSString).deletingLastPathComponent,
+                                                withIntermediateDirectories: true)
         let data = try JSONCoding.encoder(pretty: true).encode(record)
         let temporary = file + ".\(UUID().uuidString).tmp"
         do {
@@ -94,7 +95,8 @@ public enum Runners {
     /// Stops the runner with SIGTERM (never SIGINT: xcodebuild lingers for minutes), then removes its record and ready
     /// file, but only while the record on disk still names this process: a newer runner's files are left alone.
     @discardableResult
-    public static func stop(_ record: RunnerRecord, file: String, detached: any DetachedProcessLaunching) async -> DetachedStop {
+    public static func stop(_ record: RunnerRecord, file: String,
+                            detached: any DetachedProcessLaunching) async -> DetachedStop {
         let outcome = await detached.stop(record.process, marker: marker, signal: SIGTERM, timeout: stopTimeout)
         if load(file).map({ $0.process == record.process }) ?? true {
             try? FileManager.default.removeItem(atPath: file)
@@ -109,9 +111,12 @@ public enum Runners {
                                detached: any DetachedProcessLaunching) async -> [String] {
         var notes: [String] = []
         for file in paths.runnerFiles {
-            guard let record = load(file), device == nil || record.device == device, udid == nil || record.udid == udid else { continue }
+            guard let record = load(file), device == nil || record.device == device,
+                  udid == nil || record.udid == udid else { continue }
             let outcome = await stop(record, file: file, detached: detached)
-            notes.append(outcome == .notRunning ? "removed the stale \(record.device) UI runner record" : "stopped the \(record.device) UI runner")
+            let note = outcome == .notRunning
+                ? "removed the stale \(record.device) UI runner record" : "stopped the \(record.device) UI runner"
+            notes.append(note)
         }
         return notes
     }
@@ -123,21 +128,26 @@ public enum Runners {
         return globalPaths.locksDirectory + "/ui-runner-" + key + "-" + name + ".lock"
     }
 
-    /// The runner's deployment target: this Xcode's XCTest is built for iOS 17, so the runner can't load on anything older.
+    /// The runner's deployment target: this Xcode's XCTest is built for iOS 17, so the runner can't load on anything
+    /// older.
     public static let minimumIOS = 17
 
     /// UI driving works on iPhone and iPad simulators only, running iOS 17 or later.
     public static func requireIOS(_ device: ProvisionedDevice, name: String) throws {
         let marker = "SimRuntime.iOS-"
         guard let found = device.runtimeIdentifier.range(of: marker) else {
-            throw XcdError(.platformUnsupported, "UI driving supports iPhone and iPad simulators; '\(name)' runs \(device.runtime)",
+            throw XcdError(.platformUnsupported,
+                           "UI driving supports iPhone and iPad simulators; '\(name)' runs \(device.runtime)",
                            next: "use an iPhone or iPad device from .xcdev.yml with `--device <name>`")
         }
-        // "…SimRuntime.iOS-16-4" is iOS 16.4. A version that can't be read is let through: the runner's start reports what goes wrong.
+        // "…SimRuntime.iOS-16-4" is iOS 16.4. A version that can't be read is let through: the runner's start reports
+        // what goes wrong.
         let major = Int(device.runtimeIdentifier[found.upperBound...].prefix { $0.isNumber })
         if let major, major < minimumIOS {
-            throw XcdError(.platformUnsupported, "the UI runner needs iOS \(minimumIOS) or later; '\(name)' runs \(device.runtime)",
-                           next: "give '\(name)' an iOS \(minimumIOS) or later runtime in .xcdev.yml, or pick another device with `--device <name>`")
+            throw XcdError(.platformUnsupported,
+                           "the UI runner needs iOS \(minimumIOS) or later; '\(name)' runs \(device.runtime)",
+                           next: "give '\(name)' an iOS \(minimumIOS) or later runtime in .xcdev.yml, "
+                               + "or pick another device with `--device <name>`")
         }
     }
 }

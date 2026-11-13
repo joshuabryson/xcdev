@@ -13,7 +13,8 @@ enum GitFailure {
     static func error(_ invocation: Invocation, _ output: ProcessOutput, message: String?, next: String?) -> XcdError {
         let lines = output.stderrString.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
         var error = XcdError(.gitFailed, message ?? said(lines.first, invocation, output), next: next ?? Self.next,
-                             details: ["command: \(invocation.commandLine)", "exit: \(output.exitCode)"] + lines.suffix(20))
+                             details: ["command: \(invocation.commandLine)", "exit: \(output.exitCode)"]
+                                 + lines.suffix(20))
         if let cause = cause(lines) {
             error.message = cause.message ?? error.message
             error.next = cause.next
@@ -23,7 +24,9 @@ enum GitFailure {
 
     /// git's first line without its `fatal: ` or `error: `, or the command and its exit code when git said nothing.
     static func said(_ first: String?, _ invocation: Invocation, _ output: ProcessOutput) -> String {
-        guard let first else { return "`\(words(of: invocation).joined(separator: " "))` failed (exit \(output.exitCode))" }
+        guard let first else {
+            return "`\(words(of: invocation).joined(separator: " "))` failed (exit \(output.exitCode))"
+        }
         for prefix in ["fatal: ", "error: "] where first.hasPrefix(prefix) {
             return "git failed: " + first.dropFirst(prefix.count)
         }
@@ -58,7 +61,8 @@ enum GitFailure {
     /// The command git printed to trust the repository, or one made from the path it named.
     static func trustCommand(_ lines: [String], _ owner: String) -> String {
         let command = "git config --global --add safe.directory"
-        if let printed = lines.lazy.map({ $0.trimmingCharacters(in: .whitespaces) }).first(where: { $0.hasPrefix(command + " ") }) {
+        if let printed = lines.lazy.map({ $0.trimmingCharacters(in: .whitespaces) })
+            .first(where: { $0.hasPrefix(command + " ") }) {
             return printed
         }
         let path = owner.components(separatedBy: "repository at '").last.map { String($0.dropLast()) } ?? ""
@@ -67,7 +71,8 @@ enum GitFailure {
 
     /// The lock file in git's `Unable to create '<path>.lock': File exists.`
     static func lockFile(_ line: String) -> String? {
-        guard let start = line.range(of: "Unable to create '"), let end = line.range(of: ".lock': File exists", range: start.upperBound..<line.endIndex)
+        guard let start = line.range(of: "Unable to create '"),
+              let end = line.range(of: ".lock': File exists", range: start.upperBound..<line.endIndex)
         else { return nil }
         return String(line[start.upperBound..<end.lowerBound]) + ".lock"
     }

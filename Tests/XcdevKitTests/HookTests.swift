@@ -20,7 +20,8 @@ import XcdevTestSupport
 
     @Test func runsFromTheWorktreeWithTheContextAndLogsOutput() async throws {
         defer { worktree.remove() }
-        let ctx = try context(hooks: #"  pre-build: 'test -d App.xcodeproj && echo "in the worktree"; echo "$XCD_WORKTREE_NAME $XCD_DEVICE $XCD_OUTPUT"; echo warn >&2'"#)
+        let ctx = try context(hooks: #"  pre-build: 'test -d App.xcodeproj && echo "in the worktree"; "#
+                              + #"echo "$XCD_WORKTREE_NAME $XCD_DEVICE $XCD_OUTPUT"; echo warn >&2'"#)
         let log = try #require(try await hooks.run(.preBuild, in: ctx, device: "iphone"))
         #expect(log.hasPrefix(worktree.root + "/.xcdev/logs/") && log.hasSuffix("-hook-pre-build.log"))
         #expect(try String(contentsOfFile: log, encoding: .utf8) == "in the worktree\nfeat iphone json\nwarn\n")
@@ -39,7 +40,8 @@ import XcdevTestSupport
         let error = await #expect(throws: XcdError.self) { try await hooks.run(.preBuild, in: ctx, device: nil) }
         #expect(error?.code == .hookFailed)
         #expect(error?.message == "the pre-build hook failed (exit 3)")
-        #expect(error?.next == "fix the hook (its output is in the log), or remove hooks.pre-build from .xcdev.yml, then re-run")
+        #expect(error?.next == "fix the hook (its output is in the log), "
+                + "or remove hooks.pre-build from .xcdev.yml, then re-run")
         #expect(error?.details.first == "hook: echo generating; echo bad template >&2; exit 3")
         #expect(error?.details.dropFirst().first?.hasPrefix("log: \(worktree.root)/.xcdev/logs/") == true)
         #expect(Array(error?.details.suffix(2) ?? []) == ["generating", "bad template"])
@@ -60,7 +62,9 @@ import XcdevTestSupport
         xcodebuild.onRun(.init(buildResults: Fixture.string("build-results-succeeded.json")))
         xcodebuild.onBuildSettings(Fixture.string("build-settings.json"))
         // Runs before the simulator and the app are resolved, so their variables are unset even once they exist.
-        var ctx = try context(hooks: #"  pre-build: 'printf "%s|%s|%s|%s|%s|%s|%s\n" "$XCD_DEVICE" "$XCD_UDID" "$XCD_RUNTIME" "$XCD_APP_PATH" "$XCD_BUNDLE_ID" "$DEVELOPER_DIR" "$XCD_OUTPUT" >> pre-build.txt'"#)
+        var ctx = try context(hooks: #"  pre-build: 'printf "%s|%s|%s|%s|%s|%s|%s\n" "$XCD_DEVICE" "$XCD_UDID" "#
+                              + #""$XCD_RUNTIME" "$XCD_APP_PATH" "$XCD_BUNDLE_ID" "$DEVELOPER_DIR" "$XCD_OUTPUT" "#
+                              + #">> pre-build.txt'"#)
         let builds = BuildService(runner: fake, provisioner: worktree.provisioner, hooks: hooks)
 
         #expect(try await builds.build(BuildOptions(), in: &ctx).succeeded)
@@ -71,7 +75,9 @@ import XcdevTestSupport
         #expect(xcodebuild.runs.count == 2)
 
         var failing = try context(hooks: "  pre-build: exit 1")
-        let error = await #expect(throws: XcdError.self) { try await builds.build(BuildOptions(device: "mac"), in: &failing) }
+        let error = await #expect(throws: XcdError.self) {
+            try await builds.build(BuildOptions(device: "mac"), in: &failing)
+        }
         #expect(error?.code == .hookFailed)
         #expect(xcodebuild.runs.count == 2)          // the failed hook stopped the third build
     }
@@ -118,29 +124,34 @@ import XcdevTestSupport
         _ = try FakeSimulators(runner: fake, catalogJSON: Fixture.string("simctl-list.json"))
         fake.stub(["xcrun", "simctl", "install"])
         fake.stub(["xcrun", "simctl", "launch"]) { inv in
-            try "".write(toFile: String(inv.arguments[3].dropFirst("--stdout=".count)), atomically: true, encoding: .utf8)
+            let log = String(inv.arguments[3].dropFirst("--stdout=".count))
+            try "".write(toFile: log, atomically: true, encoding: .utf8)
             return ProcessOutput(stdout: "dev.xcdev.SampleApp: 4242\n")
         }
         let ctx = try context(hooks: yaml)
-        try AppStateStore.save(AppState(builds: ["iphone": BuildRecord(scheme: "App", configuration: nil,
-                                                                        product: RunServiceTests.product, finishedAt: Date())]),
-                               ctx.paths)
+        let build = BuildRecord(scheme: "App", configuration: nil, product: RunServiceTests.product, finishedAt: Date())
+        try AppStateStore.save(AppState(builds: ["iphone": build]), ctx.paths)
         let builds = BuildService(runner: fake, provisioner: worktree.provisioner, hooks: hooks(timeout: timeout))
-        let apps = RunService(builds: builds, watcher: CrashWatcher(probe: FakeProbe(), locator: CrashReportLocator(directory: worktree.root),
-                                                                    sleep: { _ in }), sleep: { _ in })
+        let watcher = CrashWatcher(probe: FakeProbe(), locator: CrashReportLocator(directory: worktree.root),
+                                   sleep: { _ in })
+        let apps = RunService(builds: builds, watcher: watcher, sleep: { _ in })
         return (apps, ctx)
     }
 
     @Test func postLaunchRunsAfterTheLaunchWithTheAppsContext() async throws {
         defer { worktree.remove() }
-        var (apps, ctx) = try launchable(hooks: #"  post-launch: 'echo "$XCD_BUNDLE_ID $XCD_UDID $XCD_OUTPUT" > launched.txt'"#)
+        let hook = #"  post-launch: 'echo "$XCD_BUNDLE_ID $XCD_UDID $XCD_OUTPUT" > launched.txt'"#
+        var (apps, ctx) = try launchable(hooks: hook)
         let report = try await apps.launch(device: nil, options: LaunchOptions(), in: &ctx)
         #expect(report.status == .running)
         let udid = try #require(ctx.state.devices["iphone"]?.udid)
-        #expect(try String(contentsOfFile: worktree.root + "/launched.txt", encoding: .utf8) == "dev.xcdev.SampleApp \(udid) json\n")
+        #expect(try String(contentsOfFile: worktree.root + "/launched.txt", encoding: .utf8)
+                == "dev.xcdev.SampleApp \(udid) json\n")
 
         var failing = try context(hooks: "  post-launch: exit 2")
-        let error = await #expect(throws: XcdError.self) { try await apps.launch(device: nil, options: LaunchOptions(), in: &failing) }
+        let error = await #expect(throws: XcdError.self) {
+            try await apps.launch(device: nil, options: LaunchOptions(), in: &failing)
+        }
         #expect(error?.code == .hookFailed)
         #expect(error?.details.last == "the app is still running (pid 4242); stop it with `xcd terminate`")
     }
@@ -148,7 +159,9 @@ import XcdevTestSupport
     @Test func aPostLaunchTimeoutAlsoSaysTheAppIsStillRunning() async throws {
         defer { worktree.remove() }
         var (apps, ctx) = try launchable(hooks: "  post-launch: sleep 10", timeout: .milliseconds(300))
-        let error = await #expect(throws: XcdError.self) { try await apps.launch(device: nil, options: LaunchOptions(), in: &ctx) }
+        let error = await #expect(throws: XcdError.self) {
+            try await apps.launch(device: nil, options: LaunchOptions(), in: &ctx)
+        }
         #expect(error?.code == .timeout)
         #expect(error?.message == "the post-launch hook timed out after 0.3s")
         #expect(error?.next == "make hooks.post-launch in .xcdev.yml finish sooner, then re-run")

@@ -55,7 +55,8 @@ enum UITestBundles {
     static func isUITest(_ testable: SchemeFile.Buildable, relativeTo folder: String) -> Bool? {
         guard testable.container.hasSuffix(".xcodeproj") else { return false }       // a package's test target
         guard let project = XcodeProjectFile.read(folder + "/" + testable.container),
-              let target = project.targets.first(where: { $0.id == testable.id }) ?? project.targets.first(where: { $0.name == testable.name })
+              let target = project.targets.first(where: { $0.id == testable.id })
+                ?? project.targets.first(where: { $0.name == testable.name })
         else { return nil }
         return target.productType.hasPrefix(productType)
     }

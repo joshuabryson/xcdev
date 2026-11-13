@@ -9,11 +9,6 @@ public struct RouteListReport: Reportable {
         public let defaultValue: String?
         public let values: [String]?
         public let raw: Bool
-
-        enum CodingKeys: String, CodingKey {
-            case name, description, required, values, raw
-            case defaultValue = "default"
-        }
     }
 
     public struct Route: Codable, Sendable, Equatable {
@@ -62,6 +57,13 @@ public struct RouteListReport: Reportable {
     }
 
     public var envelopeWorktree: String? { worktree }
+}
+
+extension RouteListReport.Param {
+    enum CodingKeys: String, CodingKey {
+        case name, description, required, values, raw
+        case defaultValue = "default"
+    }
 }
 
 /// `xcd open <route>` or `xcd open <url>`: what was sent and what the app did, or with
@@ -118,8 +120,8 @@ public struct OpenReport: Reportable {
     let unnamedParameter: String?
 
     enum CodingKeys: String, CodingKey {
-        case route, kind, device, deviceSummary, dryRun, url, linkSent, arguments, environment, script, scriptLog, unset, preset, app,
-             check, exitedAfter, crash, appOutput, note, worktree
+        case route, kind, device, deviceSummary, dryRun, url, linkSent, arguments, environment, script, scriptLog,
+             unset, preset, app, check, exitedAfter, crash, appOutput, note, worktree
     }
 
     init(_ route: ResolvedRoute, device: String, dryRun: Bool, worktree: String) {
@@ -157,7 +159,8 @@ public struct OpenReport: Reportable {
         var lines = [head.joined(separator: "  ")] + sentLines
         if let preset { lines.append("preset: \(preset)") }
         if let check { lines.append("check: " + Self.checkText(check)) }
-        // What kept the check from running, such as the runner log's path and last lines: text may be all an agent sees.
+        // What kept the check from running, such as the runner log's path and last lines: text may be all an agent
+        // sees.
         lines += checkFailure?.details.map { "  " + $0 } ?? []
         lines += endedLines
         if let note { lines.append("note: \(note)") }
@@ -169,10 +172,13 @@ public struct OpenReport: Reportable {
     var sentLines: [String] {
         var lines: [String] = []
         if let url { lines.append("url: \(url)") }
-        if let arguments, !arguments.isEmpty { lines.append("args: " + arguments.map(Shell.quote).joined(separator: " ")) }
+        if let arguments, !arguments.isEmpty {
+            lines.append("args: " + arguments.map(Shell.quote).joined(separator: " "))
+        }
         if let script { lines.append("script: \(script)") }
         if let environment, !environment.isEmpty {
-            lines.append("env: " + environment.sorted { $0.key < $1.key }.map { "\($0.key)=\(Shell.quote($0.value))" }.joined(separator: " "))
+            lines.append("env: " + environment.sorted { $0.key < $1.key }
+                .map { "\($0.key)=\(Shell.quote($0.value))" }.joined(separator: " "))
         }
         if let unset, !unset.isEmpty { lines.append("unset: " + unset.joined(separator: " ")) }
         return lines
@@ -182,7 +188,8 @@ public struct OpenReport: Reportable {
         guard let exitedAfter else { return [] }
         let after = DurationText.format(.seconds(exitedAfter))
         let unsent = linkSent == false ? ", before the link was sent" : ""
-        var lines = [(crash == nil ? "app exited \(after) later (no crash report found)" : "app crashed \(after) later") + unsent]
+        let headline = crash == nil ? "app exited \(after) later (no crash report found)" : "app crashed \(after) later"
+        var lines = [headline + unsent]
         if let crash {
             lines.append("crash: " + [crash.exception, crash.termination].compactMap { $0 }.joined(separator: ", "))
             lines += crash.frames.map { "  " + $0 }
@@ -198,7 +205,9 @@ public struct OpenReport: Reportable {
     static func checkText(_ check: Check) -> String {
         switch check.outcome {
         case .appeared: return "\(check.target) appeared after \(DurationText.format(.seconds(check.seconds ?? 0)))"
-        case .missing: return "\(check.target) did not appear within \(DurationText.format(.seconds(check.seconds ?? 0)))" + why(check)
+        case .missing:
+            return "\(check.target) did not appear within \(DurationText.format(.seconds(check.seconds ?? 0)))"
+                + why(check)
         case .failed: return "could not run" + why(check)
         case .inconclusive, .skipped: return check.outcome.rawValue + why(check)
         }
@@ -238,9 +247,11 @@ public struct OpenReport: Reportable {
         guard let check, check.outcome == .inconclusive else { return nil }
         var next = "open it again with `--cold` or a preset, which restart the app, to see the screen arrive"
         if let unnamedParameter {
-            next += "; or give the route an `expect` that names one of its parameters, such as \"label~{\(unnamedParameter)}\""
+            next += "; or give the route an `expect` that names one of its parameters, "
+                + "such as \"label~{\(unnamedParameter)}\""
         }
-        return XcdError(.arrivalUnproven, "\(Self.sent(kind)), and \(check.target) is on screen, but that does not show the link brought it there",
+        return XcdError(.arrivalUnproven, "\(Self.sent(kind)), and \(check.target) is on screen, "
+                            + "but that does not show the link brought it there",
                         next: next)
     }
 

@@ -78,7 +78,8 @@ import XcdevTestSupport
         #expect(CrashReportLocator(directory: dir).find(processName: "SampleApp", since: launchedAt)?.path == path)
         #expect(CrashReportLocator(directory: dir).find(processName: "Other", since: launchedAt) == nil)
         _ = try writeReport(modified: launchedAt.addingTimeInterval(-3600))
-        #expect(CrashReportLocator(directory: dir).find(processName: "SampleApp", since: launchedAt.addingTimeInterval(60)) == nil)
+        let later = launchedAt.addingTimeInterval(60)
+        #expect(CrashReportLocator(directory: dir).find(processName: "SampleApp", since: later) == nil)
     }
 
     @Test func aReportBelongsToTheSimulatorItsProcessRanOn() {
@@ -88,7 +89,8 @@ import XcdevTestSupport
         #expect(!CrashReport.ranIn(simulator: String(Self.recordedSimulator.dropLast()), reportText: text))
     }
 
-    /// The report says where the process ran, or it counts for no simulator: a Mac app's, a damaged one, one with no path.
+    /// The report says where the process ran, or it counts for no simulator: a Mac app's, a damaged one, one with no
+    /// path.
     @Test func aReportWhoseProcessPathCannotBeReadBelongsToNoSimulator() {
         let text = Fixture.string("crash-sim.ips")
         let simulator = Self.recordedSimulator
@@ -109,7 +111,8 @@ import XcdevTestSupport
         let locator = CrashReportLocator(directory: dir)
         #expect(locator.find(processName: "SampleApp", since: launchedAt)?.path == newer)
         #expect(locator.find(processName: "SampleApp", since: launchedAt, from: .simulator(mine))?.path == own)
-        #expect(locator.find(processName: "SampleApp", since: launchedAt, from: .simulator("99999999-2222-3333-4444-555555555555")) == nil)
+        let another = "99999999-2222-3333-4444-555555555555"
+        #expect(locator.find(processName: "SampleApp", since: launchedAt, from: .simulator(another)) == nil)
         #expect(locator.find(processName: "SampleApp", since: launchedAt, from: .mac) == nil)
     }
 
@@ -120,10 +123,15 @@ import XcdevTestSupport
         let inSimulator = try writeReport(named: "SampleApp-2026-09-30-195700.ips")
         let locator = CrashReportLocator(directory: dir)
         #expect(locator.find(processName: "SampleApp", since: launchedAt, from: .mac)?.path == onMac)
-        #expect(locator.find(processName: "SampleApp", since: launchedAt, from: .simulator(Self.recordedSimulator))?.path == inSimulator)
-        #expect(locator.find(processName: "SampleApp", since: launchedAt)?.path == inSimulator)      // from anywhere: the newest
+        let simulator = Self.recordedSimulator
+        let fromSimulator = locator.find(processName: "SampleApp", since: launchedAt, from: .simulator(simulator))
+        #expect(fromSimulator?.path == inSimulator)
+        // From anywhere: the newest.
+        #expect(locator.find(processName: "SampleApp", since: launchedAt)?.path == inSimulator)
         #expect(CrashReport.ranOnMac(reportText: Fixture.crashReport(in: nil)))
-        for other in [Fixture.string("crash-sim.ips"), "not an ips report", ""] { #expect(!CrashReport.ranOnMac(reportText: other)) }
+        for other in [Fixture.string("crash-sim.ips"), "not an ips report", ""] {
+            #expect(!CrashReport.ranOnMac(reportText: other))
+        }
     }
 
     /// A process that was never seen leaves only its name to go by, so the watcher is told where it ran.

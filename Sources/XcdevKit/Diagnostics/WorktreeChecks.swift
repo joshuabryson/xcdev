@@ -39,7 +39,8 @@ public struct MissingWorktreesCheck: DoctorCheck {
         }
         let unreachable = env.registry.filter { CheckoutPresence.of($0.path) == .unreachable }.map { entry in
             DoctorProblem(check: id, message: "\(entry.project)/\(entry.name): \(entry.path) can't be reached",
-                          next: "it may be on a volume that isn't mounted, or in a folder xcd may not look into; ask the user to mount it or fix its permissions, then run `xcd doctor` again",
+                          next: "it may be on a volume that isn't mounted, or in a folder xcd may not look into; ask "
+                              + "the user to mount it or fix its permissions, then run `xcd doctor` again",
                           subject: entry.id, projectRoot: entry.projectRoot)
         }
         return unreadable(env) + gone + unreachable
@@ -75,8 +76,10 @@ public struct IncompleteWorktreesCheck: DoctorCheck {
 
     public func detect(_ env: DoctorEnvironment) async -> [DoctorProblem] {
         incomplete(env).filter { !env.isBusy($0) }.map { entry in
-            DoctorProblem(check: id, message: "\(entry.project)/\(entry.name) at \(entry.path) was left half-created by an interrupted `xcd wt create`",
-                          action: .discardWorktree, fix: "remove it if it is clean and xcd's (otherwise only its registry entry)",
+            DoctorProblem(check: id, message: "\(entry.project)/\(entry.name) at \(entry.path) was left half-created "
+                                         + "by an interrupted `xcd wt create`",
+                          action: .discardWorktree,
+                          fix: "remove it if it is clean and xcd's (otherwise only its registry entry)",
                           subject: entry.id, projectRoot: entry.projectRoot)
         }
     }
@@ -115,7 +118,8 @@ extension WorktreeService {
     func discardIncomplete(id: String) async throws {
         guard let entry = try registry.entries().first(where: { $0.id == id }) else { return }
         try await whileUnused(entry) {
-            guard let current = try registry.entries().first(where: { $0.id == id }), current.status == .incomplete else { return }
+            guard let current = try registry.entries().first(where: { $0.id == id }),
+                  current.status == .incomplete else { return }
             try await discardStale(current, projectRoot: current.projectRoot)
         }
     }
@@ -125,7 +129,8 @@ extension WorktreeService {
     /// minutes), so a held lock means one is running, and the worktree is left to it (`DoctorLeftAlone`). `body`
     /// must re-read the entry, since the caller looked at it without the locks.
     private func whileUnused(_ entry: RegistryEntry, _ body: () async throws -> Void) async throws {
-        let ran: Void? = try await FileLock.withLockIfFree(at: lockPath(projectRoot: entry.projectRoot, worktree: entry.name)) {
+        let worktreeLock = lockPath(projectRoot: entry.projectRoot, worktree: entry.name)
+        let ran: Void? = try await FileLock.withLockIfFree(at: worktreeLock) {
             try await FileLock.withLock(at: lockPath(projectRoot: entry.projectRoot)) { try await body() }
         }
         guard ran != nil else { throw DoctorLeftAlone(note: DoctorEnvironment.busyNote(entry)) }

@@ -117,7 +117,8 @@ public struct RunService: Sendable {
     }
 
     /// Launch the already-installed build (booting the clone if needed) and watch for a crash.
-    public func launch(device: String?, options: LaunchOptions, in ctx: inout WorktreeContext) async throws -> RunReport {
+    public func launch(device: String?, options: LaunchOptions,
+                       in ctx: inout WorktreeContext) async throws -> RunReport {
         let plan = try options.plan(config: ctx.config)
         try requireMacForShow(device, options.show, in: ctx)
         let app = try await prepare(device, boot: true, show: options.show, in: &ctx)
@@ -127,8 +128,10 @@ public struct RunService: Sendable {
     public func install(device: String?, in ctx: inout WorktreeContext) async throws -> AppActionReport {
         let app = try await prepare(device, boot: true, in: &ctx)
         guard app.target.device != nil else {
-            return AppActionReport(action: "nothing to install", bundleId: app.product.bundleId, target: app.target.name,
-                                   note: "macOS apps run from this worktree (its DerivedData, or .xcdev/mac under isolation: suffix)",
+            return AppActionReport(action: "nothing to install", bundleId: app.product.bundleId,
+                                   target: app.target.name,
+                                   note: "macOS apps run from this worktree (its DerivedData, "
+                                       + "or .xcdev/mac under isolation: suffix)",
                                    worktree: ctx.state.name)
         }
         try await app.host.install(app.product)
@@ -139,13 +142,15 @@ public struct RunService: Sendable {
     public func uninstall(device: String?, in ctx: inout WorktreeContext) async throws -> AppActionReport {
         let app = try await prepare(device, boot: true, in: &ctx)
         guard app.target.device != nil else {
-            return AppActionReport(action: "nothing to uninstall", bundleId: app.product.bundleId, target: app.target.name,
-                                   note: "macOS apps run from this worktree (its DerivedData, or .xcdev/mac under isolation: suffix)",
+            return AppActionReport(action: "nothing to uninstall", bundleId: app.product.bundleId,
+                                   target: app.target.name,
+                                   note: "macOS apps run from this worktree (its DerivedData, "
+                                       + "or .xcdev/mac under isolation: suffix)",
                                    worktree: ctx.state.name)
         }
         try await app.host.uninstall(app.product)
-        return AppActionReport(action: "uninstalled", bundleId: app.product.bundleId, target: app.target.name, note: nil,
-                               worktree: ctx.state.name)
+        return AppActionReport(action: "uninstalled", bundleId: app.product.bundleId, target: app.target.name,
+                               note: nil, worktree: ctx.state.name)
     }
 
     public func terminate(device: String?, in ctx: inout WorktreeContext) async throws -> AppActionReport {
@@ -159,7 +164,8 @@ public struct RunService: Sendable {
     /// copy of the Mac app, whether or not a launch has made it yet. `app_not_built` names the
     /// build to run.
     public static func product(for target: String, requested: String?, in ctx: WorktreeContext) throws -> AppProduct {
-        try MacIsolationService.product(recordedProduct(for: target, requested: requested, in: ctx), device: target, in: ctx)
+        try MacIsolationService.product(recordedProduct(for: target, requested: requested, in: ctx),
+                                        device: target, in: ctx)
     }
 
     /// `--show` is for a Mac app: refused before any build or boot, with the device named as `prepare` names it.
@@ -201,25 +207,26 @@ public struct RunService: Sendable {
     /// Starts the app, replacing a running copy, with its output going to a new log. Then records the launch and
     /// runs the post-launch hook (`settle`). On a Mac, the isolation's launch step comes once this worktree's processes
     /// at the build's path and the copy's have been asked to stop (SIGTERM, not awaited) and its refs are forgotten:
-    /// under `suffix` the copy is made or refreshed and replaced by rename, so a process still exiting keeps its unlinked
-    /// files, and a worktree whose name slugs alike is refused; under `shared` another worktree's running copy is
-    /// refused.
+    /// under `suffix` the copy is made or refreshed and replaced by rename, so a process still exiting keeps its
+    /// unlinked files, and a worktree whose name slugs alike is refused; under `shared` another worktree's running
+    /// copy is refused.
     func begin(_ app: PreparedApp, _ plan: LaunchPlan, in ctx: inout WorktreeContext) async throws -> StartedApp {
         // `simctl launch --terminate-running-process` replaces a running copy; `open -n` would start a second one.
         if app.target.device == nil, try await !stopOwnProcesses(app, in: ctx).isEmpty {
             builds.progress("stopped the running \(app.product.executableName)")
         }
         if app.target.device == nil {
-            MacRefStore.forgetAll(in: ctx.paths)                                       // every ref is stale after a relaunch
+            MacRefStore.forgetAll(in: ctx.paths)    // every ref is stale after a relaunch
             _ = try await isolation.prepareLaunch(built: app.built, device: app.target.name, in: ctx)
         }
         let launchedAt = builds.now()
         let appLog = ctx.paths.newArtifact(in: ctx.paths.logs, kind: "app", ext: "log", now: launchedAt)
         var started: StartedApp
-        if let pid = try await app.host.launch(app.product, arguments: plan.arguments, environment: plan.environment, logFile: appLog) {
+        if let pid = try await app.host.launch(app.product, arguments: plan.arguments, environment: plan.environment,
+                                               logFile: appLog) {
             started = StartedApp(pid: pid, appLog: appLog, launchedAt: launchedAt)
-        } else if let crash = try await watcher.report(processName: app.product.executableName, pid: nil, since: launchedAt,
-                                                       from: app.origin) {
+        } else if let crash = try await watcher.report(processName: app.product.executableName, pid: nil,
+                                                       since: launchedAt, from: app.origin) {
             // A Mac app that dies before `ps` sees it (e.g. a fatalError in App.init) still leaves its crash report.
             started = StartedApp(pid: crash.pid, appLog: appLog, launchedAt: launchedAt)
             started.crashedAtLaunch = .exited(after: 0, crash: crash)
@@ -235,8 +242,8 @@ public struct RunService: Sendable {
     func settle(_ started: StartedApp, _ app: PreparedApp, in ctx: inout WorktreeContext) async throws {
         var state = try AppStateStore.load(ctx.paths)
         state.lastLaunch = LaunchRecord(target: app.target.name, bundleId: app.product.bundleId,
-                                        processName: app.product.executableName, pid: started.pid, appLog: started.appLog,
-                                        launchedAt: started.launchedAt)
+                                        processName: app.product.executableName, pid: started.pid,
+                                        appLog: started.appLog, launchedAt: started.launchedAt)
         try AppStateStore.save(state, ctx.paths)
         guard started.crashedAtLaunch == nil else { return }
         do {
@@ -250,7 +257,8 @@ public struct RunService: Sendable {
     /// Watches a started app for `window`. An app that crashed at launch is not watched: its outcome is known.
     func outcome(of started: StartedApp, _ product: AppProduct, window: Duration) async throws -> LaunchOutcome {
         if let crashed = started.crashedAtLaunch { return crashed }
-        builds.progress("launched \(product.bundleId) (pid \(started.pid)); watching \(DurationText.format(window)) for a crash")
+        builds.progress("launched \(product.bundleId) (pid \(started.pid)); watching \(DurationText.format(window)) "
+                            + "for a crash")
         return try await watcher.watch(pid: started.pid, processName: product.executableName, window: window,
                                        launchedAt: started.launchedAt)
     }
@@ -262,7 +270,8 @@ public struct RunService: Sendable {
         let ctx: WorktreeContext
     }
 
-    static func report(_ outcome: LaunchOutcome, _ started: StartedApp, _ app: PreparedApp, _ facts: RunFacts) -> RunReport {
+    static func report(_ outcome: LaunchOutcome, _ started: StartedApp, _ app: PreparedApp,
+                       _ facts: RunFacts) -> RunReport {
         let status: RunReport.Status
         var exitedAfter: Double?
         var crash: CrashReport?
@@ -292,7 +301,9 @@ public struct RunService: Sendable {
     /// `isolation: suffix` the copy that runs with its own data; for a simulator, that it cannot write the
     /// app's output where this worktree is.
     static func note(for app: PreparedApp, in ctx: WorktreeContext) -> String? {
-        guard app.target.device != nil else { return MacIsolationService.note(for: app.built, device: app.target.name, in: ctx) }
+        guard app.target.device != nil else {
+            return MacIsolationService.note(for: app.built, device: app.target.name, in: ctx)
+        }
         return captureNote(worktreeRoot: ctx.location.worktreeRoot, target: app.target)
     }
 
@@ -301,7 +312,8 @@ public struct RunService: Sendable {
         guard target.device != nil else { return nil }
         let temporary = ["/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/"]
         guard temporary.contains(where: { worktreeRoot.hasPrefix($0) }) else { return nil }
-        return "this worktree is in a temporary directory, where simulators can't write app output, so the app log stays empty; move the project elsewhere to capture it"
+        return "this worktree is in a temporary directory, where simulators can't write app output, "
+            + "so the app log stays empty; move the project elsewhere to capture it"
     }
 }
 
@@ -350,6 +362,8 @@ extension RunService {
         guard app.target.device == nil else { return (try await app.host.terminate(app.product), nil) }
         let stopped = try await stopOwnProcesses(app, in: ctx)
         let other = stopped.first { $0.path != app.product.path }
-        return (!stopped.isEmpty, other.map { "stopped \($0.bundleId) at \($0.path), started under the device's other isolation mode" })
+        return (!stopped.isEmpty, other.map {
+            "stopped \($0.bundleId) at \($0.path), started under the device's other isolation mode"
+        })
     }
 }

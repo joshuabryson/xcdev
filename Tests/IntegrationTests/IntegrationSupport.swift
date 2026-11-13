@@ -10,13 +10,13 @@ let repoRoot = URL(fileURLWithPath: #filePath)
 /// Simulators can't write app output under $TMPDIR, so these projects live here instead.
 let testsHome = NSHomeDirectory() + "/Library/Caches/xcdev-tests"
 
-/// Live services for `project`, with its own XCDEV_HOME so the real registry is never touched. Its xcd is the built one,
-/// not the test host, so a clone it boots gets a real idle watchdog (`xcd _watch-device`): run `swift build` first.
-/// A crash report is waited for two minutes rather than xcd's ten seconds, times `XCD_TIMEOUT_SCALE`: on GitHub's runners
-/// one took 46 s to appear, and another more than two minutes.
+/// Live services for `project`, with its own XCDEV_HOME so the real registry is never touched. Its xcd is the built
+/// one, not the test host, so a clone it boots gets a real idle watchdog (`xcd _watch-device`): run `swift build`
+/// first. A crash report is waited for two minutes rather than xcd's ten seconds, times `XCD_TIMEOUT_SCALE`: on
+/// GitHub's runners one took 46 s to appear, and another more than two minutes.
 func services(_ project: TempProject) -> Services {
-    var svc = Services(runner: TimingRunner(), globalPaths: GlobalPaths(base: project.home), currentDirectory: project.root,
-                       environment: [:])
+    var svc = Services(runner: TimingRunner(), globalPaths: GlobalPaths(base: project.home),
+                       currentDirectory: project.root, environment: [:])
     svc.xcdExecutable = repoRoot + "/.build/debug/xcd"
     let reportWait = TimeoutScale(environment: ProcessInfo.processInfo.environment).scaled(.seconds(120))
     svc.crashWatcher = CrashWatcher(probe: SystemProcessProbe(), locator: CrashReportLocator(), reportWait: reportWait)
@@ -33,7 +33,8 @@ struct TimingRunner: ProcessRunning {
         defer {
             let took = ContinuousClock.now - started
             if took >= .seconds(5) {
-                FileHandle.standardError.write(Data("took \(DurationText.format(took)): \(invocation.commandLine.prefix(200))\n".utf8))
+                let line = "took \(DurationText.format(took)): \(invocation.commandLine.prefix(200))\n"
+                FileHandle.standardError.write(Data(line.utf8))
             }
         }
         return try await real.run(invocation)
@@ -62,7 +63,8 @@ func withCleanup(_ project: TempProject, _ body: (Services) async throws -> Void
 func firstIPhoneType(_ runner: any ProcessRunning) async throws -> SimDeviceType {
     let catalog = try await SimctlClient(runner: runner, developerDir: nil).catalog()
     return try #require(catalog.deviceTypes.first { type in
-        type.productFamily == "iPhone" && catalog.runtimes.contains { $0.isAvailable && $0.platform == "iOS" && $0.supports(type) }
+        type.productFamily == "iPhone"
+            && catalog.runtimes.contains { $0.isAvailable && $0.platform == "iOS" && $0.supports(type) }
     }, "no iPhone simulator runtime installed")
 }
 
@@ -71,8 +73,8 @@ func firstIPhoneType(_ runner: any ProcessRunning) async throws -> SimDeviceType
 /// The bundle id of `Tests/Fixtures/MacProbeApp`.
 let macProbeBundleId = "dev.xcdev.MacProbeApp"
 
-/// Builds `Tests/Fixtures/MacProbeApp` with `swiftc` into `folder`, signed ad hoc, with the App Sandbox entitlement when
-/// `sandboxed`; returns the app's path.
+/// Builds `Tests/Fixtures/MacProbeApp` with `swiftc` into `folder`, signed ad hoc, with the App Sandbox entitlement
+/// when `sandboxed`; returns the app's path.
 func buildMacProbe(into folder: String, sandboxed: Bool, _ runner: any ProcessRunning) async throws -> String {
     try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
     let arguments = [repoRoot + "/Tests/Fixtures/MacProbeApp/build.sh", folder] + (sandboxed ? ["--sandbox"] : [])
@@ -82,7 +84,8 @@ func buildMacProbe(into folder: String, sandboxed: Bool, _ runner: any ProcessRu
 
 /// Puts the fixture app into the worktree's DerivedData and records it as the Mac device's build: copied there with
 /// `ditto` from `built`, or built there with `swiftc` when `built` is nil.
-func installMacProbe(in ctx: WorktreeContext, from built: String? = nil, _ runner: any ProcessRunning) async throws -> AppProduct {
+func installMacProbe(in ctx: WorktreeContext, from built: String? = nil,
+                     _ runner: any ProcessRunning) async throws -> AppProduct {
     let out = ctx.paths.derivedData + "/Build/Products/Debug"
     if let built {
         try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
@@ -90,7 +93,8 @@ func installMacProbe(in ctx: WorktreeContext, from built: String? = nil, _ runne
     } else {
         _ = try await buildMacProbe(into: out, sandboxed: false, runner)
     }
-    let product = AppProduct(path: out + "/MacProbeApp.app", bundleId: macProbeBundleId, executableName: "MacProbeApp", platform: "macosx")
+    let product = AppProduct(path: out + "/MacProbeApp.app", bundleId: macProbeBundleId, executableName: "MacProbeApp",
+                             platform: "macosx")
     var state = AppState()
     state.builds["mac"] = BuildRecord(scheme: "SampleApp", configuration: "Debug", product: product, finishedAt: Date())
     try AppStateStore.save(state, ctx.paths)
@@ -104,7 +108,8 @@ struct Desk { let front: String; let pointer: CGPoint }
 
 /// The frontmost app's name, as `lsappinfo` gives it.
 func frontmost(_ runner: any ProcessRunning) async throws -> String {
-    let front = try await runner.run(Invocation("/usr/bin/lsappinfo", ["front"])).stdoutString.trimmingCharacters(in: .whitespacesAndNewlines)
+    let front = try await runner.run(Invocation("/usr/bin/lsappinfo", ["front"])).stdoutString
+        .trimmingCharacters(in: .whitespacesAndNewlines)
     let info = try await runner.run(Invocation("/usr/bin/lsappinfo", ["info", "-only", "name", front])).stdoutString
     return String(info.prefix { $0 != "\n" })
 }
@@ -112,14 +117,19 @@ func frontmost(_ runner: any ProcessRunning) async throws -> String {
 func pointer() -> CGPoint { CGEvent(source: nil)?.location ?? .zero }
 
 /// The desk now.
-func desk(_ runner: any ProcessRunning) async throws -> Desk { Desk(front: try await frontmost(runner), pointer: pointer()) }
+func desk(_ runner: any ProcessRunning) async throws -> Desk {
+    Desk(front: try await frontmost(runner), pointer: pointer())
+}
 
 /// The on-screen windows of every running app with one of `bundleIds`, as their pid, layer, and bounds: a hidden app
 /// has none.
 func windowsOnScreen(of bundleIds: [String]) -> [String] {
-    let pids = Set(bundleIds.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0) }.map(\.processIdentifier))
+    let apps = bundleIds.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0) }
+    let pids = Set(apps.map(\.processIdentifier))
     let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-    return windows.filter { ($0[kCGWindowOwnerPID as String] as? NSNumber).map { pids.contains($0.int32Value) } == true }.map { window in
+    return windows.filter { window in
+        (window[kCGWindowOwnerPID as String] as? NSNumber).map { pids.contains($0.int32Value) } == true
+    }.map { window in
         let bounds = window[kCGWindowBounds as String] as? [String: Any] ?? [:]
         let rect = ["X", "Y", "Width", "Height"].map { "\(bounds[$0] ?? "?")" }
         return "pid \(window[kCGWindowOwnerPID as String] ?? "?") layer \(window[kCGWindowLayer as String] ?? "?") "

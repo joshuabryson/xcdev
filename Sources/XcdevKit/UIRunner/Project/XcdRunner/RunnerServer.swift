@@ -44,7 +44,8 @@ final class RunnerServer: @unchecked Sendable {
         listener.start(queue: queue)
         _ = ready.wait(timeout: .now() + 10)
         guard let port = listener.port?.rawValue, port != 0 else {
-            throw NSError(domain: "dev.xcdev.runner", code: 1, userInfo: [NSLocalizedDescriptionKey: "the listener did not start: \(listener.state)"])
+            throw NSError(domain: "dev.xcdev.runner", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "the listener did not start: \(listener.state)"])
         }
         return port
     }
@@ -103,7 +104,8 @@ final class RunnerServer: @unchecked Sendable {
 
     private static func send(_ status: Int, _ data: Data, on connection: NWConnection) {
         let reason = status == 200 ? "OK" : "Error"
-        var out = Data("HTTP/1.1 \(status) \(reason)\r\nContent-Type: application/json\r\nContent-Length: \(data.count)\r\nConnection: close\r\n\r\n".utf8)
+        var out = Data(("HTTP/1.1 \(status) \(reason)\r\nContent-Type: application/json\r\n"
+                        + "Content-Length: \(data.count)\r\nConnection: close\r\n\r\n").utf8)
         out.append(data)
         connection.send(content: out, completion: .contentProcessed { _ in connection.cancel() })
     }
@@ -131,7 +133,9 @@ final class RunnerServer: @unchecked Sendable {
             return
         }
         // Wake the main run loop so the test method picks the job up.
-        CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue) { CFRunLoopStop(CFRunLoopGetMain()) }
+        CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue) {
+            CFRunLoopStop(CFRunLoopGetMain())
+        }
         CFRunLoopWakeUp(CFRunLoopGetMain())
     }
 }

@@ -17,9 +17,10 @@ public enum BuildSettings {
                 || $0.buildSettings["WRAPPER_EXTENSION"] == "app"
         }
         guard let entry = apps.first(where: { $0.target == preferredTarget }) ?? apps.first else { return nil }
-        let s = entry.buildSettings
-        guard let dir = s["TARGET_BUILD_DIR"], let name = s["FULL_PRODUCT_NAME"], let bundleId = s["PRODUCT_BUNDLE_IDENTIFIER"],
-              let executable = s["EXECUTABLE_NAME"], let platform = s["PLATFORM_NAME"] else { return nil }
+        let settings = entry.buildSettings
+        guard let dir = settings["TARGET_BUILD_DIR"], let name = settings["FULL_PRODUCT_NAME"],
+              let bundleId = settings["PRODUCT_BUNDLE_IDENTIFIER"], let executable = settings["EXECUTABLE_NAME"],
+              let platform = settings["PLATFORM_NAME"] else { return nil }
         return AppProduct(path: dir + "/" + name, bundleId: bundleId, executableName: executable, platform: platform)
     }
 }

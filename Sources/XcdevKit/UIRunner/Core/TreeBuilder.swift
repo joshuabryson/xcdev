@@ -72,16 +72,19 @@ private struct TreeWalk {
         // An empty text field reports its placeholder as its value.
         let value = node.placeholder != nil && node.value == node.placeholder ? "" : node.value
         let index = nodes.count
-        let signature = RefSignature(role: role, identifier: node.identifier, label: node.label, path: position.path, source: source)
-        nodes.append(FlatNode(role: role, identifier: node.identifier, label: node.label, value: value, placeholder: node.placeholder,
-                              frame: TreeBuilder.finite(node.frame), enabled: node.enabled, selected: node.selected, depth: position.depth,
-                              source: source, parent: position.parent, signature: signature, inKeyboard: position.inKeyboard, window: window,
-                              focused: node.focused, handle: node.handle))
+        let signature = RefSignature(role: role, identifier: node.identifier, label: node.label, path: position.path,
+                                     source: source)
+        nodes.append(FlatNode(role: role, identifier: node.identifier, label: node.label, value: value,
+                              placeholder: node.placeholder, frame: TreeBuilder.finite(node.frame),
+                              enabled: node.enabled, selected: node.selected, depth: position.depth, source: source,
+                              parent: position.parent, signature: signature, inKeyboard: position.inKeyboard,
+                              window: window, focused: node.focused, handle: node.handle))
         var seen: [Int: Int] = [:]
         for child in node.children {
             let place = seen[child.elementType, default: 0]
             seen[child.elementType] = place + 1
-            visit(child, at: TreePosition(depth: position.depth + 1, parent: index, path: position.path + [child.elementType, place],
+            visit(child, at: TreePosition(depth: position.depth + 1, parent: index,
+                                          path: position.path + [child.elementType, place],
                                           inKeyboard: position.inKeyboard || role == "keyboard", window: window))
         }
     }
@@ -91,8 +94,10 @@ public enum TreeBuilder {
     /// Appends `root` and its descendants to `nodes`, depth first.
     public static func flatten(_ root: SnapshotNode, source: ElementSource, into nodes: inout [FlatNode]) {
         var walk = TreeWalk(source: source, nodes: [])
-        swap(&walk.nodes, &nodes)                       // the walk appends in place, without copying what is already there
-        walk.visit(root, at: TreePosition(depth: 0, parent: nil, path: [root.elementType, 0], inKeyboard: false, window: 0))
+        // the walk appends in place, without copying what is already there
+        swap(&walk.nodes, &nodes)
+        walk.visit(root, at: TreePosition(depth: 0, parent: nil, path: [root.elementType, 0], inKeyboard: false,
+                                          window: 0))
         swap(&walk.nodes, &nodes)
     }
 
@@ -121,9 +126,11 @@ public enum TreeBuilder {
     static let inputViewIdentifier = "inputView"
 
     /// Index of the keyboard's outermost container that is shorter than the screen: the keyboard together with the
-    /// bars above and below its keys. The keyboard itself when it has no such container; nil when no keyboard is on screen.
+    /// bars above and below its keys. The keyboard itself when it has no such container; nil when no keyboard is on
+    /// screen.
     public static func keyboardContainer(in nodes: [FlatNode], screen: ScreenRect) -> Int? {
-        guard var container = nodes.firstIndex(where: { $0.role == "keyboard" && isOnScreen($0, screen: screen) }) else { return nil }
+        let keyboard = nodes.firstIndex { $0.role == "keyboard" && isOnScreen($0, screen: screen) }
+        guard var container = keyboard else { return nil }
         while let parent = nodes[container].parent, nodes[parent].frame.h < screen.h { container = parent }
         return container
     }
@@ -132,7 +139,10 @@ public enum TreeBuilder {
     /// sits beside the keyboard's placeholder in the app's own window, and the keyboard's container leaves room for
     /// it, so its frame is inside the keyboard's area although nothing covers it.
     static func isInAccessoryBar(_ index: Int, in nodes: [FlatNode], screen: ScreenRect) -> Bool {
-        guard let placeholder = nodes.firstIndex(where: { $0.identifier == inputViewIdentifier && !$0.hasText && $0.source == .app }),
+        let isPlaceholder = { (node: FlatNode) in
+            node.identifier == inputViewIdentifier && !node.hasText && node.source == .app
+        }
+        guard let placeholder = nodes.firstIndex(where: isPlaceholder),
               let host = nodes[placeholder].parent, nodes[host].frame.h < screen.h else { return false }
         let node = nodes[index]
         return isInside(index, host, in: nodes) && !isInside(index, placeholder, in: nodes)
@@ -178,6 +188,7 @@ public enum TreeBuilder {
     public static func element(_ node: FlatNode, ref: String?, screen: ScreenRect) -> TreeElement {
         TreeElement(ref: ref, role: node.role, label: node.label, identifier: node.identifier, value: node.value,
                     placeholder: node.placeholder, frame: node.frame, depth: node.depth, enabled: node.enabled,
-                    selected: node.selected, source: node.source, offscreen: !isOnScreen(node, screen: screen), window: node.window)
+                    selected: node.selected, source: node.source, offscreen: !isOnScreen(node, screen: screen),
+                    window: node.window)
     }
 }

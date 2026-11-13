@@ -125,7 +125,9 @@ import XcdevTestSupport
         defer { project.remove() }
         let svc = service(project)
         let main = try await svc.open(from: project.root)
-        let error = await #expect(throws: XcdError.self) { try await svc.create(name: "feat", from: "no-such-ref", in: main) }
+        let error = await #expect(throws: XcdError.self) {
+            try await svc.create(name: "feat", from: "no-such-ref", in: main)
+        }
         #expect(error?.code == .gitFailed && error?.message == "git failed: invalid reference: no-such-ref")
         #expect(try svc.list(projectRoot: project.root).map(\.name) == ["main"])
     }
@@ -138,7 +140,9 @@ import XcdevTestSupport
         let (feat, _) = try await svc.create(name: "feat", in: main)
         #expect(try await svc.open(from: project.root, worktreeName: "feat").state.id == feat.id)
         #expect(try await svc.open(from: feat.path, worktreeName: "main").state.id == main.state.id)
-        let error = await #expect(throws: XcdError.self) { try await svc.open(from: project.root, worktreeName: "nope") }
+        let error = await #expect(throws: XcdError.self) {
+            try await svc.open(from: project.root, worktreeName: "nope")
+        }
         #expect(error?.code == .worktreeNotFound)
     }
 
@@ -163,7 +167,8 @@ import XcdevTestSupport
         let main = try await svc.open(from: project.root)
         _ = await #expect(throws: XcdError.self) { try await svc.create(name: "feat", from: "no-such-ref", in: main) }
         #expect(!FileManager.default.fileExists(atPath: project.base + "/Sample App.worktrees/feat"))
-        let branch = try await SystemProcessRunner().run(.git(["rev-parse", "--verify", "--quiet", "refs/heads/feat"], in: project.root))
+        let branch = try await SystemProcessRunner().run(.git(["rev-parse", "--verify", "--quiet", "refs/heads/feat"],
+                                                              in: project.root))
         #expect(!branch.succeeded)
     }
 
@@ -175,68 +180,17 @@ import XcdevTestSupport
         let results = try await withThrowingTaskGroup(of: (id: String, created: Bool).self) { group in
             for _ in 0..<2 {
                 group.addTask {
-                    let r = try await svc.create(name: "feat", in: main)
-                    return (r.state.id, r.created)
+                    let made = try await svc.create(name: "feat", in: main)
+                    return (made.state.id, made.created)
                 }
             }
             var all: [(id: String, created: Bool)] = []
-            for try await r in group { all.append(r) }
+            for try await result in group { all.append(result) }
             return all
         }
         #expect(results.count == 2)
         #expect(Set(results.map(\.id)).count == 1)
         #expect(results.filter(\.created).count == 1)
-    }
-
-    @Test func listDetailsShowsBranchDevicesAndBootState() async throws {
-        let project = try TempProject.make(config: Self.config)
-        defer { project.remove() }
-        let sims = try FakeSimulators(runner: fake, catalogJSON: Fixture.string("simctl-list.json"))
-        let svc = service(project)
-        var main = try await svc.open(from: project.root)
-        _ = try await svc.create(name: "feat", in: main)
-        let (doomed, _) = try await svc.create(name: "doomed", in: main)
-        let phone = try #require(sims.devices.first)
-        try await SimctlClient(runner: fake, developerDir: nil).boot(udid: phone.udid)
-        main.state.devices = [
-            "watch": ProvisionedDevice(udid: "GONE", deviceType: "W", deviceTypeIdentifier: "w", runtime: "watchOS", runtimeIdentifier: "r"),
-            "iphone": ProvisionedDevice(udid: phone.udid, deviceType: "P", deviceTypeIdentifier: "p", runtime: "iOS", runtimeIdentifier: "r"),
-        ]
-        try WorktreeStateStore.save(main.state, main.paths)
-        try FileManager.default.removeItem(atPath: doomed.path)
-
-        let items = try await svc.listDetails(projectRoot: project.root)
-        #expect(items.map(\.name) == ["doomed", "feat", "main"])
-        #expect(items[0].status == .missing && items[0].branch == nil && items[0].devices.isEmpty)
-        #expect(items[1].status == .ready && items[1].branch == "feat" && items[1].devices.isEmpty)
-        #expect(items[2].branch == "main")
-        #expect(items[2].devices.map(\.name) == ["iphone", "watch"])
-        #expect(items[2].devices.map(\.state) == ["Booted", "gone"])
-        #expect(fake.commandLines.filter { $0.hasPrefix("xcrun simctl list") }.count == 1)
-        #expect(WorktreeListReport(worktrees: items, includeProject: false).text.hasSuffix(
-            "main  ready  branch=main  devices=iphone:Booted,watch:gone  \(project.root)"))
-    }
-
-    @Test func listDetailsSurvivesSimctlFailure() async throws {
-        let project = try TempProject.make(config: Self.config)
-        defer { project.remove() }
-        fake.stub(["xcrun", "simctl", "list"], exitCode: 1, stderr: "CoreSimulator is sad")
-        let svc = service(project)
-        var main = try await svc.open(from: project.root)
-        main.state.devices = ["iphone": ProvisionedDevice(udid: "U", deviceType: "P", deviceTypeIdentifier: "p",
-                                                          runtime: "iOS", runtimeIdentifier: "r")]
-        try WorktreeStateStore.save(main.state, main.paths)
-        let items = try await svc.listDetails(projectRoot: project.root)
-        #expect(items.map(\.devices) == [[WorktreeListItem.Device(name: "iphone", udid: "U", state: "unknown")]])
-    }
-
-    @Test func listDetailsSkipsSimctlWithoutDevices() async throws {
-        let project = try TempProject.make(config: Self.config)
-        defer { project.remove() }
-        let svc = service(project)
-        _ = try await svc.open(from: project.root)
-        #expect(try await svc.listDetails(projectRoot: project.root).map(\.name) == ["main"])
-        #expect(!fake.commandLines.contains { $0.hasPrefix("xcrun simctl") })      // only `du` ran
     }
 
     @Test func openByNameOfDeletedWorktreeExplains() async throws {
@@ -245,7 +199,9 @@ import XcdevTestSupport
         let svc = service(project)
         let feat = try await svc.create(name: "feat", in: try await svc.open(from: project.root)).state
         try FileManager.default.removeItem(atPath: feat.path)
-        let error = await #expect(throws: XcdError.self) { try await svc.open(from: project.root, worktreeName: "feat") }
+        let error = await #expect(throws: XcdError.self) {
+            try await svc.open(from: project.root, worktreeName: "feat")
+        }
         #expect(error?.code == .worktreeNotFound)
         #expect(error?.message == "worktree 'feat' was deleted outside xcd")
         #expect(error?.next == "run `xcd wt remove feat` to clean it up")
@@ -259,7 +215,8 @@ import XcdevTestSupport
                                                 withIntermediateDirectories: true)
         try "{nope".write(toFile: paths.registryFile, atomically: true, encoding: .utf8)
         let error = #expect(throws: XcdError.self) { try Registry(paths: paths).entries() }
-        #expect(error?.next == "move \(Shell.quote(paths.registryFile)) aside; xcd re-registers worktrees as they are opened")
+        #expect(error?.next == "move \(Shell.quote(paths.registryFile)) aside; "
+                + "xcd re-registers worktrees as they are opened")
     }
 
     @Test func gitWorktreeAddGetsLongTimeout() async throws {
@@ -269,7 +226,9 @@ import XcdevTestSupport
         let svc = WorktreeService(runner: recorder, globalPaths: GlobalPaths(base: project.home))
         let main = try await svc.open(from: project.root)
         _ = try await svc.create(name: "feat", in: main)
-        let add = try #require(recorder.calls.first { $0.arguments.contains("add") && $0.arguments.contains("worktree") })
+        let add = try #require(recorder.calls.first {
+            $0.arguments.contains("add") && $0.arguments.contains("worktree")
+        })
         #expect(add.timeout == .seconds(600))
         #expect(recorder.calls.filter { $0 != add }.allSatisfy { $0.timeout != .seconds(600) })
     }
@@ -280,7 +239,9 @@ import XcdevTestSupport
         try TempProject.git(["branch", "existing"], in: project.root)
         let svc = service(project)
         let main = try await svc.open(from: project.root)
-        let error = await #expect(throws: XcdError.self) { try await svc.create(name: "existing", from: "main", in: main) }
+        let error = await #expect(throws: XcdError.self) {
+            try await svc.create(name: "existing", from: "main", in: main)
+        }
         #expect(error?.code == .usage)
         #expect(try svc.list(projectRoot: project.root).map(\.name) == ["main"])
     }

@@ -30,16 +30,19 @@ public struct BootedSimulatorsCheck: DoctorCheck {
         }
         guard simulator.lease == nil, let age = simulator.age(now: now), age >= dayLimit else { return nil }
         let udid = simulator.device.udid
-        return DoctorProblem(check: id, message: "\(simulator.device.name) (not xcd's): booted \(BootedSimulator.duration(age))",
-                             next: "ask the user before shutting it down: `xcrun simctl shutdown \(udid)`", subject: udid)
+        return DoctorProblem(check: id,
+                             message: "\(simulator.device.name) (not xcd's): booted \(BootedSimulator.duration(age))",
+                             next: "ask the user before shutting it down: `xcrun simctl shutdown \(udid)`",
+                             subject: udid)
     }
 
     /// A clone of a registered worktree with no live watchdog: `<owner>: booted <age>, used <q> ago, no watchdog`.
     func unwatched(_ simulator: BootedSimulator, _ recorder: BootedSimulator.Recorder, now: Date) -> DoctorProblem {
         let booted = simulator.age(now: now).map { "booted \(BootedSimulator.duration($0))" }
         let parts = [booted, simulator.used(now: now).map { "used \($0) ago" }, "no watchdog"].compactMap { $0 }
-        return DoctorProblem(check: id, message: "\(simulator.label): " + parts.joined(separator: ", "), action: .startWatchdog,
-                             fix: "start its idle watchdog", next: "run `xcd doctor --fix` to start one", subject: simulator.device.udid,
+        return DoctorProblem(check: id, message: "\(simulator.label): " + parts.joined(separator: ", "),
+                             action: .startWatchdog, fix: "start its idle watchdog",
+                             next: "run `xcd doctor --fix` to start one", subject: simulator.device.udid,
                              done: "watchdog started", projectRoot: recorder.entry.projectRoot)
     }
 
@@ -64,7 +67,8 @@ public struct BootedSimulatorsCheck: DoctorCheck {
         let paths = WorktreePaths(root: recorder.entry.path)
         guard let state = try WorktreeStateStore.load(paths), state.devices[recorder.device]?.udid == udid else {
             let entry = recorder.entry
-            throw DoctorLeftAlone(note: "\(entry.project)/\(entry.name) no longer records its \(recorder.device) clone \(udid); left alone")
+            throw DoctorLeftAlone(note: "\(entry.project)/\(entry.name) no longer records its \(recorder.device) clone "
+                                      + "\(udid); left alone")
         }
         try await leaseIfMissing(udid, recorder, xcode: state.xcode, env)
         let log = paths.newArtifact(in: paths.logs, kind: "watchdog-\(recorder.device)", ext: "log", now: env.now)
@@ -83,8 +87,8 @@ public struct BootedSimulatorsCheck: DoctorCheck {
         let config = try? ConfigLoader.checkout(worktreeRoot: entry.path, projectRoot: entry.projectRoot).config
         let bootedAt = await BootedSimulator.bootTimes([udid], env)[udid] ?? env.now
         try leases.save(DeviceLease(udid: udid, device: recorder.device, worktree: entry.name, worktreeRoot: entry.path,
-                                    project: entry.project, developerDir: xcode?.developerDir, bootedAt: bootedAt, renewedAt: env.now,
-                                    idle: config?.idleSeconds ?? IdleThreshold.defaultSeconds))
+                                    project: entry.project, developerDir: xcode?.developerDir, bootedAt: bootedAt,
+                                    renewedAt: env.now, idle: config?.idleSeconds ?? IdleThreshold.defaultSeconds))
     }
 
     /// Every booted simulator, as the check's problems and summary see it.
@@ -97,7 +101,8 @@ public struct BootedSimulatorsCheck: DoctorCheck {
         return booted.map { device in
             let lease = leases.load(device.udid)
             return BootedSimulator(device: device, bootedAt: starts[device.udid] ?? lease?.bootedAt, lease: lease,
-                                   recorder: BootedSimulator.recorder(of: device.udid, env), watched: watchdogs.isLive(device.udid))
+                                   recorder: BootedSimulator.recorder(of: device.udid, env),
+                                   watched: watchdogs.isLive(device.udid))
         }
     }
 }
@@ -141,7 +146,8 @@ struct BootedSimulator: Sendable {
         guard owner != nil else { return head + " (not xcd's)" }
         guard let lease, let used = used(now: now) else { return head + " (no watchdog)" }
         if lease.idle == 0 { return head + " (used \(used) ago, idle off: never shuts down)" }
-        return head + (watched ? " (used \(used) ago, idle \(IdleThreshold.text(lease.idle)), watchdog running)" : " (no watchdog)")
+        guard watched else { return head + " (no watchdog)" }
+        return head + " (used \(used) ago, idle \(IdleThreshold.text(lease.idle)), watchdog running)"
     }
 
     /// `45s`, `25m`, `2h 10m`, `3d 4h`.

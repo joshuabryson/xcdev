@@ -23,7 +23,9 @@ import XcdevTestSupport
     let ctx: WorktreeContext
     var home: String { worktree.root + "/home" }
     var leases: DeviceLeases { DeviceLeases(globalPaths: GlobalPaths(base: home), holds: holds) }
-    var provisioner: DeviceProvisioner { DeviceProvisioner(runner: worktree.runner, globalPaths: GlobalPaths(base: home)) }
+    var provisioner: DeviceProvisioner {
+        DeviceProvisioner(runner: worktree.runner, globalPaths: GlobalPaths(base: home))
+    }
 
     init() throws {
         simulators = try FakeSimulators(runner: worktree.runner, catalogJSON: Fixture.string("simctl-list.json"))
@@ -31,8 +33,8 @@ import XcdevTestSupport
         ipad = simulators.add(name: "xcd · App · feat · ipad", state: "Shutdown")
         var ctx = try worktree.context(Self.yaml)
         for (name, udid) in [("iphone", iphone), ("ipad", ipad)] {
-            ctx.state.devices[name] = ProvisionedDevice(udid: udid, deviceType: "t", deviceTypeIdentifier: "t", runtime: "r",
-                                                        runtimeIdentifier: "r")
+            ctx.state.devices[name] = ProvisionedDevice(udid: udid, deviceType: "t", deviceTypeIdentifier: "t",
+                                                        runtime: "r", runtimeIdentifier: "r")
         }
         self.ctx = ctx
     }
@@ -54,8 +56,8 @@ import XcdevTestSupport
         let watchdogPid = try #require(detached.starts.first).identity.pid
         let id = ProcessIdentity(pid: 5252, startTime: 1, arguments: ["xcodebuild", "test-without-building"])
         detached.adopt(id)
-        try Runners.save(RunnerRecord(device: "iphone", udid: iphone, process: id, token: "t", port: 1, runnerKey: "k", log: "/l",
-                                      readyFile: "/r", startedAt: Date(), restarts: [], failed: false),
+        try Runners.save(RunnerRecord(device: "iphone", udid: iphone, process: id, token: "t", port: 1, runnerKey: "k",
+                                      log: "/l", readyFile: "/r", startedAt: Date(), restarts: [], failed: false),
                          to: ctx.paths.runnerFile(device: "iphone"))
 
         let report = try await provisioner.shutdownAllReport(in: ctx, detached: detached)
@@ -81,17 +83,21 @@ import XcdevTestSupport
     }
 
     @Test func theJSONListsEveryDevice() throws {
-        let report = ShutdownAllReport(devices: [.init(device: "ipad", udid: "U2", action: "not booted", retries: 0, notes: [])],
-                                       worktree: "main")
+        let report = ShutdownAllReport(devices: [
+            .init(device: "ipad", udid: "U2", action: "not booted", retries: 0, notes: []),
+        ], worktree: "main")
         #expect(Renderer.report(report, command: "sim shutdown", format: .json, notes: []).contains(
-            #""data":{"devices":[{"action":"not booted","device":"ipad","notes":[],"retries":0,"udid":"U2"}],"worktree":"main"}"#))
+            #""data":{"devices":[{"action":"not booted","device":"ipad","notes":[],"retries":0,"udid":"U2"}],"#
+                + #""worktree":"main"}"#))
     }
 
     /// `sim shutdown` has one result for both scopes; each prints and encodes exactly as the report it holds.
     @Test func aShutdownResultPrintsAsTheReportItHolds() throws {
-        let one = SimReport(action: "shut down", device: "iphone", udid: "U1", retries: 1, worktree: "main", notes: ["n"])
-        let all = ShutdownAllReport(devices: [.init(device: "ipad", udid: "U2", action: "not booted", retries: 0, notes: [])],
-                                    worktree: "main")
+        let one = SimReport(action: "shut down", device: "iphone", udid: "U1", retries: 1, worktree: "main",
+                            notes: ["n"])
+        let all = ShutdownAllReport(devices: [
+            .init(device: "ipad", udid: "U2", action: "not booted", retries: 0, notes: []),
+        ], worktree: "main")
         for format in [OutputFormat.text, .json] {
             #expect(Renderer.report(ShutdownResult.one(one), command: "sim shutdown", format: format, notes: [])
                         == Renderer.report(one, command: "sim shutdown", format: format, notes: []))

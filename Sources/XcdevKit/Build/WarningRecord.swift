@@ -10,7 +10,8 @@ struct FileStamp: Codable, Sendable, Equatable {
     static func of(_ path: String) -> FileStamp? {
         var info = stat()
         guard stat(path, &info) == 0 else { return nil }
-        return FileStamp(size: Int64(info.st_size), seconds: info.st_mtimespec.tv_sec, nanoseconds: info.st_mtimespec.tv_nsec)
+        return FileStamp(size: Int64(info.st_size), seconds: info.st_mtimespec.tv_sec,
+                         nanoseconds: info.st_mtimespec.tv_nsec)
     }
 }
 
@@ -36,7 +37,8 @@ struct WarningRecord: Codable, Sendable, Equatable {
 
     /// `.xcdev/warnings/<scheme>~<device>~<configuration>.json`, with `default` for the scheme's own configuration.
     static func file(scheme: String, device: String, configuration: String?, in paths: WorktreePaths) -> String {
-        let name = [scheme, device, configuration ?? "default"].joined(separator: "~").replacingOccurrences(of: "/", with: "_")
+        let name = [scheme, device, configuration ?? "default"].joined(separator: "~")
+            .replacingOccurrences(of: "/", with: "_")
         return paths.stateDirectory + "/warnings/" + name + ".json"
     }
 
@@ -88,10 +90,11 @@ struct WarningRecord: Codable, Sendable, Equatable {
 
     /// Changes the record at `file` while holding its lock, so that two builds of the worktree at once keep each
     /// other's warnings. Returns the record, and whether there was none before.
-    static func update(at file: String, _ change: (WarningRecord) -> WarningRecord) async throws -> (record: WarningRecord, isNew: Bool) {
+    static func update(at file: String,
+                       _ edit: (WarningRecord) -> WarningRecord) async throws -> (record: WarningRecord, isNew: Bool) {
         try await FileLock.withLock(at: file + ".lock") {
             let before = load(file)
-            let record = change(before ?? WarningRecord())
+            let record = edit(before ?? WarningRecord())
             try JSONCoding.encoder(pretty: false).encode(record).write(to: URL(fileURLWithPath: file), options: .atomic)
             return (record, before == nil)
         }

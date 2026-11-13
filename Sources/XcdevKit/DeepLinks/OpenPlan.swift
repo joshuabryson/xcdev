@@ -29,7 +29,8 @@ struct OpenPlan: Sendable {
 
     init(_ route: ResolvedRoute, _ options: OpenOptions, onMac: Bool, config: XcdevConfig) throws {
         let kind = route.delivery.kind
-        for (flag, given) in [("--preset", options.preset != nil), ("--cold", options.cold)] where given && kind == .run {
+        let flags = [("--preset", options.preset != nil), ("--cold", options.cold)]
+        for (flag, given) in flags where given && kind == .run {
             throw XcdError(.usage, "\(flag) does not apply to a script route: its script starts the app itself",
                            next: "run `xcd open \(route.name ?? "")` without \(flag)")
         }
@@ -38,8 +39,10 @@ struct OpenPlan: Sendable {
         preset = options.preset ?? route.preset
         cold = options.cold && kind == .url
         if cold, let preset, !onMac {
-            throw XcdError(.usage, "--cold cannot be combined with the preset '\(preset)' on a simulator: the system starts the app, so launch arguments cannot be passed",
-                           next: route.preset == nil ? "drop --cold or --preset" : "run it without --cold: this route has a preset")
+            throw XcdError(.usage, "--cold cannot be combined with the preset '\(preset)' on a simulator: "
+                               + "the system starts the app, so launch arguments cannot be passed",
+                           next: route.preset == nil
+                               ? "drop --cold or --preset" : "run it without --cold: this route has a preset")
         }
         var start = LaunchOptions(preset: preset, crashWindow: CrashWindows.started)
         if case .launch(let arguments, let environment) = route.delivery {

@@ -7,13 +7,16 @@ import XcdevTestSupport
 @Suite struct UIArrivalTests {
     let base = UIServiceTests()
 
-    /// Looks for `id:signIn` with a runner that answers `answer`. Returns what was seen and the request the runner got.
-    func look(_ answer: Result<ActionResult, RunnerFailure>, timeout: Duration = .seconds(10)) async throws -> (ArrivalSight, TargetRequest) {
+    /// Looks for `id:signIn` with a runner that answers `answer`. Returns what was seen and the request the
+    /// runner got.
+    func look(_ answer: Result<ActionResult, RunnerFailure>,
+              timeout: Duration = .seconds(10)) async throws -> (ArrivalSight, TargetRequest) {
         let sent = SentRequests()
-        var (service, ctx, _, _) = try base.setup { path, body in
+        let fake = try base.setup { path, body in
             sent.add(path, body ?? Data())
             return FakeRunnerTransport.reply(answer)
         }
+        var (service, ctx) = (fake.service, fake.ctx)
         let sight = try await service.look(for: "id:signIn", timeout: timeout, device: "iphone", in: &ctx)
         let (path, request) = try sent.last(as: TargetRequest.self)
         #expect(path == RunnerProtocol.waitPath)
@@ -22,7 +25,8 @@ import XcdevTestSupport
 
     @Test func anElementThatIsThereIsFound() async throws {
         defer { base.worktree.remove() }
-        let (sight, request) = try await look(.success(ActionResult(element: UIServiceTests.element, x: nil, y: nil, ms: 812)))
+        let (sight, request) = try await look(.success(ActionResult(element: UIServiceTests.element, x: nil, y: nil,
+                                                                    ms: 812)))
         #expect(sight == .found(seconds: 0.812))
         #expect(request.bundleId == "dev.xcdev.App" && !request.system && request.target == .id("signIn"))
         #expect(request.timeout == 10 && request.gone == false)
@@ -31,7 +35,8 @@ import XcdevTestSupport
     /// A look before a delivery asks for no waiting at all.
     @Test func aLookWithNoTimeoutAsksTheRunnerNotToWait() async throws {
         defer { base.worktree.remove() }
-        let (sight, request) = try await look(.failure(RunnerFailure(code: RunnerFailure.Code.waitTimeout, message: "the element did not appear",
+        let (sight, request) = try await look(.failure(RunnerFailure(code: RunnerFailure.Code.waitTimeout,
+                                                                     message: "the element did not appear",
                                                                      seen: ["Welcome"])), timeout: .zero)
         #expect(sight == .missing(onScreen: ["Welcome"], away: nil) && request.timeout == 0)
     }
@@ -52,9 +57,12 @@ import XcdevTestSupport
 
     @Test func aWorktreeWithNoBuildHasNoAppToLookIn() async throws {
         defer { base.worktree.remove() }
-        var (service, ctx, _, _) = try base.setup { _, _ in FakeRunnerTransport.reply(Result<ActionResult, RunnerFailure>.success(ActionResult(element: nil, x: nil, y: nil, ms: 1))) }
+        let fake = try base.setup(answering: .success(ActionResult(element: nil, x: nil, y: nil, ms: 1)))
+        var (service, ctx) = (fake.service, fake.ctx)
         try AppStateStore.save(AppState(), ctx.paths)
-        let error = await #expect(throws: XcdError.self) { _ = try await service.look(for: "id:signIn", timeout: .zero, device: "iphone", in: &ctx) }
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await service.look(for: "id:signIn", timeout: .zero, device: "iphone", in: &ctx)
+        }
         #expect(error?.code == .appNotBuilt)
     }
 }

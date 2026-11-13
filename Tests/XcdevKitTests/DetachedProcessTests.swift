@@ -29,7 +29,8 @@ import XcdevTestSupport
         #expect(getpgid(id.pid) == id.pid)
         #expect(launcher.inspector.isRunning(id))
         #expect(try await soon { self.log(log, says: "started") })
-        #expect(try await soon { launcher.inspector.identity(of: id.pid)?.arguments == ["sleep", "30"] })   // read back after exec
+        // Read back after exec.
+        #expect(try await soon { launcher.inspector.identity(of: id.pid)?.arguments == ["sleep", "30"] })
         #expect(await launcher.stop(id, marker: "sleep", signal: SIGINT, timeout: .seconds(5)) == .stopped)
         #expect(!launcher.inspector.isRunning(id))
         #expect(await launcher.stop(id, marker: nil, signal: SIGINT, timeout: .seconds(5)) == .notRunning)
@@ -38,18 +39,19 @@ import XcdevTestSupport
     @Test(.timeLimit(.minutes(1))) func aProcessThatIgnoresTheSignalIsKilled() async throws {
         defer { try? FileManager.default.removeItem(atPath: dir) }
         let log = dir + "/b.log"
-        let id = try launcher.start(Invocation("/bin/sh", ["-c", "trap '' INT; echo ignoring; while :; do sleep 1; done"]), log: log)
+        let script = "trap '' INT; echo ignoring; while :; do sleep 1; done"
+        let id = try launcher.start(Invocation("/bin/sh", ["-c", script]), log: log)
         #expect(try await soon { self.log(log, says: "ignoring") })
         #expect(await launcher.stop(id, marker: nil, signal: SIGINT, timeout: .milliseconds(100)) == .killed)
         #expect(!launcher.inspector.isRunning(id))
     }
 
     @Test func stopNeverSignalsAProcessThatOnlySharesThePid() async throws {
-        let me = try #require(SystemProcessInspector().identity(of: getpid()))
-        let impostor = ProcessIdentity(pid: me.pid, startTime: me.startTime - 1, arguments: me.arguments)
+        let current = try #require(SystemProcessInspector().identity(of: getpid()))
+        let impostor = ProcessIdentity(pid: current.pid, startTime: current.startTime - 1, arguments: current.arguments)
         #expect(!launcher.inspector.isRunning(impostor))
         #expect(await launcher.stop(impostor, marker: nil, signal: SIGKILL, timeout: .seconds(1)) == .notRunning)
-        #expect(!launcher.inspector.isRunning(me, marker: "recordVideo"))   // same process, wrong program
+        #expect(!launcher.inspector.isRunning(current, marker: "recordVideo"))   // same process, wrong program
     }
 
     /// A process that exits at once is either reported by `start` or, if `start` won the race, gone right after.
@@ -72,7 +74,9 @@ import XcdevTestSupport
     }
 
     @Test func aMissingExecutableIsSubprocessFailed() {
-        let error = #expect(throws: XcdError.self) { _ = try launcher.start(Invocation("/no/such/tool", []), log: dir + "/d.log") }
+        let error = #expect(throws: XcdError.self) {
+            _ = try launcher.start(Invocation("/no/such/tool", []), log: dir + "/d.log")
+        }
         #expect(error?.code == .subprocessFailed)
     }
 }

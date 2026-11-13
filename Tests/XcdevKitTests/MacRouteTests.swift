@@ -14,30 +14,37 @@ import XcdevTestSupport
     static let link = "sampleapp://sample/item?id=42"
     let item = OpenRequest.route(name: "item", values: ["id": "42"])
 
-    func context() throws -> WorktreeContext { try worktree.context(RouteServiceTests.config, container: "App.xcodeproj") }
+    func context() throws -> WorktreeContext {
+        try worktree.context(RouteServiceTests.config, container: "App.xcodeproj")
+    }
 
     let arrival = FakeArrival()
 
-    func service(_ probe: FakeProbe = FakeProbe(), arrival: FakeArrival? = nil, isolation: MacIsolationService? = nil) -> RouteService {
-        let builds = BuildService(runner: fake, provisioner: worktree.provisioner, now: { Date(timeIntervalSince1970: 1_790_040_000) })
-        let watcher = CrashWatcher(probe: probe, locator: CrashReportLocator(directory: worktree.root + "/DiagnosticReports"),
-                                   sleep: Instant.sleep)
-        let apps = RunService(builds: builds, watcher: watcher, isolation: isolation ?? MacIsolationServiceTests.quiet(on: fake),
-                              sleep: Instant.sleep)
+    func service(_ probe: FakeProbe = FakeProbe(), arrival: FakeArrival? = nil,
+                 isolation: MacIsolationService? = nil) -> RouteService {
+        let builds = BuildService(runner: fake, provisioner: worktree.provisioner,
+                                  now: { Date(timeIntervalSince1970: 1_790_040_000) })
+        let reports = CrashReportLocator(directory: worktree.root + "/DiagnosticReports")
+        let watcher = CrashWatcher(probe: probe, locator: reports, sleep: Instant.sleep)
+        let apps = RunService(builds: builds, watcher: watcher,
+                              isolation: isolation ?? MacIsolationServiceTests.quiet(on: fake), sleep: Instant.sleep)
         return RouteService(apps: apps, arrival: arrival ?? self.arrival)
     }
 
     /// A look before the link that does not see the element, then one after it that does.
-    static func appearing() -> FakeArrival { FakeArrival([.success(.missing(onScreen: [], away: nil)), .success(.found(seconds: 0.6))]) }
+    static func appearing() -> FakeArrival {
+        FakeArrival([.success(.missing(onScreen: [], away: nil)), .success(.found(seconds: 0.6))])
+    }
 
-    /// A built Mac app that registers `sampleapp`. `pids` are its running copies; starting it leaves 4242 as the only one.
+    /// A built Mac app that registers `sampleapp`. `pids` are its running copies; starting it leaves 4242 as the only
+    /// one.
     func setUp(_ ctx: WorktreeContext, pids: [Int32] = []) throws {
         try FileManager.default.createDirectory(atPath: app + "/Contents", withIntermediateDirectories: true)
         let plist: [String: Any] = ["CFBundleURLTypes": [["CFBundleURLSchemes": ["sampleapp"]]]]
         try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
             .write(to: URL(fileURLWithPath: app + "/Contents/Info.plist"))
-        try AppStateStore.save(AppState(builds: ["mac": BuildRecord(scheme: "App", configuration: nil, product: product,
-                                                                     finishedAt: Date())]), ctx.paths)
+        let build = BuildRecord(scheme: "App", configuration: nil, product: product, finishedAt: Date())
+        try AppStateStore.save(AppState(builds: ["mac": build]), ctx.paths)
         running.set(pids)
         fake.stub(["ps"]) { [running, product] _ in
             ProcessOutput(stdout: running.value.map { "  \($0) \(product.executablePath)\n" }.joined())
@@ -74,7 +81,8 @@ import XcdevTestSupport
         let report = try await service().open(item, OpenOptions(device: "mac"), in: &ctx)
         #expect(steps == [["open", "-g", "-a", app, Self.link]])            // by path, and kept in the background
         #expect(report.app == OpenReport.App(state: .running, pid: 500, bundleId: "dev.x.Mac", log: nil))
-        #expect(report.text == "opened item  device=mac (macOS)  app=running  pid=500\nurl: \(Self.link)\nnote: \(RunReport.sharedData(of: "dev.x.Mac"))")
+        #expect(report.text == "opened item  device=mac (macOS)  app=running  pid=500\nurl: \(Self.link)\n"
+                + "note: \(RunReport.sharedData(of: "dev.x.Mac"))")
         #expect(report.linkSent == true && report.failure == nil)
     }
 
@@ -94,10 +102,13 @@ import XcdevTestSupport
         defer { worktree.remove() }
         var ctx = try context()
         try setUp(ctx, pids: [500])
-        let report = try await service().open(.route(name: "welcome", values: [:]), OpenOptions(device: "mac"), in: &ctx)
+        let report = try await service().open(.route(name: "welcome", values: [:]), OpenOptions(device: "mac"),
+                                              in: &ctx)
         let log = try #require(report.app?.log)
-        #expect(steps == [["kill", "-TERM", "500"], start(log: log, environment: ["MODE=fresh"]) + [app] + napOff(["-reset"]),
-                          ["open", "-g", "-a", app, "sampleapp://sample/welcome"]])
+        #expect(steps == [
+            ["kill", "-TERM", "500"], start(log: log, environment: ["MODE=fresh"]) + [app] + napOff(["-reset"]),
+            ["open", "-g", "-a", app, "sampleapp://sample/welcome"],
+        ])
         #expect(report.app?.state == .restarted && report.preset == "fresh")
     }
 
@@ -105,11 +116,14 @@ import XcdevTestSupport
         defer { worktree.remove() }
         var ctx = try context()
         try setUp(ctx)
-        let report = try await service().open(.route(name: "start", values: ["step": "2"]), OpenOptions(device: "mac"), in: &ctx)
+        let report = try await service().open(.route(name: "start", values: ["step": "2"]), OpenOptions(device: "mac"),
+                                              in: &ctx)
         let log = try #require(report.app?.log)
         // The preset's variables and the route's, in name order, with the two that capture output among them.
-        #expect(steps == [start(log: log, environment: ["MODE=fresh"])
-                          + ["--env", "STEP=2", app] + napOff(["-reset", "-startRoute", "onboarding/2"])])
+        #expect(steps == [
+            start(log: log, environment: ["MODE=fresh"])
+                + ["--env", "STEP=2", app] + napOff(["-reset", "-startRoute", "onboarding/2"]),
+        ])
         #expect(report.app?.state == .started && report.kind == .launch && report.linkSent == nil)
     }
 
@@ -121,8 +135,10 @@ import XcdevTestSupport
         try setUp(ctx, pids: [500])
         let report = try await service().open(item, OpenOptions(device: "mac", preset: "fresh", cold: true), in: &ctx)
         let log = try #require(report.app?.log)
-        #expect(steps == [["kill", "-TERM", "500"],
-                          start(log: log, environment: ["MODE=fresh"]) + ["-a", app, Self.link] + napOff(["-reset"])])
+        #expect(steps == [
+            ["kill", "-TERM", "500"],
+            start(log: log, environment: ["MODE=fresh"]) + ["-a", app, Self.link] + napOff(["-reset"]),
+        ])
         #expect(report.app?.state == .startedByLink && report.app?.pid == 4242 && report.preset == "fresh")
         #expect(report.linkSent == true && report.failure == nil)
         #expect(try String(contentsOfFile: log, encoding: .utf8) == "Mac launched\n")
@@ -133,24 +149,28 @@ import XcdevTestSupport
         defer { worktree.remove() }
         var ctx = try context()
         try setUp(ctx)
-        let report = try await service().open(.url("SampleApp://direct"), OpenOptions(device: "mac", cold: true), in: &ctx)
+        let report = try await service().open(.url("SampleApp://direct"), OpenOptions(device: "mac", cold: true),
+                                              in: &ctx)
         let log = try #require(report.app?.log)
         #expect(steps == [start(log: log) + ["-a", app, "SampleApp://direct"] + napOff()])
         #expect(report.app?.state == .startedByLink && report.route == nil)
     }
 
-    static let suffixConfig = RouteServiceTests.config.replacingOccurrences(of: "mac: { platform: macOS }",
-                                                                            with: "mac: { platform: macOS, isolation: suffix }")
+    static let suffixConfig = RouteServiceTests.config
+        .replacingOccurrences(of: "mac: { platform: macOS }", with: "mac: { platform: macOS, isolation: suffix }")
 
-    /// This build under `isolation: suffix`, with `pids` running from this worktree's copy as `ps` lists them: isolation
-    /// that would copy the build (the real `ditto`, a stubbed `codesign`) and sees `apps` running, and the copy's path.
+    /// This build under `isolation: suffix`, with `pids` running from this worktree's copy as `ps` lists them:
+    /// isolation that would copy the build (the real `ditto`, a stubbed `codesign`) and sees `apps` running, and the
+    /// copy's path.
     func suffixed(_ ctx: WorktreeContext, pids: [Int32] = [],
                   apps: FakeRunningApps = FakeRunningApps()) throws -> (MacIsolationService, String) {
         try setUp(ctx, pids: pids)
-        let isolation = try MacIsolationServiceTests.copying(app, on: fake, apps: apps,
-                                                             extra: ["CFBundleURLTypes": [["CFBundleURLSchemes": ["sampleapp"]]]])
+        let schemes: [String: Any] = ["CFBundleURLTypes": [["CFBundleURLSchemes": ["sampleapp"]]]]
+        let isolation = try MacIsolationServiceTests.copying(app, on: fake, apps: apps, extra: schemes)
         let copy = ctx.paths.macCopies + "/Mac.app"
-        fake.stub(["ps"]) { [running] _ in ProcessOutput(stdout: running.value.map { "  \($0) \(copy)/Contents/MacOS/Mac\n" }.joined()) }
+        fake.stub(["ps"]) { [running] _ in
+            ProcessOutput(stdout: running.value.map { "  \($0) \(copy)/Contents/MacOS/Mac\n" }.joined())
+        }
         return (isolation, copy)
     }
 
@@ -161,7 +181,8 @@ import XcdevTestSupport
         defer { worktree.remove() }
         var ctx = try worktree.context(Self.suffixConfig, container: "App.xcodeproj")
         let (isolation, copy) = try suffixed(ctx)
-        let report = try await service(isolation: isolation).open(item, OpenOptions(device: "mac", cold: true), in: &ctx)
+        let report = try await service(isolation: isolation).open(item, OpenOptions(device: "mac", cold: true),
+                                                                  in: &ctx)
         let log = try #require(report.app?.log)
         #expect(steps == [start(log: log) + ["-a", copy, Self.link] + napOff()])
         #expect(report.app?.state == .startedByLink && report.app?.bundleId == "dev.x.Mac.xcd-feat")
@@ -205,7 +226,9 @@ import XcdevTestSupport
         var ctx = try context()
         try setUp(ctx, pids: [500])
         let svc = service()
-        let error = await #expect(throws: XcdError.self) { _ = try await svc.open(.url("other://x"), OpenOptions(device: "mac"), in: &ctx) }
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await svc.open(.url("other://x"), OpenOptions(device: "mac"), in: &ctx)
+        }
         #expect(error?.code == .usage && error?.message == "dev.x.Mac does not register the scheme 'other'")
         #expect(steps.isEmpty)
     }
@@ -229,11 +252,13 @@ import XcdevTestSupport
         try setUp(ctx, pids: [500])
         let arrival = Self.appearing()
         let svc = service(arrival: arrival)
-        let report = try await svc.open(.route(name: "checked", values: ["id": "Milk"]), OpenOptions(device: "mac"), in: &ctx)
+        let report = try await svc.open(.route(name: "checked", values: ["id": "Milk"]), OpenOptions(device: "mac"),
+                                        in: &ctx)
         #expect(report.check == OpenReport.Check(target: "label~Milk", outcome: .appeared, seconds: 0.6, reason: nil))
         #expect(arrival.looks.map(\.device) == ["mac", "mac"] && report.failure == nil)
         let web = try await svc.open(.route(name: "web", values: [:]), OpenOptions(device: "mac"), in: &ctx)
-        #expect(web.note == RunReport.sharedData(of: "dev.x.Mac") && steps.last == ["open", "-g", "-a", app, "https://example.com/item"])
+        #expect(web.note == RunReport.sharedData(of: "dev.x.Mac")
+                && steps.last == ["open", "-g", "-a", app, "https://example.com/item"])
         #expect(report.note == web.note && report.text.hasSuffix("\nnote: " + (web.note ?? "")))
     }
 
@@ -252,8 +277,11 @@ import XcdevTestSupport
         defer { worktree.remove() }
         var ctx = try context()
         let svc = service()
-        let error = await #expect(throws: XcdError.self) { _ = try await svc.open(item, OpenOptions(device: "mac"), in: &ctx) }
-        #expect(error?.code == .appNotBuilt && error?.next == "run `xcd build --device mac` (or `xcd run --device mac`)")
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await svc.open(item, OpenOptions(device: "mac"), in: &ctx)
+        }
+        #expect(error?.code == .appNotBuilt
+                && error?.next == "run `xcd build --device mac` (or `xcd run --device mac`)")
         #expect(fake.calls.isEmpty)
     }
 }

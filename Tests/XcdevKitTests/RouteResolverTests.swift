@@ -62,7 +62,9 @@ import Testing
     @Test func anExpectThatAValueLeavesEmptyIsRefused() throws {
         let resolver = try resolver()
         #expect(try resolver.resolve(.route(name: "item", values: ["id": "Milk"])).expect == "label~Milk")
-        let error = #expect(throws: XcdError.self) { _ = try resolver.resolve(.route(name: "item", values: ["id": ""])) }
+        let error = #expect(throws: XcdError.self) {
+            _ = try resolver.resolve(.route(name: "item", values: ["id": ""]))
+        }
         #expect(error?.code == .usage)
         #expect(error?.message == "route 'item' expects 'label~{id}', which names nothing with these values: 'label~'")
         #expect(error?.next == "give the parameters it uses a value that is not empty")
@@ -86,8 +88,10 @@ import Testing
 
     @Test func optionalItemsAreDroppedAndAnEmptyValueIsKept() throws {
         let resolver = try resolver()
-        #expect(try resolver.resolve(.route(name: "item", values: ["id": "7"])).delivery == .url("myapp://host/item/7#top"))
-        #expect(try resolver.resolve(.route(name: "item", values: ["id": "7", "q": ""])).delivery == .url("myapp://host/item/7?q=#top"))
+        #expect(try resolver.resolve(.route(name: "item", values: ["id": "7"])).delivery
+                == .url("myapp://host/item/7#top"))
+        #expect(try resolver.resolve(.route(name: "item", values: ["id": "7", "q": ""])).delivery
+                == .url("myapp://host/item/7?q=#top"))
         #expect(try resolver.resolve(.route(name: "item", values: ["id": "7", "q": "x", "anchor": "a#b"])).delivery
                 == .url("myapp://host/item/7?q=x#a%23b"))
     }
@@ -105,7 +109,8 @@ import Testing
         #expect(route.delivery == .launch(arguments: ["-startRoute", "onboarding/2", "Hello {id}"],
                                           environment: ["STEP": "2", "FIXED": "1"]))
         #expect(try resolver().resolve(.route(name: "onboarding", values: [:])).delivery
-                == .launch(arguments: ["-startRoute", "onboarding/1", "Hello {id}"], environment: ["STEP": "1", "FIXED": "1"]))
+                == .launch(arguments: ["-startRoute", "onboarding/1", "Hello {id}"],
+                           environment: ["STEP": "1", "FIXED": "1"]))
         let greetResolver = try resolver(Self.launchYaml)
         #expect(try greetResolver.resolve(.route(name: "greet", values: ["who": "x y&z#?é/%"])).delivery
                 == .launch(arguments: ["-greet", "x y&z#?é/%"], environment: ["WHO": "x y&z#?é/%"]))
@@ -116,9 +121,8 @@ import Testing
     /// A script gets its values as environment variables, upper-cased, and its command is never filled in.
     @Test func aScriptRouteGetsItsValuesAsVariables() throws {
         let route = try resolver().resolve(.route(name: "seeded", values: ["title": "Hello $(rm -rf) \"there\""]))
-        #expect(route.delivery == .script(command: "./scripts/seed.sh {not a placeholder}",
-                                          environment: ["XCD_ROUTE": "seeded", "XCD_PARAM_TITLE": "Hello $(rm -rf) \"there\"",
-                                                        "XCD_PARAM_COUNT": "3"],
+        let variables = ["XCD_ROUTE": "seeded", "XCD_PARAM_TITLE": "Hello $(rm -rf) \"there\"", "XCD_PARAM_COUNT": "3"]
+        #expect(route.delivery == .script(command: "./scripts/seed.sh {not a placeholder}", environment: variables,
                                           unset: ["XCD_PARAM_NOTE"]))
         #expect(route.timeout == .seconds(90) && route.delivery.kind == .run)
         let full = try resolver().resolve(.route(name: "seeded", values: ["title": "t", "note": ""]))
@@ -147,14 +151,17 @@ import Testing
     }
 
     @Test func parameterMistakesShowTheRoutesParameters() throws {
-        let rows = ["anchor  default=top", "id      required  The item's id", "q       optional",
-                    "tab     optional  notes|preview  Which tab"]
+        let rows = [
+            "anchor  default=top", "id      required  The item's id", "q       optional",
+            "tab     optional  notes|preview  Which tab",
+        ]
         let usage = "run it as `xcd open item id=<id> [anchor=<anchor>] [q=<q>] [tab=<notes|preview>]`"
         let missing = try failure("item")
         #expect(missing?.code == .usage && missing?.message == "route 'item' needs id")
         #expect(missing?.details == rows && missing?.next == usage)
         let unknown = try failure("item", ["id": "1", "idd": "2"])
-        #expect(unknown?.message == "route 'item' has no parameter 'idd' (did you mean 'id'?)" && unknown?.details == rows)
+        #expect(unknown?.message == "route 'item' has no parameter 'idd' (did you mean 'id'?)"
+                && unknown?.details == rows)
         let outside = try failure("item", ["id": "1", "tab": "other"])
         #expect(outside?.message == "tab=other is not one of: notes, preview" && outside?.next == usage)
         #expect(try failure("seeded")?.message == "route 'seeded' needs title")
@@ -171,7 +178,9 @@ import Testing
     }
 
     @Test func badArgumentsAreUsageErrors() {
-        func failure(_ arguments: [String]) -> XcdError? { #expect(throws: XcdError.self) { try OpenRequest.parse(arguments) } }
+        func failure(_ arguments: [String]) -> XcdError? {
+            #expect(throws: XcdError.self) { try OpenRequest.parse(arguments) }
+        }
         #expect(failure(["item", "id"])?.message == "'id' is not name=value")
         #expect(failure(["item", "=1"])?.message == "'=1' is not name=value")
         #expect(failure(["item", "id=1", "id=2"])?.message == "the parameter 'id' is given twice")

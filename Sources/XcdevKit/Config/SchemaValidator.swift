@@ -7,7 +7,8 @@ public struct ConfigIssue: Sendable, Equatable {
 }
 
 public enum SchemaValidator {
-    public static func validate(_ node: Node, against schema: SchemaNode, path: String = "", checkRequired: Bool = true) -> [ConfigIssue] {
+    public static func validate(_ node: Node, against schema: SchemaNode, path: String = "",
+                                checkRequired: Bool = true) -> [ConfigIssue] {
         switch schema {
         case .string(_, let allowed):
             return string(node, allowed: allowed, path: path)
@@ -27,7 +28,8 @@ public enum SchemaValidator {
                 validate(value, against: valueSchema, path: join(path, key.string ?? "?"), checkRequired: checkRequired)
             }
         case .reserved(let purpose):
-            return [ConfigIssue(path: path, message: "is reserved for \(purpose), which this version of xcd does not support yet")]
+            let message = "is reserved for \(purpose), which this version of xcd does not support yet"
+            return [ConfigIssue(path: path, message: message)]
         }
     }
 
@@ -55,7 +57,8 @@ public enum SchemaValidator {
         }
     }
 
-    private static func object(_ node: Node, fields: [SchemaField], path: String, checkRequired: Bool) -> [ConfigIssue] {
+    private static func object(_ node: Node, fields: [SchemaField], path: String,
+                               checkRequired: Bool) -> [ConfigIssue] {
         guard let mapping = node.mapping else { return [ConfigIssue(path: path, message: "expected a mapping")] }
         var issues: [ConfigIssue] = []
         for (keyNode, value) in mapping {

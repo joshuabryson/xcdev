@@ -10,12 +10,15 @@ enum DeepLinksValidation {
         var issues: [ConfigIssue] = []
         for name in vars.keys.sorted() where !matches(name, valueName) {
             issues.append(ConfigIssue(path: "deeplinks.vars.\(name)",
-                                      message: "'\(name)' is not a valid var name (a letter, then letters, digits, and '_')"))
+                                      message: "'\(name)' is not a valid var name (a letter, then letters, digits, and "
+                                          + "'_')"))
         }
         for (name, spec) in config.routes.sorted(by: { $0.key < $1.key }) {
-            let route = RouteCheck(path: "deeplinks.routes.\(name)", spec: spec, vars: vars, presets: config.presets ?? [:])
+            let route = RouteCheck(path: "deeplinks.routes.\(name)", spec: spec, vars: vars,
+                                   presets: config.presets ?? [:])
             if !matches(name, routeName) {
-                issues.append(route.issue("", "'\(name)' is not a valid route name (segments of letters, digits, '.', '_' and '-', joined by '/')"))
+                issues.append(route.issue("", "'\(name)' is not a valid route name (segments of letters, digits, '.', "
+                                                  + "'_' and '-', joined by '/')"))
             }
             issues += route.issues()
         }
@@ -56,10 +59,14 @@ struct RouteCheck {
         let kinds = spec.kinds.map(\.rawValue)
         if kinds.isEmpty { issues.append(issue("", "needs one of url, launch, or run")) }
         if kinds.count > 1 {
-            issues.append(issue("", "has \(kinds.joined(separator: " and ")); a route has exactly one of url, launch, or run"))
+            issues.append(issue("", "has \(kinds.joined(separator: " and ")); a route has exactly one of url, launch, "
+                                        + "or run"))
         }
-        if spec.description.trimmingCharacters(in: .whitespaces).isEmpty { issues.append(issue("description", "must not be empty")) }
-        for (key, value) in [("url", spec.url), ("run", spec.run)] where value?.trimmingCharacters(in: .whitespaces).isEmpty == true {
+        if spec.description.trimmingCharacters(in: .whitespaces).isEmpty {
+            issues.append(issue("description", "must not be empty"))
+        }
+        let texts = [("url", spec.url), ("run", spec.run)]
+        for (key, value) in texts where value?.trimmingCharacters(in: .whitespaces).isEmpty == true {
             issues.append(issue(key, "must not be empty"))
         }
         if let launch = spec.launch, (launch.args ?? []).isEmpty, (launch.env ?? [:]).isEmpty {
@@ -93,8 +100,12 @@ struct RouteCheck {
     func templates() -> [(key: String, text: String)] {
         var found: [(key: String, text: String)] = []
         if let url = spec.url { found.append(("url", url)) }
-        for (index, argument) in (spec.launch?.args ?? []).enumerated() { found.append(("launch.args[\(index)]", argument)) }
-        for (name, value) in (spec.launch?.env ?? [:]).sorted(by: { $0.key < $1.key }) { found.append(("launch.env.\(name)", value)) }
+        for (index, argument) in (spec.launch?.args ?? []).enumerated() {
+            found.append(("launch.args[\(index)]", argument))
+        }
+        for (name, value) in (spec.launch?.env ?? [:]).sorted(by: { $0.key < $1.key }) {
+            found.append(("launch.env.\(name)", value))
+        }
         if let expect = spec.expect { found.append(("expect", expect)) }
         return found
     }
@@ -124,10 +135,12 @@ struct RouteCheck {
         // A parameter's place is held by a character no scheme has, so only a var can supply the scheme.
         let withVars = (try? LinkTemplate(text).filled { vars[$0] ?? "{" }) ?? text
         if LinkScheme.of(withVars) == nil {
-            issues.append(issue("url", "has no scheme (like myapp: or https:) once its vars are filled in; a parameter cannot supply it"))
+            issues.append(issue("url", "has no scheme (like myapp: or https:) once its vars are filled in; a parameter "
+                                           + "cannot supply it"))
         }
         for name in url.misplaced(optional: optional) {
-            issues.append(issue("params.\(name)", "is optional, so {\(name)} may only be the whole value of a query item in the url, like \(name)={\(name)}"))
+            issues.append(issue("params.\(name)", "is optional, so {\(name)} may only be the whole value of a query "
+                                                      + "item in the url, like \(name)={\(name)}"))
         }
         return issues
     }
@@ -137,10 +150,12 @@ struct RouteCheck {
         let sample = (try? LinkTemplate(text).filled { _ in "x" }) ?? text
         switch TargetParser.parse(sample) {
         case .success(.id), .success(.label), .success(.labelContains): break
-        default: issues.append(issue("expect", "'\(text)' is not an `id:<identifier>`, `label:<text>`, or `label~<part>` target"))
+        default: issues.append(issue("expect", "'\(text)' is not an `id:<identifier>`, `label:<text>`, or "
+                                                   + "`label~<part>` target"))
         }
         for name in names where optional.contains(name) {
-            issues.append(issue("expect", "uses {\(name)}, which is optional; expect may only use parameters that always have a value"))
+            issues.append(issue("expect", "uses {\(name)}, which is optional; expect may only use parameters that "
+                                              + "always have a value"))
         }
         return issues
     }
@@ -152,15 +167,19 @@ struct RouteCheck {
             guard let param = spec.allParams[name] else { continue }
             let key = "params.\(name)"
             if !DeepLinksValidation.matches(name, DeepLinksValidation.valueName) {
-                issues.append(issue(key, "'\(name)' is not a valid parameter name (a letter, then letters, digits, and '_')"))
+                issues.append(issue(key, "'\(name)' is not a valid parameter name (a letter, then letters, digits, and "
+                                             + "'_')"))
             }
             issues += nameClashes(name, among: names).map { issue(key, $0) }
             issues += valueIssues(name, param)
             if spec.run == nil, !used.contains(name) { issues.append(issue(key, "is not used by any placeholder")) }
             if spec.launch != nil, param.isOptional {
-                issues.append(issue(key, "is optional, which a launch route does not allow: give it a default, or leave it required"))
+                issues.append(issue(key, "is optional, which a launch route does not allow: give it a default, or "
+                                             + "leave it required"))
             }
-            if param.raw != nil, spec.url == nil { issues.append(issue(key + ".raw", "only applies to a parameter of a url route")) }
+            if param.raw != nil, spec.url == nil {
+                issues.append(issue(key + ".raw", "only applies to a parameter of a url route"))
+            }
         }
         return issues
     }
@@ -186,7 +205,8 @@ struct RouteCheck {
         if let values = param.values {
             if values.isEmpty { issues.append(issue(key + ".values", "must not be empty")) }
             if let value = param.defaultValue, !values.isEmpty, !values.contains(value) {
-                issues.append(issue(key + ".default", "'\(value)' is not one of values: \(values.joined(separator: ", "))"))
+                issues.append(issue(key + ".default",
+                                    "'\(value)' is not one of values: \(values.joined(separator: ", "))"))
             }
         }
         return issues

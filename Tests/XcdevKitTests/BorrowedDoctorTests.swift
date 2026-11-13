@@ -19,11 +19,14 @@ import XcdevTestSupport
             await quality.doctor(project).run(fix: true, checks: [QualitySetupCheck()], from: path)
         }
         #expect(notes.all.count == 1)
-        #expect(notes.all.first?.hasPrefix("this branch has no .xcdev.yml, so xcd uses the main checkout's (\(main))") == true)
+        #expect(notes.all.first?.hasPrefix(
+            "this branch has no .xcdev.yml, so xcd uses the main checkout's (\(main))") == true)
         #expect(report.problems == [
             DoctorProblem(check: "quality-setup", message: "the main checkout's " + QualityChecksTests.problem,
-                          next: "ask the user whether to add a `lint:` section to the main checkout's .xcdev.yml (\(main))",
-                          subject: main).inProject(project.root)])
+                          next: "ask the user whether to add a `lint:` section to the main checkout's "
+                              + ".xcdev.yml (\(main))",
+                          subject: main).inProject(project.root),
+        ])
         #expect(try quality.config(project) == QualityChecksTests.base)
         #expect(!FileManager.default.fileExists(atPath: path + "/.xcdev.yml"))
     }

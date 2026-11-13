@@ -10,7 +10,8 @@ public struct LintFolder: Sendable {
 
     /// A new, empty folder under the system's temporary directory, which a signal that ends xcd removes when
     /// `interrupts` is given (see `ScratchFolder`).
-    public static func create(removedBy interrupts: Interrupts? = nil, under parent: String = NSTemporaryDirectory()) throws -> LintFolder {
+    public static func create(removedBy interrupts: Interrupts? = nil,
+                              under parent: String = NSTemporaryDirectory()) throws -> LintFolder {
         LintFolder(scratch: try ScratchFolder.create(for: "lint", removedBy: interrupts, under: parent))
     }
 
@@ -25,7 +26,8 @@ public struct LintFolder: Sendable {
     /// for a config that holds an absolute path SwiftLint would follow out of the folder.
     public func copyConfig(from worktreeRoot: String, for files: [String], args: [String]) throws {
         let configs = try LintConfigFiles(worktreeRoot: worktreeRoot).paths(for: files, args: args)
-        let cache = Disk.files(under: worktreeRoot + "/" + LintConfigFiles.cacheFolder).map { LintConfigFiles.cacheFolder + "/" + $0 }
+        let cache = Disk.files(under: worktreeRoot + "/" + LintConfigFiles.cacheFolder)
+            .map { LintConfigFiles.cacheFolder + "/" + $0 }
         for path in configs + cache {
             try write(try Data(contentsOf: URL(fileURLWithPath: worktreeRoot + "/" + path)), to: path)
         }

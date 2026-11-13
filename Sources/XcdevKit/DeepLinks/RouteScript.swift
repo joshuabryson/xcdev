@@ -16,9 +16,11 @@ struct RouteScript: Sendable {
         }
         let name = route.name ?? ""
         // A route's name can hold `/`; a file's name cannot.
-        let log = logs.newArtifact(in: logs.logs, kind: "route-" + name.replacingOccurrences(of: "/", with: "-"), ext: "log", now: now())
+        let log = logs.newArtifact(in: logs.logs, kind: "route-" + name.replacingOccurrences(of: "/", with: "-"),
+                                   ext: "log", now: now())
         progress("running the script of route '\(name)': \(command)  log: \(log)")
-        let invocation = Invocation("/bin/sh", ["-c", command], environment: context.environment.merging(variables) { $1 },
+        let invocation = Invocation("/bin/sh", ["-c", command],
+                                    environment: context.environment.merging(variables) { $1 },
                                     workingDirectory: context.worktree, timeout: route.timeout, outputFile: log)
         let result: ProcessOutput
         do {
@@ -37,13 +39,16 @@ struct RouteScript: Sendable {
     /// shell's "not executable" and "not found". A 127 can be for the route's own command or for one the script
     /// runs, and only the log tells which.
     static func failed(_ name: String, _ command: String, exitCode: Int32, log: String) -> XcdError {
-        let tail = ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init).suffix(20)
+        let text = (try? String(contentsOfFile: log, encoding: .utf8)) ?? ""
+        let tail = text.split(separator: "\n").map(String.init).suffix(20)
         let again = "then run `xcd open \(name)` again"
         let next: String
         switch exitCode {
         case 127:
-            next = "a command was not found, and the log names it: if it is the route's own command, fix deeplinks.routes.\(name).run "
-                + "in .xcdev.yml (paths are relative to the worktree root); if it is one the script runs, fix the script; \(again)"
+            next = "a command was not found, and the log names it: if it is the route's own command, "
+                + "fix deeplinks.routes.\(name).run "
+                + "in .xcdev.yml (paths are relative to the worktree root); if it is one the script runs, "
+                + "fix the script; \(again)"
         case 126:
             next = "the script is not executable; run `chmod +x` on it, \(again)"
         default:

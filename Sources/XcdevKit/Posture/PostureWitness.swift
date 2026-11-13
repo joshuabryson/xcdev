@@ -21,8 +21,8 @@ public struct DisplaysRead: Sendable, Equatable {
         do {
             envelope = try JSONDecoder().decode(Envelope.self, from: json)
         } catch {
-            throw XcdError(.simulatorFailed, "could not read `devicectl device info displays`", next: "run `xcd doctor`",
-                           details: ["\(error)"])
+            throw XcdError(.simulatorFailed, "could not read `devicectl device info displays`",
+                           next: "run `xcd doctor`", details: ["\(error)"])
         }
         return DisplaysRead(innerActive: envelope.result.displays.contains { $0.active && !$0.primary },
                             deviceOrientation: envelope.result.orientation?.currentDeviceOrientation ?? "")
@@ -32,18 +32,24 @@ public struct DisplaysRead: Sendable, Equatable {
     /// The open table's `landscapeLeft` row follows from the others and was not observed.
     public var poseOrientation: DeviceOrientation? {
         let table: [String: DeviceOrientation] = innerActive
-            ? ["landscapeRight": .portrait, "portrait": .landscapeLeft, "portraitUpsideDown": .landscapeRight,
-               "landscapeLeft": .portraitUpsideDown]
-            : ["portrait": .portrait, "landscapeLeft": .landscapeLeft, "landscapeRight": .landscapeRight,
-               "portraitUpsideDown": .portraitUpsideDown]
+            ? [
+                "landscapeRight": .portrait, "portrait": .landscapeLeft, "portraitUpsideDown": .landscapeRight,
+                "landscapeLeft": .portraitUpsideDown,
+            ]
+            : [
+                "portrait": .portrait, "landscapeLeft": .landscapeLeft, "landscapeRight": .landscapeRight,
+                "portraitUpsideDown": .portraitUpsideDown,
+            ]
         return table[deviceOrientation]
     }
 }
 
 /// One hinge line of SpringBoard's log: a `DCMPose` line of its DevicePose log, such as
-/// `2026-10-17 19:59:48.502 Df SpringBoard[88269:1063c187] [com.apple.SpringBoard:DevicePose] DCMPose: 180.0° (1.00 fold:1.00): openFlat [device:Pu]`,
+/// `2026-10-17 19:59:48.502 Df SpringBoard[88269:1063c187] [com.apple.SpringBoard:DevicePose] DCMPose: 180.0°
+/// (1.00 fold:1.00): openFlat [device:Pu]`,
 /// or a display transition's `COMPLETED:` line, whose angle and state follow a `|`, such as
-/// `… [com.apple.SpringBoard:DisplayContentMode] COMPLETED:     .inner:pri .cover:aux | 90.0° (0.50 fold:1.00): partiallyOpen+foldAvoidance [device:Pu]`.
+/// `… [com.apple.SpringBoard:DisplayContentMode] COMPLETED:     .inner:pri .cover:aux | 90.0° (0.50 fold:1.00):
+/// partiallyOpen+foldAvoidance [device:Pu]`.
 public struct PoseLine: Sendable, Equatable {
     public var timestamp: Date
     public var degrees: Double
@@ -56,12 +62,15 @@ public struct PoseLine: Sendable, Equatable {
 
     /// Nil for any other line, a transition's `STARTING:` and `DCMResolved:` lines among them.
     public static func parse(_ line: String) -> PoseLine? {
-        let pattern = /^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+) .*(?:DCMPose: |COMPLETED: ([^|]*)\| )([0-9.]+)° \([^)]*\): ([A-Za-z+]+)/
+        let pattern = #/
+            ^(\d{4}-\d\d-\d\d\ \d\d:\d\d:\d\d\.\d+)\ .*
+            (?:DCMPose:\ |COMPLETED:\ ([^|]*)\|\ )([0-9.]+)°\ \([^)]*\):\ ([A-Za-z+]+)
+            /#
         guard let match = line.firstMatch(of: pattern), let degrees = Double(match.3),
               let timestamp = timestamp(String(match.1)) else { return nil }
         let state = String(match.4)
-        return PoseLine(timestamp: timestamp, degrees: degrees, posture: Posture(springBoardState: state), state: state,
-                        innerPrimary: match.2.flatMap(innerPrimary))
+        return PoseLine(timestamp: timestamp, degrees: degrees, posture: Posture(springBoardState: state),
+                        state: state, innerPrimary: match.2.flatMap(innerPrimary))
     }
 
     /// From a `COMPLETED:` line's displays, whether the inner one is primary; nil when neither is.
@@ -85,15 +94,16 @@ public struct PoseLine: Sendable, Equatable {
 }
 
 /// One `Updated device orientation update to:` line of SpringBoard's DeviceOrientationUpdateDeferral log, such as
-/// `… [com.apple.SpringBoard:DeviceOrientationUpdateDeferral] Updated device orientation update to: landscapeLeft (3) animated: YES …`.
+/// `… [com.apple.SpringBoard:DeviceOrientationUpdateDeferral] Updated device orientation update to: landscapeLeft (3)
+/// animated: YES …`.
 /// SpringBoard writes one for every turn it applies, and none for a turn it drops.
 public struct OrientationLine: Sendable, Equatable {
     public var timestamp: Date
     /// SpringBoard's word: portrait, portraitUpsideDown, landscapeLeft, landscapeRight.
     public var word: String
 
-    /// The device orientation the word names. It is the device's own in both postures, unlike devicectl's word, which is
-    /// the screen's and is turned a quarter while open. Nil for any other word.
+    /// The device orientation the word names. It is the device's own in both postures, unlike devicectl's word, which
+    /// is the screen's and is turned a quarter while open. Nil for any other word.
     public var orientation: DeviceOrientation? {
         switch word {
         case "portrait": .portrait
@@ -106,8 +116,13 @@ public struct OrientationLine: Sendable, Equatable {
 
     /// Nil for any other line, a `Deferred device orientation update to:` line among them.
     public static func parse(_ line: String) -> OrientationLine? {
-        let pattern = /^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+) .*Updated device orientation update to: ([A-Za-z]+) \(\d+\)/
-        guard let match = line.firstMatch(of: pattern), let timestamp = PoseLine.timestamp(String(match.1)) else { return nil }
+        let pattern = #/
+            ^(\d{4}-\d\d-\d\d\ \d\d:\d\d:\d\d\.\d+)\ .*
+            Updated\ device\ orientation\ update\ to:\ ([A-Za-z]+)\ \(\d+\)
+            /#
+        guard let match = line.firstMatch(of: pattern), let timestamp = PoseLine.timestamp(String(match.1)) else {
+            return nil
+        }
         return OrientationLine(timestamp: timestamp, word: String(match.2))
     }
 

@@ -21,7 +21,8 @@ public struct FormatterLocator: Sendable {
     /// pinned. Nil when `xcrun` should answer for the selected Xcode, and when no Xcode is involved: SwiftFormat, or
     /// a `format.path`. Throws when the pinned Xcode is no longer there, and when `spec` names an Xcode that is not
     /// installed.
-    public func developerDir(for kind: FormatterKind, path: String?, pinned: XcodeInstall?, spec: String?) async throws -> String? {
+    public func developerDir(for kind: FormatterKind, path: String?, pinned: XcodeInstall?,
+                             spec: String?) async throws -> String? {
         guard kind == .appleSwiftFormat, path == nil else { return nil }
         if let pinned {
             guard Disk.exists(pinned.path) else { throw Self.gone(pinned) }
@@ -43,10 +44,15 @@ public struct FormatterLocator: Sendable {
     /// that file or nothing. Without it, SwiftFormat is looked for as the linter is, and Apple's swift-format is the
     /// one inside an Xcode: `developerDir` names the worktree's, and nil means the one `xcode-select` names. xcd then
     /// runs it by its full path, which is quicker than through `xcrun` each time.
-    public func locate(_ kind: FormatterKind, path: String?, worktreeRoot: String, developerDir: String?) async -> String? {
-        if path != nil || kind == .swiftFormat { return tools.locate(kind.rawValue, path: path, worktreeRoot: worktreeRoot) }
+    public func locate(_ kind: FormatterKind, path: String?, worktreeRoot: String,
+                       developerDir: String?) async -> String? {
+        if path != nil || kind == .swiftFormat {
+            return tools.locate(kind.rawValue, path: path, worktreeRoot: worktreeRoot)
+        }
         // What xcrun printed is taken only when it names a file that can be run, so its exit code needs no reading.
-        guard let found = try? await runner.run(.xcrun(["--find", kind.rawValue], developerDir: developerDir)) else { return nil }
+        guard let found = try? await runner.run(.xcrun(["--find", kind.rawValue], developerDir: developerDir)) else {
+            return nil
+        }
         let executable = found.stdoutString.trimmingCharacters(in: .whitespacesAndNewlines)
         return Disk.isExecutable(executable) ? executable : nil
     }
@@ -58,9 +64,11 @@ public struct FormatterLocator: Sendable {
         guard kind == .appleSwiftFormat else { return error }
         if path == nil {
             error.message = "the selected Xcode has no swift-format"
-            error.next = "set format.tool to swiftformat or none in .xcdev.yml, or set format.path in .xcdev.local.yml to a swift-format outside Xcode"
+            error.next = "set format.tool to swiftformat or none in .xcdev.yml, or set format.path in .xcdev.local.yml "
+                + "to a swift-format outside Xcode"
         } else {
-            error.next = "fix format.path in .xcdev.yml or .xcdev.local.yml, or remove it to have xcd use the swift-format inside Xcode"
+            error.next = "fix format.path in .xcdev.yml or .xcdev.local.yml, or remove it to have xcd use the "
+                + "swift-format inside Xcode"
         }
         return error
     }

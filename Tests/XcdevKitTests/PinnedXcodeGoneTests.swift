@@ -18,7 +18,9 @@ import XcdevTestSupport
         let gone = Self.gone(in: project.project)
         ctx.state.xcode = gone
         let formatters = FakeFormatters()
-        let error = await #expect(throws: XcdError.self) { _ = try await project.service(formatters).format(FormatOptions(), in: ctx) }
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await project.service(formatters).format(FormatOptions(), in: ctx)
+        }
 
         #expect(error?.code == .xcodeMissing && error?.code.exitCode == 3)
         #expect(error?.message == "the worktree's Xcode is gone: it is pinned to \(gone.path), which no longer exists")
@@ -45,12 +47,15 @@ import XcdevTestSupport
         let named = try checks.projectNaming(true)
         defer { named.project.remove() }
         let gone = Self.gone(in: named.project)
-        let state = WorktreeState(id: "id", name: "main", project: "App", projectRoot: named.project.root, path: named.project.root,
-                                  branch: nil, xcode: gone, devices: [:], status: .ready, createdAt: Date(timeIntervalSince1970: 1_790_040_000))
+        let state = WorktreeState(id: "id", name: "main", project: "App", projectRoot: named.project.root,
+                                  path: named.project.root, branch: nil, xcode: gone, devices: [:], status: .ready,
+                                  createdAt: Date(timeIntervalSince1970: 1_790_040_000))
         try WorktreeStateStore.save(state, WorktreePaths(root: named.project.root))
-        let report = await checks.quality.doctor(named.project).run(fix: false, checks: [named.check, ProjectCheck()], from: named.project.root)
+        let report = await checks.quality.doctor(named.project).run(fix: false, checks: [named.check, ProjectCheck()],
+                                                                    from: named.project.root)
         #expect(report.problems.map(\.check) == ["project"])
-        #expect(report.problems.first?.message == "worktree 'main' is pinned to \(gone.summary), which is no longer installed")
+        #expect(report.problems.first?.message
+                == "worktree 'main' is pinned to \(gone.summary), which is no longer installed")
         #expect(checks.lookedForSwiftFormat == nil)
     }
 }

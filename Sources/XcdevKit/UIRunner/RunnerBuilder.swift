@@ -15,7 +15,8 @@ public struct RunnerBuilder: Sendable {
     public let globalPaths: GlobalPaths
     public let progress: @Sendable (String) -> Void
 
-    public init(runner: any ProcessRunning, globalPaths: GlobalPaths, progress: @escaping @Sendable (String) -> Void = { _ in }) {
+    public init(runner: any ProcessRunning, globalPaths: GlobalPaths,
+                progress: @escaping @Sendable (String) -> Void = { _ in }) {
         self.runner = runner
         self.globalPaths = globalPaths
         self.progress = progress
@@ -29,7 +30,9 @@ public struct RunnerBuilder: Sendable {
     public func discard(xcode: XcodeInstall) async throws {
         let directory = directory(for: xcode)
         try await FileLock.withLock(at: globalPaths.locksDirectory + "/ui-runner-build.lock") {
-            if FileManager.default.fileExists(atPath: directory) { try FileManager.default.removeItem(atPath: directory) }
+            if FileManager.default.fileExists(atPath: directory) {
+                try FileManager.default.removeItem(atPath: directory)
+            }
         }
     }
 
@@ -37,7 +40,8 @@ public struct RunnerBuilder: Sendable {
         let directory = directory(for: xcode)
         if let build = existing(in: directory, xcode: xcode) { return build }
         return try await FileLock.withLock(at: globalPaths.locksDirectory + "/ui-runner-build.lock") {
-            if let build = existing(in: directory, xcode: xcode) { return build }      // another xcd built it while we waited
+            // Another xcd may have built it while we waited.
+            if let build = existing(in: directory, xcode: xcode) { return build }
             let log = directory + "/build.log"
             if FileManager.default.fileExists(atPath: directory + "/failed") { throw failure(log: log) }
             try? FileManager.default.removeItem(atPath: directory)
@@ -50,16 +54,19 @@ public struct RunnerBuilder: Sendable {
     }
 
     func runXcodebuild(directory: String, xcode: XcodeInstall, log: String) async throws -> ProcessOutput {
-        var invocation = Invocation.xcrun(["xcodebuild", "build-for-testing", "-project", directory + "/project/" + RunnerSource.projectPath,
-                                           "-scheme", RunnerSource.scheme, "-destination", "generic/platform=iOS Simulator",
-                                           "-derivedDataPath", directory + "/DerivedData"],
-                                          developerDir: xcode.developerDir, timeout: .seconds(900))
+        let arguments = [
+            "xcodebuild", "build-for-testing", "-project", directory + "/project/" + RunnerSource.projectPath,
+            "-scheme", RunnerSource.scheme, "-destination", "generic/platform=iOS Simulator",
+            "-derivedDataPath", directory + "/DerivedData",
+        ]
+        var invocation = Invocation.xcrun(arguments, developerDir: xcode.developerDir, timeout: .seconds(900))
         invocation.outputFile = log
         do {
             return try await runner.run(invocation)
         } catch let xcErr as XcdError where xcErr.code == .timeout {
             throw XcdError(.runnerFailed, "building the UI runner timed out",
-                           next: "run the command again; the first build can be slow on a busy Mac", details: ["log: \(log)"])
+                           next: "run the command again; the first build can be slow on a busy Mac",
+                           details: ["log: \(log)"])
         }
     }
 
@@ -74,11 +81,13 @@ public struct RunnerBuilder: Sendable {
         guard let xctestrun = Self.xctestrun(in: directory) else {
             markFailed(in: directory)
             throw XcdError(.runnerFailed, "the UI runner built but produced no .xctestrun",
-                           next: "read the build log, then run `xcd ui stop --rebuild` to try again", details: ["log: \(log)"])
+                           next: "read the build log, then run `xcd ui stop --rebuild` to try again",
+                           details: ["log: \(log)"])
         }
         guard Self.timeoutsDisabled(xctestrun) else {
             markFailed(in: directory)
-            throw XcdError(.runnerFailed, "the UI runner was built with test timeouts on, so XCTest would stop it after 10 minutes",
+            throw XcdError(.runnerFailed, "the UI runner was built with test timeouts on, so XCTest would stop it "
+                               + "after 10 minutes",
                            next: "this is a bug in xcd; please report it", details: ["xctestrun: \(xctestrun)"])
         }
         // Written last: a build another xcd is still running has products on disk but no marker.
@@ -103,18 +112,23 @@ public struct RunnerBuilder: Sendable {
     }
 
     func interrupted(exitCode: Int32, log: String) -> XcdError {
-        let tail = ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "").split(separator: "\n").suffix(20).map(String.init)
+        let text = (try? String(contentsOfFile: log, encoding: .utf8)) ?? ""
+        let tail = text.split(separator: "\n").suffix(20).map(String.init)
         return XcdError(.runnerFailed, "building the UI runner was interrupted or failed to run (exit \(exitCode))",
-                        next: "run the command again; if it keeps failing, read the build log", details: ["log: \(log)"] + tail)
+                        next: "run the command again; if it keeps failing, read the build log",
+                        details: ["log: \(log)"] + tail)
     }
 
     func failure(log: String) -> XcdError {
-        let tail = ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "").split(separator: "\n").suffix(20).map(String.init)
+        let text = (try? String(contentsOfFile: log, encoding: .utf8)) ?? ""
+        let tail = text.split(separator: "\n").suffix(20).map(String.init)
         return XcdError(.runnerFailed, "the UI runner failed to build with this Xcode",
-                        next: "read the build log, then run `xcd ui stop --rebuild` to try again", details: ["log: \(log)"] + tail)
+                        next: "read the build log, then run `xcd ui stop --rebuild` to try again",
+                        details: ["log: \(log)"] + tail)
     }
 
-    /// The .xctestrun in the build's products folder. Its name includes the SDK and architectures, so it is found, not built.
+    /// The .xctestrun in the build's products folder. Its name includes the SDK and architectures, so it is found,
+    /// not built.
     static func xctestrun(in directory: String) -> String? {
         let products = directory + "/DerivedData/Build/Products"
         return ((try? FileManager.default.contentsOfDirectory(atPath: products)) ?? []).sorted()
@@ -125,7 +139,9 @@ public struct RunnerBuilder: Sendable {
     static func timeoutsDisabled(_ xctestrun: String) -> Bool {
         guard let data = FileManager.default.contents(atPath: xctestrun),
               let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-              let configurations = plist["TestConfigurations"] as? [[String: Any]], !configurations.isEmpty else { return false }
+              let configurations = plist["TestConfigurations"] as? [[String: Any]], !configurations.isEmpty else {
+            return false
+        }
         let targets = configurations.flatMap { $0["TestTargets"] as? [[String: Any]] ?? [] }
         return !targets.isEmpty && targets.allSatisfy { ($0["TestTimeoutsEnabled"] as? Bool) == false }
     }

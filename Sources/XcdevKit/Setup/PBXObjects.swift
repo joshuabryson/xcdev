@@ -36,7 +36,8 @@ struct PBXObjects {
         URL(fileURLWithPath: projectDir).appendingPathComponent(relative).standardizedFileURL.path
     }
 
-    /// Where a file reference or group is: its path is relative to its group's, up to the main group (the project folder).
+    /// Where a file reference or group is: its path is relative to its group's, up to the main group (the project
+    /// folder).
     func location(of id: String, depth: Int = 0) -> String? {
         guard depth < 64, let object = objects[id] else { return nil }
         let own = object["path"] as? String
@@ -46,7 +47,8 @@ struct PBXObjects {
         case "<group>":
             let parent = parents[id].map { location(of: $0, depth: depth + 1) } ?? projectDir
             guard let parent else { return nil }
-            return own.map { URL(fileURLWithPath: parent).appendingPathComponent($0).standardizedFileURL.path } ?? parent
+            return own.map { URL(fileURLWithPath: parent).appendingPathComponent($0).standardizedFileURL.path }
+                ?? parent
         default: return nil
         }
     }
@@ -68,7 +70,8 @@ struct PBXObjects {
         guard let object = objects[id] else { return .elsewhere }
         if let target = object["target"] as? String { return .target(target) }
         guard let proxyID = object["targetProxy"] as? String, let proxy = objects[proxyID],
-              proxy["containerPortal"] as? String == rootID, let remote = proxy["remoteGlobalIDString"] as? String else { return .elsewhere }
+              proxy["containerPortal"] as? String == rootID,
+              let remote = proxy["remoteGlobalIDString"] as? String else { return .elsewhere }
         return .target(remote)
     }
 
@@ -78,8 +81,8 @@ struct PBXObjects {
         return (root["targets"] as? [String] ?? []).compactMap { id in
             guard let object = objects[id], let name = object["name"] as? String else { return nil }
             let productType = object["productType"] as? String ?? ""
-            let settings = BuildSettingLevels(target: configurations(object["buildConfigurationList"]), project: projectConfigurations,
-                                              baseFile: baseFile)
+            let settings = BuildSettingLevels(target: configurations(object["buildConfigurationList"]),
+                                              project: projectConfigurations, baseFile: baseFile)
             let runsOn = settings.platforms(isApp: productType.hasPrefix("com.apple.product-type.application"))
             return XcodeProjectFile.Target(id: id, name: name, productType: productType, platforms: runsOn.platforms,
                                            deviceFamilies: runsOn.families, unknown: runsOn.unknown,

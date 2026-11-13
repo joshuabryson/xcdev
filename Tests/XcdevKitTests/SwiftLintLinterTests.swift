@@ -24,8 +24,8 @@ import XcdevTestSupport
     func linter(_ project: TempProject, args: [String] = []) -> SwiftLintLinter {
         swiftlint.install(on: fake)
         let runner = RoutingRunner(fake: fake, realExecutables: ["git"])
-        return SwiftLintLinter(tool: SwiftLintTool(runner: runner, executable: "/opt/homebrew/bin/swiftlint", args: args),
-                               worktreeRoot: project.root, interrupts: Interrupts())
+        let tool = SwiftLintTool(runner: runner, executable: "/opt/homebrew/bin/swiftlint", args: args)
+        return SwiftLintLinter(tool: tool, worktreeRoot: project.root, interrupts: Interrupts())
     }
 
     func changed(_ path: String) -> ScopedFile { ScopedFile(path: path, basePath: path) }
@@ -34,7 +34,8 @@ import XcdevTestSupport
         let (project, _) = try project()
         defer { project.remove() }
         try project.write("func b() {\n    abort(\"b\")\n}\n", to: "Sources/App/B.swift")
-        let result = try await linter(project).lint([changed("Sources/App/A.swift"), changed("Sources/App/B.swift")], against: nil)
+        let files = [changed("Sources/App/A.swift"), changed("Sources/App/B.swift")]
+        let result = try await linter(project).lint(files, against: nil)
 
         #expect(result.findings.map(\.text) == [
             "Sources/App/A.swift:2:5: warning: no_print is not allowed (no_print)",
@@ -52,13 +53,14 @@ import XcdevTestSupport
         let longer = "// A comment that moves everything down\nfunc a() {\n    print(\"a\")\n    print(\"again\")\n}\n"
             + String(repeating: "// filler\n", count: 8)
         try project.write(longer, to: "Sources/App/A.swift")
-        let result = try await linter(project).lint([changed("Sources/App/A.swift"), changed("Sources/App/B.swift")], against: fork)
+        let files = [changed("Sources/App/A.swift"), changed("Sources/App/B.swift")]
+        let result = try await linter(project).lint(files, against: fork)
 
         #expect(result.findings.map(\.text) == [
             "Sources/App/A.swift:1: warning: File should contain 10 lines or less: currently contains 13 (file_length)",
             "Sources/App/A.swift:4:5: warning: no_print is not allowed (no_print)",
         ])
-        #expect(result.older == 1)                                            // the print the base already had, now on line 3
+        #expect(result.older == 1)  // the print the base already had, now on line 3
         // The second run linted the base version of the one file that had findings.
         #expect(swiftlint.runs.count == 2)
         #expect(swiftlint.runs.last?.swiftFiles == ["Sources/App/A.swift"])
@@ -79,13 +81,15 @@ import XcdevTestSupport
     @Test func aRenamedFileIsComparedWithTheVersionAtItsOldPath() async throws {
         let (project, fork) = try project()
         defer { project.remove() }
-        try FileManager.default.createDirectory(atPath: project.root + "/Sources/Core", withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: project.root + "/Sources/Core",
+                                                withIntermediateDirectories: true)
         try project.git("mv", "Sources/App/A.swift", "Sources/Core/Renamed.swift")
         try project.write("func a() {\n    print(\"a\")\n    abort(\"new\")\n}\n", to: "Sources/Core/Renamed.swift")
         let file = ScopedFile(path: "Sources/Core/Renamed.swift", basePath: "Sources/App/A.swift")
         let result = try await linter(project).lint([file], against: fork)
 
-        #expect(result.findings.map(\.text) == ["Sources/Core/Renamed.swift:3:5: error: no_abort is not allowed (no_abort)"])
+        #expect(result.findings.map(\.text)
+                == ["Sources/Core/Renamed.swift:3:5: error: no_abort is not allowed (no_abort)"])
         #expect(result.older == 1)
         #expect(swiftlint.runs.last?.swiftFiles == ["Sources/App/A.swift"])       // the base folder holds the old path
         #expect(swiftlint.runs.last?.otherFiles == [".swiftlint.yml", "Sources/App/.swiftlint.yml"])
@@ -95,20 +99,22 @@ import XcdevTestSupport
         let (project, fork) = try project()
         defer { project.remove() }
         try project.write("func c() {\n    print(\"c\")\n}\n", to: "Sources/App/C.swift")
-        let result = try await linter(project).lint([ScopedFile(path: "Sources/App/C.swift", basePath: nil), changed("Sources/App/B.swift")],
-                                                    against: fork)
+        let files = [ScopedFile(path: "Sources/App/C.swift", basePath: nil), changed("Sources/App/B.swift")]
+        let result = try await linter(project).lint(files, against: fork)
         #expect(result.findings.map(\.file) == ["Sources/App/C.swift"])
         #expect(result.older == 0)
-        #expect(swiftlint.runs.count == 1)                                     // no file with findings has a base version
+        #expect(swiftlint.runs.count == 1)  // no file with findings has a base version
     }
 
     @Test func findingsComeInPathLineAndColumnOrder() async throws {
         let (project, _) = try project()
         defer { project.remove() }
         try project.write("func b() { print(1); abort(\"x\") }\nfunc c() { print(2) }\n", to: "Sources/App/B.swift")
-        let result = try await linter(project).lint([changed("Sources/App/B.swift"), changed("Sources/App/A.swift")], against: nil)
+        let files = [changed("Sources/App/B.swift"), changed("Sources/App/A.swift")]
+        let result = try await linter(project).lint(files, against: nil)
         #expect(result.findings.map { "\($0.file):\($0.line ?? 0):\($0.column ?? 0)" } == [
-            "Sources/App/A.swift:2:5", "Sources/App/B.swift:1:12", "Sources/App/B.swift:1:22", "Sources/App/B.swift:2:12",
+            "Sources/App/A.swift:2:5", "Sources/App/B.swift:1:12", "Sources/App/B.swift:1:22",
+            "Sources/App/B.swift:2:12",
         ])
     }
 
@@ -116,7 +122,8 @@ import XcdevTestSupport
     @Test func aFileThatVanishedIsLeftOut() async throws {
         let (project, fork) = try project()
         defer { project.remove() }
-        let result = try await linter(project).lint([changed("Sources/App/A.swift"), changed("Sources/App/Gone.swift")], against: fork)
+        let files = [changed("Sources/App/A.swift"), changed("Sources/App/Gone.swift")]
+        let result = try await linter(project).lint(files, against: fork)
         #expect(swiftlint.runs.first?.swiftFiles == ["Sources/App/A.swift"])
         #expect(result.findings.isEmpty && result.older == 1)
     }
@@ -126,14 +133,16 @@ import XcdevTestSupport
     @Test func aFileIsCopiedByteForByte() async throws {
         let (project, fork) = try project()
         defer { project.remove() }
-        let latin = Data([0x2F, 0x2F, 0x20, 0x63, 0x61, 0x66, 0xE9, 0x0A]) + Data("func latin() {\n    print(1)\n}\n".utf8)     // "// café" in Latin-1
+        // "// café" in Latin-1
+        let latin = Data([0x2F, 0x2F, 0x20, 0x63, 0x61, 0x66, 0xE9, 0x0A])
+            + Data("func latin() {\n    print(1)\n}\n".utf8)
         try latin.write(to: URL(fileURLWithPath: project.root + "/Sources/App/Latin.swift"))
         try project.write("func a() {\r\n    print(\"a\")\r\n}\r\n", to: "Sources/App/A.swift")
         let files = [changed("Sources/App/A.swift"), ScopedFile(path: "Sources/App/Latin.swift", basePath: nil)]
         let result = try await linter(project).lint(files, against: fork)
         #expect(swiftlint.runs.first?.bytes["Sources/App/Latin.swift"] == latin)
         #expect(swiftlint.runs.first?.texts["Sources/App/A.swift"] == "func a() {\r\n    print(\"a\")\r\n}\r\n")
-        #expect(result.findings.isEmpty && result.older == 1)                // CRLF now, LF at the base: the same finding
+        #expect(result.findings.isEmpty && result.older == 1)  // CRLF now, LF at the base: the same finding
     }
 
     /// Ctrl-C ends xcd before `lint` gets to remove its folder, so a cleanup on its `Interrupts` removes it, registered
@@ -149,8 +158,8 @@ import XcdevTestSupport
             return ProcessOutput(stdout: "[\n\n]\n")
         }
         let runner = RoutingRunner(fake: fake, realExecutables: ["git"])
-        let linter = SwiftLintLinter(tool: SwiftLintTool(runner: runner, executable: "/opt/homebrew/bin/swiftlint", args: []),
-                                     worktreeRoot: project.root, interrupts: interrupts)
+        let tool = SwiftLintTool(runner: runner, executable: "/opt/homebrew/bin/swiftlint", args: [])
+        let linter = SwiftLintLinter(tool: tool, worktreeRoot: project.root, interrupts: interrupts)
         _ = try? await linter.lint([changed("Sources/App/A.swift")], against: nil)
         #expect(goneAtOnce.value == [true])
     }
@@ -163,10 +172,12 @@ import XcdevTestSupport
         let interrupts = Interrupts(report: { _ in /* the handler's line is not what this test reads */ })
         swiftlint.install(on: fake)
         let runner = RoutingRunner(fake: fake, realExecutables: ["git"])
-        let linter = SwiftLintLinter(tool: SwiftLintTool(runner: runner, executable: "/opt/homebrew/bin/swiftlint", args: []),
-                                     worktreeRoot: project.root, interrupts: interrupts)
+        let tool = SwiftLintTool(runner: runner, executable: "/opt/homebrew/bin/swiftlint", args: [])
+        let linter = SwiftLintLinter(tool: tool, worktreeRoot: project.root, interrupts: interrupts)
         _ = interrupts.handle(SIGINT)                                        // what Ctrl-C runs, minus the exit
-        let error = await #expect(throws: XcdError.self) { _ = try await linter.lint([changed("Sources/App/A.swift")], against: nil) }
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await linter.lint([changed("Sources/App/A.swift")], against: nil)
+        }
         #expect(error?.message.hasPrefix("xcd was interrupted") == true)
         #expect(swiftlint.runs.isEmpty)
     }
@@ -188,9 +199,11 @@ import XcdevTestSupport
             return ProcessOutput(exitCode: 1, stdout: "", stderr: "Fatal error\n")
         }
         let runner = RoutingRunner(fake: fake, realExecutables: ["git"])
-        let broken = SwiftLintLinter(tool: SwiftLintTool(runner: runner, executable: "/opt/homebrew/bin/swiftlint", args: []),
-                                     worktreeRoot: project.root, interrupts: Interrupts())
-        let error = await #expect(throws: XcdError.self) { _ = try await broken.lint([changed("Sources/App/A.swift")], against: fork) }
+        let tool = SwiftLintTool(runner: runner, executable: "/opt/homebrew/bin/swiftlint", args: [])
+        let broken = SwiftLintLinter(tool: tool, worktreeRoot: project.root, interrupts: Interrupts())
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await broken.lint([changed("Sources/App/A.swift")], against: fork)
+        }
         #expect(error?.code == .subprocessFailed)
         #expect(folders.value.count == 1 && !FileManager.default.fileExists(atPath: folders.value.first ?? "/"))
     }
@@ -202,10 +215,11 @@ import XcdevTestSupport
         noisy.install(on: fake)
         try project.write("func a() {\n    print(\"a\")\n    print(\"b\")\n}\n", to: "Sources/App/A.swift")
         let runner = RoutingRunner(fake: fake, realExecutables: ["git"])
-        let linter = SwiftLintLinter(tool: SwiftLintTool(runner: runner, executable: "/opt/homebrew/bin/swiftlint", args: ["--strict"]),
-                                     worktreeRoot: project.root, interrupts: Interrupts())
+        let tool = SwiftLintTool(runner: runner, executable: "/opt/homebrew/bin/swiftlint", args: ["--strict"])
+        let linter = SwiftLintLinter(tool: tool, worktreeRoot: project.root, interrupts: Interrupts())
         let result = try await linter.lint([changed("Sources/App/A.swift")], against: fork)
         #expect(result.notes == ["warning: Unknown rule"])                     // once, though SwiftLint ran twice
-        #expect(result.transcript.components(separatedBy: "$ swiftlint lint --quiet --reporter json --no-cache --strict").count == 3)
+        let command = "$ swiftlint lint --quiet --reporter json --no-cache --strict"
+        #expect(result.transcript.components(separatedBy: command).count == 3)
     }
 }

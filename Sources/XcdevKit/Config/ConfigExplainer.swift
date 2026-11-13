@@ -49,7 +49,8 @@ public enum ConfigExplainer {
         throw XcdError(.usage, "'\(key)' is not a .xcdev.yml key",
                        next: suggestions.isEmpty
                            ? "run `xcd config explain` to list every key"
-                           : "did you mean \(suggestions.map { "`\($0)`" }.joined(separator: ", "))? `xcd config explain` lists every key")
+                           : "did you mean \(suggestions.map { "`\($0)`" }.joined(separator: ", "))? "
+                               + "`xcd config explain` lists every key")
     }
 
     /// Direct children of `key` (for sections), e.g. devices.<name> → devices.<name>.type, ….

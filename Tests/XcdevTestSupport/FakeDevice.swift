@@ -1,7 +1,8 @@
 import Foundation
 import XcdevKit
 
-/// A `DeviceDriving` for unit tests: fixed snapshots, a clock that advances only when the engine pauses, recorded gestures.
+/// A `DeviceDriving` for unit tests: fixed snapshots, a clock that advances only when the engine pauses, recorded
+/// gestures.
 public final class FakeDevice: DeviceDriving {
     public var state: AppRunState = .foreground
     public var app: SnapshotNode?
@@ -25,7 +26,8 @@ public final class FakeDevice: DeviceDriving {
     public var buttons: Set<HardwareButton> = [.home]
     /// Makes every gesture throw.
     public var failGestures = false
-    /// Element-aware calls the engine made, as "tap node:<identifier>", "focus node:<identifier>", "scroll node:<identifier> up".
+    /// Element-aware calls the engine made, as "tap node:<identifier>", "focus node:<identifier>",
+    /// "scroll node:<identifier> up".
     public var nodeEvents: [String] = []
     /// What `scroll(node:direction:)` answers: true means the device scrolled, so the engine does not drag.
     public var scrolls = false
@@ -95,13 +97,16 @@ public final class FakeDevice: DeviceDriving {
         try gesture("press \(Self.number(x)),\(Self.number(y)) \(duration)s")
     }
 
-    public func drag(from: ScreenPoint, to: ScreenPoint, duration: Double) throws {
-        try gesture("drag \(Self.number(from.x)),\(Self.number(from.y)) to \(Self.number(to.x)),\(Self.number(to.y)) \(duration)s")
+    public func drag(from start: ScreenPoint, to end: ScreenPoint, duration: Double) throws {
+        let path = "\(Self.number(start.x)),\(Self.number(start.y)) to \(Self.number(end.x)),\(Self.number(end.y))"
+        try gesture("drag \(path) \(duration)s")
     }
 
     public func typeText(_ text: String) throws { try gesture("type \(text.debugDescription)") }
 
-    public func pressKey(_ key: String, command: Bool) throws { try gesture("key \(command ? "cmd-" : "")\(key.debugDescription)") }
+    public func pressKey(_ key: String, command: Bool) throws {
+        try gesture("key \(command ? "cmd-" : "")\(key.debugDescription)")
+    }
 
     public func setPasteboard(text: String) {
         pasteboardText = text

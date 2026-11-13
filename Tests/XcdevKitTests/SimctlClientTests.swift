@@ -48,7 +48,8 @@ import XcdevTestSupport
     }
 
     @Test func bootGivesUpAfterThreeRetries() async throws {
-        fake.stub(["xcrun", "simctl", "boot"], exitCode: 149, stderr: "Unable to boot device in current state: Shutting Down")
+        fake.stub(["xcrun", "simctl", "boot"], exitCode: 149,
+                  stderr: "Unable to boot device in current state: Shutting Down")
         let client = SimctlClient(runner: fake, developerDir: nil, sleep: noSleep)
         let error = await #expect(throws: XcdError.self) { try await client.boot(udid: "U") }
         #expect(error?.code == .simulatorFailed)

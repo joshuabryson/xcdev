@@ -46,7 +46,8 @@ import Testing
         #expect(url.fragment?.names == ["anchor"])
         #expect(url.names == ["base", "id", "tab", "anchor"])
         #expect(try URLTemplate("myapp://x").items == nil)
-        #expect(try URLTemplate("myapp://x#a?b").items == nil)             // a `?` after the `#` is part of the fragment
+        // A `?` after the `#` is part of the fragment.
+        #expect(try URLTemplate("myapp://x#a?b").items == nil)
     }
 
     @Test func anItemsWholeValue() throws {
@@ -96,7 +97,8 @@ import Testing
 
     @Test func schemes() {
         #expect(LinkScheme.of("myapp://x") == "myapp")
-        #expect(LinkScheme.of("MyApp:x") == "MyApp")                        // as written: the approval needs the same spelling
+        // As written: the approval needs the same spelling.
+        #expect(LinkScheme.of("MyApp:x") == "MyApp")
         #expect(LinkScheme.of("https://example.com/a:b") == "https")
         #expect(LinkScheme.of("com.example+x-1:thing") == "com.example+x-1")
         #expect(LinkScheme.of("no scheme") == nil)

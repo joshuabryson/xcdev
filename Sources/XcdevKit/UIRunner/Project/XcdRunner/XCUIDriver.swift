@@ -65,7 +65,8 @@ final class XCUIDriver: DeviceDriving {
     private func coordinate(x: Double, y: Double) -> XCUICoordinate {
         let base = front
         let origin = base.frame.origin
-        return base.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x - Double(origin.x), dy: y - Double(origin.y)))
+        return base.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: x - Double(origin.x), dy: y - Double(origin.y)))
     }
 
     func tap(x: Double, y: Double) throws { coordinate(x: x, y: y).tap() }
@@ -76,8 +77,8 @@ final class XCUIDriver: DeviceDriving {
     func drag(from: ScreenPoint, to: ScreenPoint, duration: Double) throws {
         let distance = hypot(to.x - from.x, to.y - from.y)
         let velocity = XCUIGestureVelocity(CGFloat(distance / max(duration, 0.05)))
-        coordinate(x: from.x, y: from.y).press(forDuration: 0.05, thenDragTo: coordinate(x: to.x, y: to.y), withVelocity: velocity,
-                                               thenHoldForDuration: 0)
+        coordinate(x: from.x, y: from.y).press(forDuration: 0.05, thenDragTo: coordinate(x: to.x, y: to.y),
+                                               withVelocity: velocity, thenHoldForDuration: 0)
     }
 
     func typeText(_ text: String) throws { front.typeText(text) }
@@ -129,8 +130,9 @@ final class XCUIDriver: DeviceDriving {
     func now() -> Double { ProcessInfo.processInfo.systemUptime }
 
     static func node(_ snapshot: XCUIElementSnapshot) -> SnapshotNode {
-        SnapshotNode(elementType: Int(snapshot.elementType.rawValue), identifier: snapshot.identifier, label: snapshot.label,
-                     value: snapshot.value.map { "\($0)" }, placeholder: snapshot.placeholderValue,
+        SnapshotNode(elementType: Int(snapshot.elementType.rawValue), identifier: snapshot.identifier,
+                     label: snapshot.label, value: snapshot.value.map { "\($0)" },
+                     placeholder: snapshot.placeholderValue,
                      frame: ScreenRect(x: Double(snapshot.frame.minX), y: Double(snapshot.frame.minY),
                                        w: Double(snapshot.frame.width), h: Double(snapshot.frame.height)),
                      enabled: snapshot.isEnabled, selected: snapshot.isSelected, children: snapshot.children.map(node),
@@ -144,17 +146,20 @@ final class XCUIDriver: DeviceDriving {
     /// that is being typed into (seen on iOS 27.0, where this attribute was true on exactly that field). Nil when
     /// this Xcode's snapshots don't answer to the name, and the engine then acts as if it had never asked.
     static func keyboardFocus(_ snapshot: XCUIElementSnapshot) -> Bool? {
-        guard let object = snapshot as? NSObject, object.responds(to: NSSelectorFromString(keyboardFocusKey)) else { return nil }
+        guard let object = snapshot as? NSObject, object.responds(to: NSSelectorFromString(keyboardFocusKey)) else {
+            return nil
+        }
         return object.value(forKey: keyboardFocusKey) as? Bool
     }
 
     /// Whether `ElementRole`'s numbers match this Xcode's element types.
     static var rolesVerified: Bool {
         let expected: [(XCUIElement.ElementType, String)] = [
-            (.application, "application"), (.window, "window"), (.alert, "alert"), (.button, "button"), (.keyboard, "keyboard"),
-            (.key, "key"), (.switch, "switch"), (.link, "link"), (.image, "image"), (.searchField, "searchField"),
-            (.staticText, "text"), (.textField, "textField"), (.secureTextField, "secureTextField"), (.textView, "textView"),
-            (.cell, "cell"), (.tab, "tab"), (.other, "other"),
+            (.application, "application"), (.window, "window"), (.alert, "alert"), (.button, "button"),
+            (.keyboard, "keyboard"), (.key, "key"), (.switch, "switch"), (.link, "link"), (.image, "image"),
+            (.searchField, "searchField"), (.staticText, "text"), (.textField, "textField"),
+            (.secureTextField, "secureTextField"), (.textView, "textView"), (.cell, "cell"), (.tab, "tab"),
+            (.other, "other"),
         ]
         return expected.allSatisfy { ElementRole.name(for: Int($0.0.rawValue)) == $0.1 }
     }

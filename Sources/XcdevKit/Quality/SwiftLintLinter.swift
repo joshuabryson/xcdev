@@ -34,13 +34,15 @@ public struct SwiftLintLinter: Sendable {
         let current = try await run(on: contents)
         let found = Dictionary(grouping: current.findings, by: \.file)
         guard let forkPoint else {
-            return Result(findings: Self.ordered(current.findings), older: 0, notes: current.notes, transcript: current.transcript)
+            return Result(findings: Self.ordered(current.findings), older: 0, notes: current.notes,
+                          transcript: current.transcript)
         }
         let based = files.filter { found[$0.path] != nil && $0.basePath != nil }
         let base = try await lintBase(of: based, at: forkPoint)
         let fresh = files.flatMap { file -> [LintFinding] in
             guard let findings = found[file.path], let data = contents[file.path] else { return [] }
-            return FindingComparison.newFindings(in: FileFindings(text: Self.text(data), findings: findings), against: base.versions[file.path])
+            let today = FileFindings(text: Self.text(data), findings: findings)
+            return FindingComparison.newFindings(in: today, against: base.versions[file.path])
         }
         return Result(findings: Self.ordered(fresh), older: current.findings.count - fresh.count, notes: current.notes,
                       transcript: current.transcript + base.transcript)
@@ -48,7 +50,8 @@ public struct SwiftLintLinter: Sendable {
 
     /// The base versions of `files`, each linted as it was at `forkPoint`, keyed by the file's path today. A file git
     /// says is not there has no version, so all of its findings count as new. Any other failure of git's is thrown.
-    func lintBase(of files: [ScopedFile], at forkPoint: String) async throws -> (versions: [String: FileFindings], transcript: String) {
+    func lintBase(of files: [ScopedFile],
+                  at forkPoint: String) async throws -> (versions: [String: FileFindings], transcript: String) {
         var contents: [String: Data] = [:]
         for file in files {
             guard let path = file.basePath else { continue }
@@ -85,7 +88,8 @@ public struct SwiftLintLinter: Sendable {
     /// that is on disk, `path '<path>' exists on disk, but not in '<commit>'`.
     static func isNotThere(_ shown: ProcessOutput) -> Bool {
         let said = shown.stderrString
-        return shown.exitCode == 128 && (said.contains("' does not exist in '") || said.contains("' exists on disk, but not in '"))
+        return shown.exitCode == 128
+            && (said.contains("' does not exist in '") || said.contains("' exists on disk, but not in '"))
     }
 
     /// A file's text, for telling one line from another. Bytes that are not UTF-8 are replaced: SwiftLint reports
@@ -95,6 +99,8 @@ public struct SwiftLintLinter: Sendable {
     }
 
     static func ordered(_ findings: [LintFinding]) -> [LintFinding] {
-        findings.sorted { ($0.file, $0.line ?? 0, $0.column ?? 0, $0.rule) < ($1.file, $1.line ?? 0, $1.column ?? 0, $1.rule) }
+        findings.sorted {
+            ($0.file, $0.line ?? 0, $0.column ?? 0, $0.rule) < ($1.file, $1.line ?? 0, $1.column ?? 0, $1.rule)
+        }
     }
 }

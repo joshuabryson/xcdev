@@ -17,17 +17,24 @@ public struct CoreSimulatorCheck: DoctorCheck {
         guard env.catalog == nil else { return [] }
         let reason = env.catalogError ?? "no output"
         guard let failure = env.catalogFailure, Self.isCoreSimulatorFailure(failure) else {
-            return [DoctorProblem(check: id, message: "simctl couldn't list simulators: \(reason)",
-                                  next: "run `xcrun simctl list` to see the error, and check `xcode-select -p` points at an installed Xcode")]
+            let next = "run `xcrun simctl list` to see the error, and check `xcode-select -p` points at an "
+                + "installed Xcode"
+            return [DoctorProblem(check: id, message: "simctl couldn't list simulators: \(reason)", next: next)]
         }
-        return [DoctorProblem(check: id, message: "CoreSimulator didn't answer `simctl list`: \(reason)",
-                              action: .restartCoreSimulator, fix: "restart the CoreSimulator service; every booted simulator on this Mac shuts down",
-                              next: "if it still fails, ask the user to quit Device Hub (Simulator.app before Xcode 27) and Xcode, or to restart the Mac: either shuts down every booted simulator on this Mac, other agents' too")]
+        let problem = DoctorProblem(check: id, message: "CoreSimulator didn't answer `simctl list`: \(reason)",
+                                    action: .restartCoreSimulator,
+                                    fix: "restart the CoreSimulator service; every booted simulator on this Mac "
+                                        + "shuts down",
+                                    next: "if it still fails, ask the user to quit Device Hub (Simulator.app before "
+                                        + "Xcode 27) and Xcode, or to restart the Mac: either shuts down every booted "
+                                        + "simulator on this Mac, other agents' too")
+        return [problem]
     }
 
     public func fix(_ problem: DoctorProblem, _ env: DoctorEnvironment) async throws {
-        _ = try? await env.runner.run(Invocation("/usr/bin/pkill", ["-9", "-f", "com.apple.CoreSimulator.CoreSimulatorService"],
-                                                 timeout: .seconds(10)))
+        let invocation = Invocation("/usr/bin/pkill", ["-9", "-f", "com.apple.CoreSimulator.CoreSimulatorService"],
+                                    timeout: .seconds(10))
+        _ = try? await env.runner.run(invocation)
         _ = try await Self.listCatalog(env.simctl)
     }
 
@@ -59,8 +66,10 @@ public struct CoreSimulatorCheck: DoctorCheck {
         let stderr = error.details.filter { !$0.hasPrefix("command: ") && !$0.hasPrefix("exit: ") }
             .joined(separator: "\n").lowercased()
         if stderr.contains("xcrun: error:") { return false }
-        let markers = ["coresimulator", "device set", "nsmacherrordomain", "mach error",
-                       "connection became invalid", "connection invalid", "connection interrupted", "invalidated"]
+        let markers = [
+            "coresimulator", "device set", "nsmacherrordomain", "mach error",
+            "connection became invalid", "connection invalid", "connection interrupted", "invalidated",
+        ]
         return markers.contains { stderr.contains($0) }
     }
 }
@@ -83,12 +92,14 @@ public struct TemplatesCheck: DoctorCheck {
             let label = "\(template.name) (\(template.udid))"
             if !seen.insert(template.name).inserted {
                 problems.append(template.state == "Shutdown"
-                    ? DoctorProblem(check: id, message: "\(label) is a duplicate template", action: .deleteSimulator, fix: "delete it",
-                                    subject: template.udid)
+                    ? DoctorProblem(check: id, message: "\(label) is a duplicate template", action: .deleteSimulator,
+                                    fix: "delete it", subject: template.udid)
                     : booted(template, "\(label) is a duplicate template, and it is \(template.state)"))
             } else if !template.isAvailable {
-                problems.append(DoctorProblem(check: id, message: "\(label) is unavailable; its runtime may have been removed",
-                                              action: .deleteSimulator, fix: "delete it; it is re-created when next needed",
+                problems.append(DoctorProblem(check: id,
+                                              message: "\(label) is unavailable; its runtime may have been removed",
+                                              action: .deleteSimulator,
+                                              fix: "delete it; it is re-created when next needed",
                                               subject: template.udid))
             } else if template.state != "Shutdown" {
                 problems.append(booted(template, "\(label) is \(template.state); clones need a shut-down template"))
@@ -99,7 +110,8 @@ public struct TemplatesCheck: DoctorCheck {
 
     func booted(_ template: SimDevice, _ message: String) -> DoctorProblem {
         DoctorProblem(check: id, message: message,
-                      next: "xcd never boots a template, so someone else did: ask the user before shutting it down (`xcrun simctl shutdown \(template.udid)`)",
+                      next: "xcd never boots a template, so someone else did: ask the user before shutting it down "
+                          + "(`xcrun simctl shutdown \(template.udid)`)",
                       subject: template.udid)
     }
 
@@ -131,28 +143,34 @@ public struct StuckClonesCheck: DoctorCheck {
         let recorded = env.recordedClones
         let clones = catalog.devices.filter { recorded.contains($0.udid) && Self.busyOwner(of: $0.udid, env) == nil }
         var problems = clones.filter { !$0.isAvailable }.map { device in
-            DoctorProblem(check: id, message: "\(device.name) (\(device.udid)) is unavailable; its runtime may have been removed",
-                          action: .deleteSimulator, fix: "delete it; it is cloned again on next use", subject: device.udid,
-                          projectRoot: Self.recorder(of: device.udid, env)?.projectRoot)
+            DoctorProblem(check: id, message: "\(device.name) (\(device.udid)) is unavailable; its runtime may have "
+                              + "been removed",
+                          action: .deleteSimulator, fix: "delete it; it is cloned again on next use",
+                          subject: device.udid, projectRoot: Self.recorder(of: device.udid, env)?.projectRoot)
         }
         let settling = clones.filter {
-            $0.isAvailable && Self.transient.contains($0.state) && (Self.waitsToSee($0.udid, env) || $0.state != "Booting")
+            $0.isAvailable && Self.transient.contains($0.state)
+                && (Self.waitsToSee($0.udid, env) || $0.state != "Booting")
         }
         guard !settling.isEmpty else { return problems }
         try? await env.sleep(patience)
         let later = (try? await env.simctl.catalog()) ?? catalog
         for device in settling {
             guard let now = later.device(udid: device.udid), Self.transient.contains(now.state) else { continue }
-            problems.append(DoctorProblem(check: id, message: "\(device.name) (\(device.udid)) is stuck in \(now.state)",
+            problems.append(DoctorProblem(check: id,
+                                          message: "\(device.name) (\(device.udid)) is stuck in \(now.state)",
                                           action: .shutDownSimulator,
-                                          fix: "if it is still stuck in \(Self.settleMinutes) minutes, shut it down, or delete it if that fails (it is cloned again on next use)",
-                                          subject: device.udid, projectRoot: Self.recorder(of: device.udid, env)?.projectRoot))
+                                          fix: "if it is still stuck in \(Self.settleMinutes) minutes, shut it down, "
+                                              + "or delete it if that fails (it is cloned again on next use)",
+                                          subject: device.udid,
+                                          projectRoot: Self.recorder(of: device.udid, env)?.projectRoot))
         }
         return problems
     }
 
     /// Clones of busy worktrees that would otherwise be problems, and the clones still booting that `--fix` does not
-    /// wait on: all of them without `--fix`, and under it those of another project, or when doctor could not locate its own.
+    /// wait on: all of them without `--fix`, and under it those of another project, or when doctor could not locate
+    /// its own.
     public func inProgress(_ env: DoctorEnvironment) -> [String] {
         guard let catalog = env.catalog else { return [] }
         let recorded = env.recordedClones
@@ -161,10 +179,12 @@ public struct StuckClonesCheck: DoctorCheck {
             if let owner = Self.busyOwner(of: device.udid, env) {
                 guard !device.isAvailable || Self.transient.contains(device.state) else { return nil }
                 let state = device.isAvailable ? device.state : "unavailable"
-                return "\(label) is \(state) while \(owner.project)/\(owner.name) is being created or removed by another xcd; left alone"
+                return "\(label) is \(state) while \(owner.project)/\(owner.name) is being created or removed by "
+                    + "another xcd; left alone"
             }
             guard !Self.waitsToSee(device.udid, env), device.isAvailable, device.state == "Booting" else { return nil }
-            return "\(label) is Booting, which can take a few minutes; `--fix` shuts it down if it is still booting after \(Self.settleMinutes) minutes"
+            return "\(label) is Booting, which can take a few minutes; `--fix` shuts it down if it is still booting "
+                + "after \(Self.settleMinutes) minutes"
         }
     }
 
@@ -195,7 +215,8 @@ public struct StuckClonesCheck: DoctorCheck {
         guard let udid = problem.subject else { return }
         if problem.action == .shutDownSimulator {
             try await waitWhileTransient(udid, env)
-            let out = try await env.runner.run(.xcrun(["simctl", "shutdown", udid], developerDir: nil, timeout: .seconds(60)))
+            let out = try await env.runner.run(.xcrun(["simctl", "shutdown", udid], developerDir: nil,
+                                                      timeout: .seconds(60)))
             if out.succeeded || out.stderrString.contains("current state: Shutdown") { return }
         }
         try await env.simctl.delete(udid: udid)

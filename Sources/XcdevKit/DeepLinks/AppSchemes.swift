@@ -8,7 +8,9 @@ public enum AppSchemes {
         // An iOS app keeps its Info.plist at the top of the bundle; a Mac app keeps it under Contents.
         let path = product.path + (product.isMac ? "/Contents/Info.plist" : "/Info.plist")
         guard let data = FileManager.default.contents(atPath: path),
-              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return nil }
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
+            return nil
+        }
         let types = plist["CFBundleURLTypes"] as? [[String: Any]] ?? []
         return types.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
     }

@@ -18,7 +18,8 @@ public struct ScopePaths: Sendable, Equatable {
         prefixes = try paths.map { path in
             let full = Paths.canonical(path.hasPrefix("/") ? path : start + "/" + path)
             guard full == root || full.hasPrefix(root + "/") else {
-                throw XcdError(.usage, "'\(path)' is outside this worktree", next: "name files or folders inside \(root)")
+                throw XcdError(.usage, "'\(path)' is outside this worktree",
+                               next: "name files or folders inside \(root)")
             }
             guard (try? URL(fileURLWithPath: full).checkResourceIsReachable()) == true else {
                 throw XcdError(.usage, "'\(path)' does not exist", next: "name files or folders inside \(root)")

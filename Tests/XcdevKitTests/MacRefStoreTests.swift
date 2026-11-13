@@ -9,7 +9,8 @@ import Testing
         defer { try? FileManager.default.removeItem(atPath: paths.root) }
         let file = MacRefStore.file(paths, device: "mac")
         #expect(MacRefStore.load(file) == MacRefs(refs: [:], lastRef: 0))
-        let refs = MacRefs(refs: ["e3": RefSignature(role: "button", identifier: "go", label: "Go", path: [2, 0, 9, 1], source: .app)], lastRef: 3)
+        let signature = RefSignature(role: "button", identifier: "go", label: "Go", path: [2, 0, 9, 1], source: .app)
+        let refs = MacRefs(refs: ["e3": signature], lastRef: 3)
         try MacRefStore.save(refs, to: file)
         #expect(MacRefStore.load(file) == refs && file.hasSuffix("/.xcdev/ui-mac-mac.json"))
     }
@@ -28,13 +29,15 @@ import Testing
         defer { try? FileManager.default.removeItem(atPath: paths.root) }
         let nested = paths.stateDirectory + "/logs/ui-mac-deep.json"
         let other = paths.stateDirectory + "/worktree.json"
-        try FileManager.default.createDirectory(atPath: paths.stateDirectory + "/logs", withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: paths.stateDirectory + "/logs",
+                                                withIntermediateDirectories: true)
         try Data("{}".utf8).write(to: URL(fileURLWithPath: nested))
         try Data("{}".utf8).write(to: URL(fileURLWithPath: other))
         try MacRefStore.save(MacRefs(refs: [:], lastRef: 2), to: MacRefStore.file(paths, device: "mac"))
         MacRefStore.forgetAll(in: paths)
         #expect(!FileManager.default.fileExists(atPath: MacRefStore.file(paths, device: "mac")))
         #expect(FileManager.default.fileExists(atPath: nested) && FileManager.default.fileExists(atPath: other))
-        #expect(Disk.names(in: paths.stateDirectory) == ["logs", "worktree.json"] && Disk.names(in: paths.root + "/nothing").isEmpty)
+        #expect(Disk.names(in: paths.stateDirectory) == ["logs", "worktree.json"]
+                && Disk.names(in: paths.root + "/nothing").isEmpty)
     }
 }

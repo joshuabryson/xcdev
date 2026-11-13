@@ -40,9 +40,11 @@ public struct KnownWarnings: Sendable, Equatable {
     /// recorded, and not already among this build's.
     static func earlierWarnings(_ sight: WarningSight, record: WarningRecord) -> [Diagnostic] {
         let mine = WarningRecord.byFile(sight.warnings)
-        return record.files.keys.sorted().filter { !sight.compiled.contains($0) && record.isCurrent($0) }.flatMap { path in
+        let kept = record.files.keys.sorted().filter { !sight.compiled.contains($0) && record.isCurrent($0) }
+        return kept.flatMap { path in
             (record.files[path]?.warnings ?? []).filter { !(mine[path] ?? []).contains($0) }.map { warning in
-                var diagnostic = Diagnostic(.warning, warning.message, file: path, line: warning.line, column: warning.column)
+                var diagnostic = Diagnostic(.warning, warning.message, file: path, line: warning.line,
+                                            column: warning.column)
                 diagnostic.earlier = true
                 return diagnostic
             }
@@ -54,7 +56,8 @@ public struct KnownWarnings: Sendable, Equatable {
     func listing(all listAll: Bool) -> [String] {
         let shown = listAll ? all : changed ?? []
         let earlier = shown.filter { $0.earlier == true }.map(\.text)
-        return shown.filter { $0.earlier != true }.map(\.text) + (earlier.isEmpty ? [] : ["from earlier builds:"] + earlier)
+        return shown.filter { $0.earlier != true }.map(\.text)
+            + (earlier.isEmpty ? [] : ["from earlier builds:"] + earlier)
     }
 
     /// "2 warnings in the files you changed (1 from an earlier build), 41 in other files (xcd build --warnings)", after
@@ -69,9 +72,12 @@ public struct KnownWarnings: Sendable, Equatable {
         let earlier = changed.filter { $0.earlier == true }.count
         var parts: [String] = []
         if !changed.isEmpty {
-            parts.append(Self.plural(changed.count, "warning") + " in the files you changed" + (earlier > 0 ? " (\(earlier) from an earlier build)" : ""))
+            parts.append(Self.plural(changed.count, "warning") + " in the files you changed"
+                         + (earlier > 0 ? " (\(earlier) from an earlier build)" : ""))
         }
-        if other > 0 { parts.append((changed.isEmpty ? Self.plural(other, "warning") : "\(other)") + " in other files" + hint) }
+        if other > 0 {
+            parts.append((changed.isEmpty ? Self.plural(other, "warning") : "\(other)") + " in other files" + hint)
+        }
         return prefix + parts.joined(separator: ", ")
     }
 
@@ -105,14 +111,16 @@ protocol ShowsWarnings {
 
 extension ShowsWarnings {
     var known: KnownWarnings {
-        KnownWarnings(count: warningCount, changed: changedFileWarnings, unknown: unknownChangedFiles ?? [], all: warnings ?? [])
+        KnownWarnings(count: warningCount, changed: changedFileWarnings, unknown: unknownChangedFiles ?? [],
+                      all: warnings ?? [])
     }
 
     /// The warnings, their count, and the touched files whose warnings are not known. `errors` is the count of a
     /// build's errors when it failed, and `more` the command that lists every warning.
     func shownWarnings(errors: Int?, more: String) -> [String] {
         let listedAll = warnings != nil
-        return known.listing(all: listedAll) + [known.countLine(errors: errors, more: more, listedAll: listedAll), known.unknownLine].compactMap { $0 }
+        let countLine = known.countLine(errors: errors, more: more, listedAll: listedAll)
+        return known.listing(all: listedAll) + [countLine, known.unknownLine].compactMap { $0 }
     }
 
     mutating func take(_ known: KnownWarnings) {

@@ -68,7 +68,8 @@ import Testing
         let item = try #require(config.routes["item"])
         #expect(item.kinds == [.url] && item.expect == "id:item-detail")
         #expect(item.allParams["id"]?.isRequired == true)
-        #expect(item.allParams["tab"] == RouteParam(description: "Which tab to show", optional: true, values: ["notes", "preview"]))
+        #expect(item.allParams["tab"]
+                == RouteParam(description: "Which tab to show", optional: true, values: ["notes", "preview"]))
         let onboarding = try #require(config.routes["onboarding"])
         #expect(onboarding.kinds == [.launch] && onboarding.preset == "fresh-install")
         #expect(onboarding.launch?.args == ["-startRoute", "onboarding/{step}"])
@@ -87,20 +88,24 @@ import Testing
 
     /// `.xcdev.local.yml` points every route at another host by overriding one var.
     @Test func theLocalFileOverridesAVar() throws {
-        let config = try ConfigLoader.parse(main: Self.example, local: "deeplinks:\n  vars:\n    base: \"sampleapp-dev://local\"\n")
+        let config = try ConfigLoader.parse(main: Self.example,
+                                            local: "deeplinks:\n  vars:\n    base: \"sampleapp-dev://local\"\n")
         #expect(config.linkVars["base"] == "sampleapp-dev://local")
         #expect(config.routes.count == 4)
     }
 
     @Test func structuralMistakesNameTheKey() {
         #expect(issues("    a: { url: \"x://y\" }") == ["deeplinks.routes.a.description: is required"])
-        #expect(issues("    a: { description: d, url: \"x://y\", push: {} }")
-                == ["deeplinks.routes.a.push: is reserved for links carried in a push notification, which this version of xcd does not support yet"])
+        #expect(issues("    a: { description: d, url: \"x://y\", push: {} }") == [
+            "deeplinks.routes.a.push: is reserved for links carried in a push notification, "
+                + "which this version of xcd does not support yet",
+        ])
         #expect(issues("    a: { description: d, url: \"x://y\", exspect: \"id:a\" }")
                 == ["deeplinks.routes.a.exspect: unknown key (did you mean 'expect'?)"])
         #expect(issues("    a: { description: d, url: \"x://y?t={t}\", params: { t: { optional: maybe } } }")
                 == ["deeplinks.routes.a.params.t.optional: expected true or false"])
-        #expect(issues("    a: { description: d, launch: { args: \"-x\" } }") == ["deeplinks.routes.a.launch.args: expected a list of strings"])
+        #expect(issues("    a: { description: d, launch: { args: \"-x\" } }")
+                == ["deeplinks.routes.a.launch.args: expected a list of strings"])
     }
 
     /// A name made of digits is allowed, quoted or not. (Quoted, the YAML decoder alone would not find the key.)
@@ -123,13 +128,15 @@ import Testing
         let pushed = #expect(throws: XcdError.self) { try ConfigExplainer.explain("deeplinks.routes.item.push") }
         #expect(pushed?.code == .usage)
 
-        let root = try #require(try JSONSerialization.jsonObject(with: Data(JSONSchemaWriter.write().utf8)) as? [String: Any])
+        let schema = Data(JSONSchemaWriter.write().utf8)
+        let root = try #require(try JSONSerialization.jsonObject(with: schema) as? [String: Any])
         let properties = try #require(root["properties"] as? [String: Any])
         let deeplinks = try #require(properties["deeplinks"] as? [String: Any])
         let routes = try #require((deeplinks["properties"] as? [String: Any])?["routes"] as? [String: Any])
         let route = try #require(routes["additionalProperties"] as? [String: Any])
         let fields = try #require(route["properties"] as? [String: Any])
-        #expect(fields.keys.sorted() == ["description", "expect", "launch", "params", "preset", "run", "timeout", "url"])
+        #expect(fields.keys.sorted()
+                == ["description", "expect", "launch", "params", "preset", "run", "timeout", "url"])
         #expect(route["required"] as? [String] == ["description"])
         let param = try #require((fields["params"] as? [String: Any])?["additionalProperties"] as? [String: Any])
         let optional = try #require((param["properties"] as? [String: Any])?["optional"] as? [String: Any])
@@ -149,8 +156,10 @@ extension DeepLinksConfigTests {
     }
 
     @Test func namesFollowTheRules() {
-        #expect(issues("    \"a:b\": { description: d, run: ./a.sh }")
-                == ["deeplinks.routes.a:b: 'a:b' is not a valid route name (segments of letters, digits, '.', '_' and '-', joined by '/')"])
+        #expect(issues("    \"a:b\": { description: d, run: ./a.sh }") == [
+            "deeplinks.routes.a:b: 'a:b' is not a valid route name "
+                + "(segments of letters, digits, '.', '_' and '-', joined by '/')",
+        ])
         for bad in ["a b", "a=b", "/a", "a/", "a//b", "-a", "a/-b"] {
             #expect(issues("    \"\(bad)\": { description: d, run: ./a.sh }").count == 1, "\(bad) was accepted")
         }
@@ -158,11 +167,15 @@ extension DeepLinksConfigTests {
             #expect(issues("    \"\(good)\": { description: d, run: ./a.sh }").isEmpty, "\(good) was refused")
         }
         #expect(issues("    a: { description: d, run: ./a.sh, params: { 1st: {}, a-b: {} } }") == [
-            "deeplinks.routes.a.params.1st: '1st' is not a valid parameter name (a letter, then letters, digits, and '_')",
-            "deeplinks.routes.a.params.a-b: 'a-b' is not a valid parameter name (a letter, then letters, digits, and '_')",
+            "deeplinks.routes.a.params.1st: '1st' is not a valid parameter name "
+                + "(a letter, then letters, digits, and '_')",
+            "deeplinks.routes.a.params.a-b: 'a-b' is not a valid parameter name "
+                + "(a letter, then letters, digits, and '_')",
         ])
-        #expect(issues("    a: { description: d, run: ./a.sh }", vars: " my-host: x ")
-                == ["deeplinks.vars.my-host: 'my-host' is not a valid var name (a letter, then letters, digits, and '_')"])
+        #expect(issues("    a: { description: d, run: ./a.sh }", vars: " my-host: x ") == [
+            "deeplinks.vars.my-host: 'my-host' is not a valid var name "
+                + "(a letter, then letters, digits, and '_')",
+        ])
     }
 
     @Test func placeholdersMustBeKnownAndClosed() {
@@ -186,7 +199,8 @@ extension DeepLinksConfigTests {
                 == ["deeplinks.routes.a.params.id: is not used by any placeholder"])
         #expect(issues("    a: { description: d, launch: { args: [\"-x\"] }, params: { id: {} } }")
                 == ["deeplinks.routes.a.params.id: is not used by any placeholder"])
-        #expect(issues("    a: { description: d, url: \"x://y\", expect: \"label~{title}\", params: { title: {} } }").isEmpty)
+        #expect(issues("    a: { description: d, url: \"x://y\", expect: \"label~{title}\", "
+                       + "params: { title: {} } }").isEmpty)
         #expect(issues("    a: { description: d, run: ./a.sh, params: { id: {} } }").isEmpty)
     }
 
@@ -209,7 +223,8 @@ extension DeepLinksConfigTests {
                 == ["deeplinks.routes.a.params.t.values: must not be empty"])
         #expect(issues("    a: { description: d, url: \"x://y?t={t}\", params: { t: { values: [a, b], default: c } } }")
                 == ["deeplinks.routes.a.params.t.default: 'c' is not one of values: a, b"])
-        #expect(issues("    a: { description: d, url: \"x://y?t={t}\", params: { t: { values: [1, 2], default: 2, optional: false } } }").isEmpty)
+        #expect(issues("    a: { description: d, url: \"x://y?t={t}\", "
+                       + "params: { t: { values: [1, 2], default: 2, optional: false } } }").isEmpty)
     }
 
     @Test func anOptionalParameterIsOnlyAWholeQueryValue() {
@@ -221,10 +236,15 @@ extension DeepLinksConfigTests {
                 == ["deeplinks.routes.a.params.t: \(message)"])
         #expect(issues("    a: { description: d, url: \"x://y#{t}\", params: { t: { optional: true } } }")
                 == ["deeplinks.routes.a.params.t: \(message)"])
-        #expect(issues("    a: { description: d, launch: { args: [\"{t}\"] }, params: { t: { optional: true } } }")
-                == ["deeplinks.routes.a.params.t: is optional, which a launch route does not allow: give it a default, or leave it required"])
-        #expect(issues("    a: { description: d, url: \"x://y?t={t}\", expect: \"label~{t}\", params: { t: { optional: true } } }")
-                == ["deeplinks.routes.a.expect: uses {t}, which is optional; expect may only use parameters that always have a value"])
+        #expect(issues("    a: { description: d, launch: { args: [\"{t}\"] }, params: { t: { optional: true } } }") == [
+            "deeplinks.routes.a.params.t: is optional, which a launch route does not allow: "
+                + "give it a default, or leave it required",
+        ])
+        #expect(issues("    a: { description: d, url: \"x://y?t={t}\", expect: \"label~{t}\", "
+                       + "params: { t: { optional: true } } }") == [
+            "deeplinks.routes.a.expect: uses {t}, which is optional; "
+                + "expect may only use parameters that always have a value",
+        ])
         #expect(issues("    a: { description: d, run: ./a.sh, params: { t: { optional: true } } }").isEmpty)
     }
 
@@ -237,23 +257,30 @@ extension DeepLinksConfigTests {
     @Test func aURLNeedsASchemeThatNoParameterSupplies() {
         let message = "has no scheme (like myapp: or https:) once its vars are filled in; a parameter cannot supply it"
         #expect(issues("    a: { description: d, url: \"/settings\" }") == ["deeplinks.routes.a.url: \(message)"])
-        #expect(issues("    a: { description: d, url: \"{base}/settings\" }", vars: " base: \"host/path\" ") == ["deeplinks.routes.a.url: \(message)"])
-        #expect(issues("    a: { description: d, url: \"{s}://settings\", params: { s: {} } }") == ["deeplinks.routes.a.url: \(message)"])
-        #expect(issues("    a: { description: d, url: \"{base}/settings\" }", vars: " base: \"https://example.com\" ").isEmpty)
+        #expect(issues("    a: { description: d, url: \"{base}/settings\" }", vars: " base: \"host/path\" ")
+                == ["deeplinks.routes.a.url: \(message)"])
+        #expect(issues("    a: { description: d, url: \"{s}://settings\", params: { s: {} } }")
+                == ["deeplinks.routes.a.url: \(message)"])
+        #expect(issues("    a: { description: d, url: \"{base}/settings\" }",
+                       vars: " base: \"https://example.com\" ").isEmpty)
     }
 
     @Test func presetTimeoutAndExpect() {
-        #expect(issues("    a: { description: d, url: \"x://y\", preset: nope }") == ["deeplinks.routes.a.preset: 'nope' is not a key under presets"])
+        #expect(issues("    a: { description: d, url: \"x://y\", preset: nope }")
+                == ["deeplinks.routes.a.preset: 'nope' is not a key under presets"])
         #expect(issues("    a: { description: d, url: \"x://y\", preset: fresh }").isEmpty)
         #expect(issues("    a: { description: d, run: ./a.sh, preset: fresh }")
                 == ["deeplinks.routes.a.preset: is not allowed on a run route: its script starts the app itself"])
-        #expect(issues("    a: { description: d, url: \"x://y\", timeout: 1m }") == ["deeplinks.routes.a.timeout: only applies to a run route"])
+        #expect(issues("    a: { description: d, url: \"x://y\", timeout: 1m }")
+                == ["deeplinks.routes.a.timeout: only applies to a run route"])
         #expect(issues("    a: { description: d, run: ./a.sh, timeout: soon }")
                 == ["deeplinks.routes.a.timeout: 'soon' is not a duration like \"30s\", \"5m\", or \"1h\""])
         #expect(issues("    a: { description: d, run: ./a.sh, timeout: 90s }").isEmpty)
         for bad in ["item-detail", "ref:e3", "e3", "@10,20", "id:", "label"] {
-            #expect(issues("    a: { description: d, url: \"x://y\", expect: \"\(bad)\" }")
-                    == ["deeplinks.routes.a.expect: '\(bad)' is not an `id:<identifier>`, `label:<text>`, or `label~<part>` target"])
+            #expect(issues("    a: { description: d, url: \"x://y\", expect: \"\(bad)\" }") == [
+                "deeplinks.routes.a.expect: '\(bad)' is not an `id:<identifier>`, `label:<text>`, "
+                    + "or `label~<part>` target",
+            ])
         }
         for good in ["id:item-detail", "label:Settings", "label~Step"] {
             #expect(issues("    a: { description: d, url: \"x://y\", expect: \"\(good)\" }").isEmpty)
@@ -267,7 +294,8 @@ extension DeepLinksConfigTests {
             a: { description: d, url: "nope", params: { id: {} } }
         """)
         #expect(found == [
-            "deeplinks.routes.a.url: has no scheme (like myapp: or https:) once its vars are filled in; a parameter cannot supply it",
+            "deeplinks.routes.a.url: has no scheme (like myapp: or https:) once its vars are filled in; "
+                + "a parameter cannot supply it",
             "deeplinks.routes.a.params.id: is not used by any placeholder",
             "deeplinks.routes.b: needs one of url, launch, or run",
         ])

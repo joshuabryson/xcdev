@@ -6,11 +6,11 @@ public enum DurationText {
     private static let longest: Double = 7 * 24 * 3600
 
     public static func parse(_ text: String) -> Duration? {
-        let s = text.trimmingCharacters(in: .whitespaces).lowercased()
-        var number = s
+        let normalized = text.trimmingCharacters(in: .whitespaces).lowercased()
+        var number = normalized
         var scale = 1.0
-        if let unit = units.first(where: { s.hasSuffix($0.suffix) }) {
-            number = String(s.dropLast(unit.suffix.count))
+        if let unit = units.first(where: { normalized.hasSuffix($0.suffix) }) {
+            number = String(normalized.dropLast(unit.suffix.count))
             scale = unit.seconds
         }
         guard let value = Double(number), value.isFinite else { return nil }

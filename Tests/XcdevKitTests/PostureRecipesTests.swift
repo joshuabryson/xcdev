@@ -11,24 +11,29 @@ import Testing
     func store(override: String?) throws -> (PostureRecipeStore, String) {
         let home = NSTemporaryDirectory() + "xcd-recipes-\(UUID().uuidString)"
         try FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: true)
-        if let override { try override.write(toFile: home + "/posture-recipes.json", atomically: true, encoding: .utf8) }
+        if let override {
+            try override.write(toFile: home + "/posture-recipes.json", atomically: true, encoding: .utf8)
+        }
         return (PostureRecipeStore(globalPaths: GlobalPaths(base: home)), home)
     }
 
     func entry(xcode: String?, runtime: String?, feature: String) -> String {
         """
         { \(xcode.map { "\"xcode\": \"\($0)\"," } ?? "") \(runtime.map { "\"runtime\": \"\($0)\"," } ?? "")
-          "feature": "\(feature)", "messageType": "IndigoVendorDefinedEvent", "usagePage": 65377, "usage": 91, "version": 0,
+          "feature": "\(feature)", "messageType": "IndigoVendorDefinedEvent", \
+        "usagePage": 65377, "usage": 91, "version": 0,
           "provider": "com.apple.Virtualization.VirtualMachines",
           "hinge": { "source": "hinge-slider-control", "type": "range" },
           "orientation": { "source": "orientation-picker-control", "type": "enum",
-                           "values": { "portrait": "portrait", "landscape-left": "landscape-left", "landscape-right": "landscape-right" } } }
+                           "values": { "portrait": "portrait", "landscape-left": "landscape-left", \
+        "landscape-right": "landscape-right" } } }
         """
     }
 
     func file(_ entries: [String], foldables: [String] = []) -> String {
         let types = foldables.map { "\"\($0)\"" }.joined(separator: ", ")
-        return "{ \"version\": 1, \"foldableDeviceTypes\": [\(types)], \"direct\": [\(entries.joined(separator: ","))] }"
+        return "{ \"version\": 1, \"foldableDeviceTypes\": [\(types)], "
+            + "\"direct\": [\(entries.joined(separator: ","))] }"
     }
 
     @Test func theBuiltInRecipesNameTheDuoAndTheVerifiedStrings() {
@@ -46,7 +51,8 @@ import Testing
         #expect(direct?.orientation.values["landscape-left"] == "landscape-left")
         #expect(direct?.supports(.portrait) == true && direct?.supports(.portraitUpsideDown) == false)
         #expect(direct?.unsupported(.portraitUpsideDown).code == .platformUnsupported)
-        #expect(direct?.unsupported(.portraitUpsideDown).next == "use one of: landscape-left, landscape-right, portrait")
+        #expect(direct?.unsupported(.portraitUpsideDown).next
+                == "use one of: landscape-left, landscape-right, portrait")
     }
 
     @Test func theBuiltInEntryNeedsXcode27Point1AndTheRuntimeToMatch() {
@@ -88,10 +94,13 @@ import Testing
     }
 
     @Test func aBuildSpecificOverrideEntryBeatsTheBuiltInRange() throws {
-        let (store, home) = try store(override: file([entry(xcode: "27A9275", runtime: nil, feature: "repaired.feature")]))
+        let (store, home) = try store(override: file([
+            entry(xcode: "27A9275", runtime: nil, feature: "repaired.feature"),
+        ]))
         defer { try? FileManager.default.removeItem(atPath: home) }
         let recipes = try store.load()
-        #expect(PostureRecipeStore.direct(in: recipes, xcode: xcode271, runtimeVersion: "27.1")?.feature == "repaired.feature")
+        #expect(PostureRecipeStore.direct(in: recipes, xcode: xcode271, runtimeVersion: "27.1")?.feature
+                    == "repaired.feature")
     }
 
     @Test func anUnconstrainedOverrideEntryLosesToTheBuiltInRangeButCoversOtherXcodes() throws {
@@ -100,11 +109,13 @@ import Testing
         let recipes = try store.load()
         #expect(PostureRecipeStore.direct(in: recipes, xcode: xcode271, runtimeVersion: "27.1")?.feature
                     == "com.apple.coredevice.feature.remote.hid.vendordefined")
-        #expect(PostureRecipeStore.direct(in: recipes, xcode: xcode262, runtimeVersion: "26.2")?.feature == "any.feature")
+        #expect(PostureRecipeStore.direct(in: recipes, xcode: xcode262, runtimeVersion: "26.2")?.feature
+                    == "any.feature")
     }
 
     @Test func overrideFoldableTypesAreAddedToTheBuiltInOnes() throws {
-        let (store, home) = try store(override: file([], foldables: ["com.apple.CoreSimulator.SimDeviceType.iPhone-Trio"]))
+        let (store, home) = try store(override: file([],
+                                                     foldables: ["com.apple.CoreSimulator.SimDeviceType.iPhone-Trio"]))
         defer { try? FileManager.default.removeItem(atPath: home) }
         let recipes = try store.load()
         #expect(recipes.isFoldable(deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-Trio"))

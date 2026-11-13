@@ -8,7 +8,9 @@ public struct MacPermissionsCheck: DoctorCheck {
 
     public static func applies(devices: [String: DeviceSpec]) -> Bool { devices.values.contains { $0.isMac } }
 
-    public func applies(_ env: DoctorEnvironment) -> Bool { Self.applies(devices: env.project?.config?.allDevices ?? [:]) }
+    public func applies(_ env: DoctorEnvironment) -> Bool {
+        Self.applies(devices: env.project?.config?.allDevices ?? [:])
+    }
 
     public func detect(_ env: DoctorEnvironment) -> [DoctorProblem] {
         Self.problems(MacPermissions.read(api: env.accessibility(), hostApp: env.hostApp()))
@@ -18,12 +20,15 @@ public struct MacPermissionsCheck: DoctorCheck {
         var problems: [DoctorProblem] = []
         let app = permissions.hostApp
         if !permissions.accessibility {
-            problems.append(DoctorProblem(check: id, message: "\(app) has no Accessibility permission, so `xcd ui` cannot read a Mac app's windows",
+            problems.append(DoctorProblem(check: id,
+                                          message: "\(app) has no Accessibility permission, so `xcd ui` cannot read "
+                                              + "a Mac app's windows",
                                           next: MacPermissions.accessibilityNext(app)))
         }
         if !permissions.screenRecording {
             problems.append(DoctorProblem(check: id,
-                                          message: "\(app) has no Screen Recording permission, so `xcd ui screenshot` and `record` cannot capture a Mac app's window",
+                                          message: "\(app) has no Screen Recording permission, so `xcd ui screenshot` "
+                                              + "and `record` cannot capture a Mac app's window",
                                           next: MacPermissions.screenRecordingNext(app)))
         }
         return problems

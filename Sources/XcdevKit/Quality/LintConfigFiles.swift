@@ -18,7 +18,8 @@ struct LintConfigFiles {
         var found = Set<String>()
         var waiting = nested(for: files) + (try named(in: args))
         while let path = waiting.popLast() {
-            guard !found.contains(path), let text = try? String(contentsOfFile: worktreeRoot + "/" + path, encoding: .utf8) else {
+            guard !found.contains(path),
+                  let text = try? String(contentsOfFile: worktreeRoot + "/" + path, encoding: .utf8) else {
                 continue
             }
             found.insert(path)
@@ -59,8 +60,11 @@ struct LintConfigFiles {
     func referenced(by text: String, at path: String) throws -> [String] {
         guard let settings = SwiftLintConfig.settings(text) else { return [] }
         for key in Self.referenceKeys + [Self.includedKey] {
-            let values = key == Self.includedKey ? SwiftLintConfig.paths(key, in: settings) : [settings[key]?.string].compactMap { $0 }
-            if let absolute = values.first(where: Self.isAbsolute) { throw Self.refusal("\(path): \(key): \(absolute)") }
+            let values = key == Self.includedKey
+                ? SwiftLintConfig.paths(key, in: settings) : [settings[key]?.string].compactMap { $0 }
+            if let absolute = values.first(where: Self.isAbsolute) {
+                throw Self.refusal("\(path): \(key): \(absolute)")
+            }
         }
         let folder = path.split(separator: "/").dropLast().joined(separator: "/")
         return Self.referenceKeys.compactMap { settings[$0]?.string }.compactMap { Self.normalized($0, from: folder) }
@@ -86,7 +90,8 @@ struct LintConfigFiles {
 
     static func refusal(_ subject: String) -> XcdError {
         XcdError(.configInvalid, subject + " is an absolute path, which xcd lint cannot follow",
-                 next: "use a path relative to the worktree: xcd lints copies of the files in a scratch folder, and SwiftLint would lint "
-                    + "the files beside an absolute path instead. A project that needs the path sets lint.run to its own lint command")
+                 next: "use a path relative to the worktree: xcd lints copies of the files in a scratch folder, and "
+                    + "SwiftLint would lint the files beside an absolute path instead. A project that needs the path "
+                    + "sets lint.run to its own lint command")
     }
 }

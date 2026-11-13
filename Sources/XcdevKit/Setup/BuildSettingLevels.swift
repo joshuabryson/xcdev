@@ -32,7 +32,9 @@ struct BuildSettingLevels {
             if let found = Self.lookup(key, in: settings, source: nil) { return found }
             guard let file = baseFile(level) else { continue }
             let label = URL(fileURLWithPath: file).lastPathComponent
-            guard !file.isEmpty else { return .unknown("its \(key) may come from an .xcconfig file that couldn't be found") }
+            guard !file.isEmpty else {
+                return .unknown("its \(key) may come from an .xcconfig file that couldn't be found")
+            }
             switch Xcconfig.settings(file) {
             case .failure(let problem): return .unknown("its \(key) may come from \(label), \(problem.reason)")
             case .success(let settings): if let found = Self.lookup(key, in: settings, source: label) { return found }
@@ -60,7 +62,9 @@ struct BuildSettingLevels {
             case .failure(let why): return RunsOn(unknown: why.reason)
             case .success(let devices): found = devices
             }
-            if let seen, seen != found { return RunsOn(unknown: "its build configurations build for different devices") }
+            if let seen, seen != found {
+                return RunsOn(unknown: "its build configurations build for different devices")
+            }
             seen = found
         }
         return seen ?? RunsOn(unknown: "it has no build configurations")
@@ -71,7 +75,9 @@ struct BuildSettingLevels {
         platformList(configuration).flatMap { listed in
             let catalyst = value("SUPPORTS_MACCATALYST", configuration: configuration) == .set("YES")
             let platforms = catalyst ? Catalyst.asIOS(listed) : listed
-            return families(configuration, iOS: platforms.contains(.iOS), isApp: isApp).map { RunsOn(platforms: platforms, families: $0) }
+            return families(configuration, iOS: platforms.contains(.iOS), isApp: isApp).map {
+                RunsOn(platforms: platforms, families: $0)
+            }
         }
     }
 
@@ -80,7 +86,8 @@ struct BuildSettingLevels {
         switch value("SUPPORTED_PLATFORMS", configuration: configuration) {
         case .set(let list):
             let platforms = Set(list.split(separator: " ").compactMap { AppPlatform(sdk: String($0)) }).sorted()
-            return platforms.isEmpty ? .failure(Unknown(reason: "its SUPPORTED_PLATFORMS is \(list)")) : .success(platforms)
+            return platforms.isEmpty
+                ? .failure(Unknown(reason: "its SUPPORTED_PLATFORMS is \(list)")) : .success(platforms)
         case .unknown(let reason): return .failure(Unknown(reason: reason))
         case .absent: return sdkPlatform(configuration).map { [$0] }
         }

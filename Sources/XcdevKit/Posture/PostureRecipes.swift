@@ -27,11 +27,14 @@ public struct DirectRecipe: Codable, Sendable, Equatable {
     public var hinge: Control
     public var orientation: OrientationControl
 
-    public func supports(_ orientation: DeviceOrientation) -> Bool { self.orientation.values[orientation.rawValue] != nil }
+    public func supports(_ orientation: DeviceOrientation) -> Bool {
+        self.orientation.values[orientation.rawValue] != nil
+    }
 
     /// `platform_unsupported` for an orientation the pipeline has no value for, such as portrait-upside-down.
     public func unsupported(_ orientation: DeviceOrientation) -> XcdError {
-        XcdError(.platformUnsupported, "\(orientation.rawValue) is not an orientation the foldable's pose pipeline accepts",
+        XcdError(.platformUnsupported,
+                 "\(orientation.rawValue) is not an orientation the foldable's pose pipeline accepts",
                  next: "use one of: " + self.orientation.values.keys.sorted().joined(separator: ", "))
     }
 }
@@ -81,7 +84,8 @@ public struct PostureRecipeStore: Sendable {
         guard Disk.exists(overridePath) else { return recipes }
         let override: PostureRecipes
         do {
-            override = try JSONCoding.decoder.decode(PostureRecipes.self, from: Data(contentsOf: URL(fileURLWithPath: overridePath)))
+            override = try JSONCoding.decoder.decode(PostureRecipes.self,
+                                                     from: Data(contentsOf: URL(fileURLWithPath: overridePath)))
         } catch {
             throw XcdError(.configInvalid, "\(overridePath) is not a valid posture recipe file",
                            next: "fix it, or delete it to use xcd's built-in recipes",
@@ -94,14 +98,16 @@ public struct PostureRecipeStore: Sendable {
 
     /// The most specific `direct` entry for this Xcode and runtime; at equal specificity the earlier entry wins, which
     /// puts the override before the built-in.
-    public static func direct(in recipes: PostureRecipes, xcode: XcodeInstall, runtimeVersion: String) -> DirectRecipe? {
+    public static func direct(in recipes: PostureRecipes, xcode: XcodeInstall,
+                              runtimeVersion: String) -> DirectRecipe? {
         let matching = recipes.direct.enumerated().filter { _, entry in
             RecipeConstraint.matches(entry.xcode, build: xcode.build, version: xcode.version)
                 && RecipeConstraint.matches(entry.runtime, build: nil, version: runtimeVersion)
         }
-        return matching.max { a, b in
-            let (first, second) = (RecipeConstraint.specificity(a.element.xcode), RecipeConstraint.specificity(b.element.xcode))
-            return first != second ? first < second : a.offset > b.offset
+        return matching.max { lhs, rhs in
+            let (first, second) = (RecipeConstraint.specificity(lhs.element.xcode),
+                                   RecipeConstraint.specificity(rhs.element.xcode))
+            return first != second ? first < second : lhs.offset > rhs.offset
         }?.element
     }
 
@@ -109,14 +115,19 @@ public struct PostureRecipeStore: Sendable {
     public static let builtIn = PostureRecipes(
         version: 1,
         foldableDeviceTypes: ["com.apple.CoreSimulator.SimDeviceType.iPhone-Duo"],
-        direct: [DirectRecipe(
-            xcode: ">=27.1", runtime: ">=27.1",
-            feature: "com.apple.coredevice.feature.remote.hid.vendordefined",
-            messageType: "IndigoVendorDefinedEvent",
-            usagePage: 0xff61, usage: 0x5b, version: 0,
-            provider: "com.apple.Virtualization.VirtualMachines",
-            hinge: DirectRecipe.Control(source: "hinge-slider-control", type: "range"),
-            orientation: DirectRecipe.OrientationControl(
-                source: "orientation-picker-control", type: "enum",
-                values: ["portrait": "portrait", "landscape-left": "landscape-left", "landscape-right": "landscape-right"]))])
+        direct: [
+            DirectRecipe(
+                xcode: ">=27.1", runtime: ">=27.1",
+                feature: "com.apple.coredevice.feature.remote.hid.vendordefined",
+                messageType: "IndigoVendorDefinedEvent",
+                usagePage: 0xff61, usage: 0x5b, version: 0,
+                provider: "com.apple.Virtualization.VirtualMachines",
+                hinge: DirectRecipe.Control(source: "hinge-slider-control", type: "range"),
+                orientation: DirectRecipe.OrientationControl(
+                    source: "orientation-picker-control", type: "enum",
+                    values: [
+                        "portrait": "portrait", "landscape-left": "landscape-left",
+                        "landscape-right": "landscape-right",
+                    ])),
+        ])
 }

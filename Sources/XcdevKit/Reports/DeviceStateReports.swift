@@ -28,7 +28,9 @@ public struct TextSizeReport: Reportable {
     public let udid: String
     public let worktree: String
 
-    public var text: String { "\(changed ? "set text size to" : "text size is") \(size)  device=\(device)  udid=\(udid)" }
+    public var text: String {
+        "\(changed ? "set text size to" : "text size is") \(size)  device=\(device)  udid=\(udid)"
+    }
     public var envelopeWorktree: String? { worktree }
 }
 

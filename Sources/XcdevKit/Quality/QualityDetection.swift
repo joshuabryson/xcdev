@@ -10,6 +10,8 @@ public enum QualityDetection {
     /// The formatters whose config file is in the worktree root: `.swift-format` for Apple's, `.swiftformat` for
     /// SwiftFormat. A link to a file counts. Both can be there, and then nothing says which one the project uses.
     public static func formatters(configuredIn root: String) -> [FormatterKind] {
-        FormatterKind.allCases.filter { Disk.isRegularFile(URL(fileURLWithPath: root + "/" + $0.configFile).resolvingSymlinksInPath().path) }
+        FormatterKind.allCases.filter {
+            Disk.isRegularFile(URL(fileURLWithPath: root + "/" + $0.configFile).resolvingSymlinksInPath().path)
+        }
     }
 }

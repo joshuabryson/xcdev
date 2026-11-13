@@ -19,9 +19,11 @@ public struct PostureReader: Sendable {
     /// SpringBoard's `DCMPose` lines; the `COMPLETED:` lines of its display transitions, which alone carry
     /// the angle of a hinge change merged into a running transition; and its orientation updates,
     /// which name the device orientation of every turn it applies.
-    public static let predicate = "process == \"SpringBoard\" AND ((category == \"DevicePose\" AND eventMessage BEGINSWITH \"DCMPose\") "
+    public static let predicate = "process == \"SpringBoard\" AND "
+        + "((category == \"DevicePose\" AND eventMessage BEGINSWITH \"DCMPose\") "
         + "OR (category == \"DisplayContentMode\" AND eventMessage BEGINSWITH \"COMPLETED\") "
-        + "OR (category == \"DeviceOrientationUpdateDeferral\" AND eventMessage BEGINSWITH \"Updated device orientation update\"))"
+        + "OR (category == \"DeviceOrientationUpdateDeferral\" "
+        + "AND eventMessage BEGINSWITH \"Updated device orientation update\"))"
 
     /// `xcrun devicectl device info displays`, with its JSON on stdout; about 0.2 s.
     public func displays(udid: String) async throws -> DisplaysRead {
@@ -34,8 +36,10 @@ public struct PostureReader: Sendable {
     /// The hinge lines and the orientation updates of the simulator's log for `window`, in one read: `boot` for this
     /// boot, or `15s`.
     public func witnessLog(udid: String, last window: String) async throws -> WitnessLog {
-        let args = ["simctl", "spawn", udid, "log", "show", "--last", window, "--debug", "--style", "compact",
-                    "--predicate", Self.predicate]
+        let args = [
+            "simctl", "spawn", udid, "log", "show", "--last", window, "--debug", "--style", "compact",
+            "--predicate", Self.predicate,
+        ]
         let out = try await runner.runChecked(.xcrun(args, developerDir: developerDir, timeout: .seconds(60)),
                                               code: .simulatorFailed, next: "run `xcd doctor`")
         return WitnessLog(parsing: out.stdoutString)
@@ -47,8 +51,8 @@ public struct PostureReader: Sendable {
         let displays = try await displays(udid: udid)
         let log = try await witnessLog(udid: udid, last: "boot")
         let orientation = log.orientations.isEmpty ? displays.poseOrientation : log.orientations.last?.orientation
-        return PostureState(innerActive: displays.innerActive, degrees: log.poses.last?.degrees, posture: log.poses.last?.posture,
-                            orientation: orientation)
+        return PostureState(innerActive: displays.innerActive, degrees: log.poses.last?.degrees,
+                            posture: log.poses.last?.posture, orientation: orientation)
     }
 }
 
@@ -79,8 +83,9 @@ public struct PostureVerdict: Sendable, Equatable {
 extension PostureReader {
     public static let witnessTimeout = Duration.seconds(5)
 
-    /// Polls devicectl and the log every 250 ms until the request is witnessed or 5 s pass. A display switch SpringBoard
-    /// completed after the send stands for devicectl's read, which can still name the old display seconds later.
+    /// Polls devicectl and the log every 250 ms until the request is witnessed or 5 s pass. A display switch
+    /// SpringBoard completed after the send stands for devicectl's read, which can still name the old display seconds
+    /// later.
     /// Throws `posture_failed` when the display never agreed or a turn was never witnessed; `verified: false` when only
     /// the display agreed with a hinge request, with the newest line after the send, if any, so an angle the simulator
     /// rounds is reported as it shows it.
@@ -101,7 +106,9 @@ extension PostureReader {
             try await sleep(.milliseconds(250))
             displays = try await self.displays(udid: udid)
         }
-        guard case .hinge = change.request, Self.displaysAgree(change.request, displays) else { throw Self.noWitness(change.request, displays) }
+        guard case .hinge = change.request, Self.displaysAgree(change.request, displays) else {
+            throw Self.noWitness(change.request, displays)
+        }
         return PostureVerdict(state: Self.state(displays, log, since: since, for: change), verified: false)
     }
 
@@ -120,7 +127,8 @@ extension PostureReader {
 
     /// devicectl's read, with the display of the newest switch SpringBoard completed after the send, if any.
     static func displays(_ displays: DisplaysRead, switchedIn log: WitnessLog, since: Date) -> DisplaysRead {
-        guard let inner = log.poses.last(where: { $0.timestamp >= since && $0.innerPrimary != nil })?.innerPrimary else { return displays }
+        let switched = log.poses.last { $0.timestamp >= since && $0.innerPrimary != nil }
+        guard let inner = switched?.innerPrimary else { return displays }
         return DisplaysRead(innerActive: inner, deviceOrientation: displays.deviceOrientation)
     }
 
@@ -147,9 +155,11 @@ extension PostureReader {
     /// A verdict's state: the displays now; the hinge from the newest hinge line after the send, else unknown for a
     /// hinge request and, for a turn, which moves no hinge, as read before the send; the orientation from the newest
     /// update after the send, else as read before the send, since a hinge request turns nothing.
-    static func state(_ displays: DisplaysRead, _ log: WitnessLog, since: Date, for change: PostureChange) -> PostureState {
+    static func state(_ displays: DisplaysRead, _ log: WitnessLog, since: Date,
+                      for change: PostureChange) -> PostureState {
         let update = log.orientations.last { $0.timestamp >= since }
-        var state = PostureState(innerActive: displays.innerActive, orientation: update?.orientation ?? change.before.orientation)
+        var state = PostureState(innerActive: displays.innerActive,
+                                 orientation: update?.orientation ?? change.before.orientation)
         if let line = log.poses.last(where: { $0.timestamp >= since }) {
             state.degrees = line.degrees
             state.posture = line.posture
@@ -166,11 +176,14 @@ extension PostureReader {
         let message = "the simulator did not show \(describe(request)) within \(DurationText.format(witnessTimeout))"
         switch request {
         case .hinge:
-            return XcdError(.postureFailed, message, next: "run `xcd sim fold` to see the posture it is in, then `xcd doctor`",
-                            details: ["seen: display \(displays.innerActive ? "inner" : "cover"), screen \(displays.deviceOrientation)"])
+            let seen = "seen: display \(displays.innerActive ? "inner" : "cover"), screen \(displays.deviceOrientation)"
+            return XcdError(.postureFailed, message,
+                            next: "run `xcd sim fold` to see the posture it is in, then `xcd doctor`",
+                            details: [seen])
         case .orientation:
             return XcdError(.postureFailed, message,
-                            next: "run `xcd sim fold` to see the posture it is in, wait a few seconds, then rotate to another orientation and back: the simulator sometimes drops a turn",
+                            next: "run `xcd sim fold` to see the posture it is in, wait a few seconds, then rotate to "
+                                + "another orientation and back: the simulator sometimes drops a turn",
                             details: ["seen: no orientation update; screen \(displays.deviceOrientation)"])
         }
     }

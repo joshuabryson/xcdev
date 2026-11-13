@@ -19,12 +19,14 @@ public struct BuildResults: Sendable, Equatable {
         do {
             raw = try JSONDecoder().decode(Raw.self, from: data)
         } catch {
-            throw XcdError(.subprocessFailed, "could not parse `xcresulttool get build-results` output", details: ["\(error)"])
+            throw XcdError(.subprocessFailed, "could not parse `xcresulttool get build-results` output",
+                           details: ["\(error)"])
         }
         func diagnostics(_ issues: [Issue]?, _ severity: Diagnostic.Severity) -> [Diagnostic] {
             (issues ?? []).map { issue in
                 let location = issue.sourceURL.flatMap(location(fromSourceURL:))
-                return Diagnostic(severity, issue.message, file: location?.file, line: location?.line, column: location?.column)
+                return Diagnostic(severity, issue.message, file: location?.file, line: location?.line,
+                                  column: location?.column)
             }
         }
         let warnings = diagnostics(raw.warnings, .warning)
@@ -32,15 +34,23 @@ public struct BuildResults: Sendable, Equatable {
                             warnings: warnings, warningCount: raw.warningCount ?? warnings.count)
     }
 
+    /// Where an issue is in its file.
+    public struct SourceLocation: Sendable, Equatable {
+        public let file: String
+        public let line: Int?
+        public let column: Int?
+    }
+
     /// `file:///a%20b/X.swift#StartingLineNumber=2&StartingColumnNumber=15&…` → ("/a b/X.swift", 3, 16).
     /// xcresulttool's line and column numbers are 0-based; compilers print 1-based.
-    public static func location(fromSourceURL sourceURL: String) -> (file: String, line: Int?, column: Int?)? {
+    public static func location(fromSourceURL sourceURL: String) -> SourceLocation? {
         guard let url = URL(string: sourceURL), url.isFileURL else { return nil }
         var fields: [String: Int] = [:]
         for pair in (url.fragment ?? "").split(separator: "&") {
             let parts = pair.split(separator: "=", maxSplits: 1)
             if parts.count == 2, let value = Int(parts[1]) { fields[String(parts[0])] = value }
         }
-        return (url.path, fields["StartingLineNumber"].map { $0 + 1 }, fields["StartingColumnNumber"].map { $0 + 1 })
+        return SourceLocation(file: url.path, line: fields["StartingLineNumber"].map { $0 + 1 },
+                              column: fields["StartingColumnNumber"].map { $0 + 1 })
     }
 }

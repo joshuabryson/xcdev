@@ -47,17 +47,20 @@ public struct CommandTool: Sendable {
     /// of whatever it ends with, which may be a command that writes its arguments. The command runs once. Its exit
     /// code is returned, not thrown, except 126 and 127: those are the shell saying it could not run the command,
     /// which is not a result. `section` is the config section, `lint` or `format`.
-    public func run(_ command: String, section: String, files: [String], in ctx: WorktreeContext) async throws -> Result {
+    public func run(_ command: String, section: String, files: [String],
+                    in ctx: WorktreeContext) async throws -> Result {
         let name = Name(section: section, key: key)
         guard files.reduce(0, { $0 + $1.utf8.count + 1 }) <= Self.longestFileList else {
             throw XcdError(.usage, "\(files.count) files are too many to hand to \(name.setting) on one command line",
-                           next: "pass --all with no paths so the command covers the project its own way, or name fewer paths")
+                           next: "pass --all with no paths so the command covers the project its own way, "
+                               + "or name fewer paths")
         }
         let shown = command.trimmingCharacters(in: .whitespacesAndNewlines)
         let log = ctx.paths.newArtifact(in: ctx.paths.logs, kind: section, ext: "log", now: now())
         let context = ContextInfo.build(ctx: ctx, device: nil, output: output)
-        let invocation = Invocation("/bin/sh", ["-c", command, "xcd-" + section] + files, environment: context.environment,
-                                    workingDirectory: ctx.location.worktreeRoot, timeout: timeout, outputFile: log)
+        let invocation = Invocation("/bin/sh", ["-c", command, "xcd-" + section] + files,
+                                    environment: context.environment, workingDirectory: ctx.location.worktreeRoot,
+                                    timeout: timeout, outputFile: log)
         let exitCode: Int32
         do {
             exitCode = try await runner.run(invocation).exitCode
@@ -66,8 +69,10 @@ public struct CommandTool: Sendable {
         }
         let printed = Self.text(of: log)
         if let next = Self.notRun(exitCode, setting: name.setting) {
-            throw XcdError(.subprocessFailed, "the project's \(name.command) could not be run (exit \(exitCode))", next: next,
-                           details: ["command: \(shown)", "log: \(log)"] + printed.split(separator: "\n").suffix(20).map(String.init))
+            throw XcdError(.subprocessFailed, "the project's \(name.command) could not be run (exit \(exitCode))",
+                           next: next,
+                           details: ["command: \(shown)", "log: \(log)"]
+                               + printed.split(separator: "\n").suffix(20).map(String.init))
         }
         return Result(exitCode: exitCode, output: printed, log: log)
     }
@@ -88,12 +93,12 @@ public struct CommandTool: Sendable {
     /// `key` is `run`, or `check`.
     static func unnamedFilesNote(_ command: String, section: String, files: Int, key: String = "run") -> String? {
         guard files > 0, !namesItsFiles(command) else { return nil }
-        return "\(section).\(key) has no \"$@\", so the command did not get the \(files) file\(files == 1 ? "" : "s") in scope; "
-            + "write \"$@\" where the files go"
+        return "\(section).\(key) has no \"$@\", so the command did not get the \(files) file\(files == 1 ? "" : "s") "
+            + "in scope; write \"$@\" where the files go"
     }
 
-    /// The runner's timeout error, with this command's message and next step, and the command and the log as its details
-    /// instead of the whole argument list.
+    /// The runner's timeout error, with this command's message and next step, and the command and the log as its
+    /// details instead of the whole argument list.
     private func timedOut(_ error: XcdError, command: String, _ name: Name, log: String) -> XcdError {
         var error = error
         error.message = "the project's \(name.command) timed out after \(DurationText.format(timeout))"
@@ -102,8 +107,8 @@ public struct CommandTool: Sendable {
         return error
     }
 
-    /// What the command printed, decoded leniently so a byte that is not UTF-8 does not hide the rest. A log that cannot
-    /// be read is empty.
+    /// What the command printed, decoded leniently so a byte that is not UTF-8 does not hide the rest. A log that
+    /// cannot be read is empty.
     private static func text(of log: String) -> String {
         guard let data = try? Data(contentsOf: URL(fileURLWithPath: log)) else { return "" }
         return String(decoding: data, as: UTF8.self)
@@ -112,7 +117,8 @@ public struct CommandTool: Sendable {
     /// What to do about the shell's "not found" (127) and "not executable" (126). Nil for any other exit code.
     static func notRun(_ exitCode: Int32, setting: String) -> String? {
         switch exitCode {
-        case 127: return "its command was not found; check \(setting) in .xcdev.yml (paths are relative to the worktree root)"
+        case 127:
+            return "its command was not found; check \(setting) in .xcdev.yml (paths are relative to the worktree root)"
         case 126: return "its script is not executable; run `chmod +x` on it"
         default: return nil
         }

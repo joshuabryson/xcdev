@@ -63,12 +63,13 @@ struct DoctorScopes {
         case .present:
             return "ask the user before running `xcd doctor --fix` in \(root)"
         case .unreachable:
-            return "\(root) can't be reached: it may be on a volume that isn't mounted, or in a folder xcd may not look into; "
-                + "ask the user to mount it or fix its permissions, then run `xcd doctor` again"
+            return "\(root) can't be reached: it may be on a volume that isn't mounted, or in a folder xcd may not "
+                + "look into; ask the user to mount it or fix its permissions, then run `xcd doctor` again"
         case .missing:
-            let still = env.registry.first { $0.projectRoot == root && CheckoutPresence.of($0.path) != .missing }?.path ?? root
-            return "\((root as NSString).lastPathComponent)'s main checkout is no longer at \(root), but \(still) still is: "
-                + "ask the user whether it was moved or deleted"
+            let present = env.registry.first { $0.projectRoot == root && CheckoutPresence.of($0.path) != .missing }
+            let still = present?.path ?? root
+            return "\((root as NSString).lastPathComponent)'s main checkout is no longer at \(root), "
+                + "but \(still) still is: ask the user whether it was moved or deleted"
         }
     }
 

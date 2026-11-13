@@ -4,14 +4,14 @@ import XcdevTestSupport
 @testable import XcdevKit
 
 @Suite struct WatchdogsTests {
-    let t0 = Date(timeIntervalSince1970: 1_791_100_000)
+    let fixedNow = Date(timeIntervalSince1970: 1_791_100_000)
     let home = NSTemporaryDirectory() + "watchdogs-\(UUID().uuidString)"
     let detached = FakeDetachedProcesses()
     let holds = LeaseHolds()
     var leases: DeviceLeases { DeviceLeases(globalPaths: GlobalPaths(base: home), holds: holds) }
     var watchdogs: Watchdogs {
-        let t0 = t0
-        return Watchdogs(leases: leases, detached: detached, now: { t0 })
+        let fixedNow = fixedNow
+        return Watchdogs(leases: leases, detached: detached, now: { fixedNow })
     }
 
     @Test func aWatchdogStartsDetachedWithTheCommandsHome() async throws {
@@ -22,10 +22,10 @@ import XcdevTestSupport
         #expect(start.invocation.executable == "/usr/local/bin/xcd")
         #expect(start.invocation.arguments == ["_watch-device", "U1", "--developer-dir", "/X.app/Contents/Developer"])
         #expect(start.invocation.environment["XCDEV_HOME"] == home)
-        #expect(start.invocation.workingDirectory == "/")                         // never keeps a worktree's volume busy
+        #expect(start.invocation.workingDirectory == "/")  // never keeps a worktree's volume busy
         #expect(start.log == "/w/.xcdev/logs/w.log")
         #expect(watchdogs.record("U1")?.process == start.identity)
-        #expect(watchdogs.record("U1")?.startedAt == t0 && watchdogs.record("U1")?.udid == "U1")
+        #expect(watchdogs.record("U1")?.startedAt == fixedNow && watchdogs.record("U1")?.udid == "U1")
         #expect(watchdogs.isLive("U1"))
     }
 
@@ -55,7 +55,8 @@ import XcdevTestSupport
         try await watchdogs.start("U1", developerDir: nil, log: "/l", executable: "/xcd")
         let pid = detached.starts[0].identity.pid
         detached.exit(pid: pid)
-        detached.adopt(ProcessIdentity(pid: pid, startTime: detached.starts[0].identity.startTime, arguments: ["/bin/sleep", "60"]))
+        detached.adopt(ProcessIdentity(pid: pid, startTime: detached.starts[0].identity.startTime,
+                                       arguments: ["/bin/sleep", "60"]))
         #expect(!watchdogs.isLive("U1"))
         #expect(!watchdogs.isLive("U2"))                                          // no record at all
     }
@@ -72,7 +73,7 @@ import XcdevTestSupport
 
     @Test func endingAWatchdogStopsItAndForgetsTheSession() async throws {
         defer { Disk.remove(home) }
-        try leases.save(.sample(udid: "U1", renewedAt: t0, idle: 600))
+        try leases.save(.sample(udid: "U1", renewedAt: fixedNow, idle: 600))
         try await watchdogs.start("U1", developerDir: nil, log: "/l", executable: "/xcd")
         let pid = detached.starts[0].identity.pid
         await watchdogs.end("U1")

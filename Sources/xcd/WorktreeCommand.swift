@@ -37,33 +37,40 @@ struct WorktreeCommand: AsyncParsableCommand {
                                               includeProject: true)
                 }
                 let ctx = try await services.open(worktree: options.worktree, runsPendingHook: false)
-                return WorktreeListReport(worktrees: try await services.worktrees.listDetails(projectRoot: ctx.location.projectRoot),
-                                          includeProject: false)
+                let worktrees = try await services.worktrees.listDetails(projectRoot: ctx.location.projectRoot)
+                return WorktreeListReport(worktrees: worktrees, includeProject: false)
             }
         }
     }
 
     struct Status: AsyncParsableCommand {
-        static let configuration = CommandConfiguration(abstract: "Show the current worktree's branch, Xcode, and clones.")
+        static let configuration = CommandConfiguration(
+            abstract: "Show the current worktree's branch, Xcode, and clones.")
         @OptionGroup var options: GlobalOptions
 
         func run() async throws {
             try await Emit.run("wt status", options) { services in
-                WorktreeStatusReport(worktree: try await services.open(worktree: options.worktree, runsPendingHook: false).state)
+                let ctx = try await services.open(worktree: options.worktree, runsPendingHook: false)
+                return WorktreeStatusReport(worktree: ctx.state)
             }
         }
     }
 
     struct Remove: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Delete a worktree xcd made, with its simulators and build state; the branch is kept. For a checkout xcd did not make, remove only xcd's part: its simulators, build state, and registration.")
+            abstract: "Delete a worktree xcd made, with its simulators and build state; the branch is kept. "
+                + "For a checkout xcd did not make, remove only xcd's part: its simulators, build state, "
+                + "and registration.")
         @Argument(help: "Worktree name.", completion: .project { await $0.worktrees() }) var name: String
-        @Flag(help: "Remove even if a worktree xcd made has uncommitted changes (they are lost). A checkout xcd did not make is never deleted.") var force = false
+        @Flag(help: ArgumentHelp("Remove even if a worktree xcd made has uncommitted changes (they are lost). "
+                                     + "A checkout xcd did not make is never deleted."))
+        var force = false
         @OptionGroup var options: GlobalOptions
 
         func run() async throws {
             try await Emit.run("wt remove", options) { services in
-                let ctx = try await services.open(worktree: options.worktree, runsPendingHook: false, renewsLeases: false)
+                let ctx = try await services.open(worktree: options.worktree, runsPendingHook: false,
+                                                  renewsLeases: false)
                 return try await services.worktrees.remove(name: name, force: force, in: ctx)
             }
         }

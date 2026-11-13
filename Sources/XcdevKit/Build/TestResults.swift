@@ -52,14 +52,19 @@ public struct TestResults: Sendable, Equatable {
         return TestResults(counts: raw.counts, failures: failures)
     }
 
+    private struct SummaryFailure: Decodable {
+        let failureText: String
+        let testIdentifierURL: String?
+        let testIdentifierString: String?
+    }
+
     private struct Summary: Decodable {
-        struct Failure: Decodable { let failureText: String; let testIdentifierURL: String?; let testIdentifierString: String? }
         let totalTestCount: Int?
         let passedTests: Int?
         let failedTests: Int?
         let skippedTests: Int?
         let expectedFailures: Int?
-        let testFailures: [Failure]?
+        let testFailures: [SummaryFailure]?
 
         var counts: TestCounts {
             TestCounts(total: totalTestCount ?? 0, passed: passedTests ?? 0, failed: failedTests ?? 0,
@@ -87,10 +92,11 @@ public struct TestResults: Sendable, Equatable {
         let nodeType: String?
         let nodeIdentifierURL: String?
         let result: String?
-        let sourceLocation: Location?
+        let sourceLocation: NodeLocation?
         let children: [Node]?
-        struct Location: Decodable { let filePath: String?; let lineNumber: Int? }
     }
+
+    private struct NodeLocation: Decodable { let filePath: String?; let lineNumber: Int? }
 
     /// One failure per "Failure Message" anywhere under a failed "Test Case" (arguments, repetitions and
     /// test-case runs may sit in between), with its source location.
@@ -122,7 +128,8 @@ public struct TestResults: Sendable, Equatable {
     private static func failure(_ message: Node, of test: String) -> TestFailure {
         let text = message.name ?? ""
         if message.sourceLocation == nil, let located = failure(of: test, locatedByItsText: text) { return located }
-        return TestFailure(test: test, message: text, file: message.sourceLocation?.filePath, line: message.sourceLocation?.lineNumber)
+        return TestFailure(test: test, message: text, file: message.sourceLocation?.filePath,
+                           line: message.sourceLocation?.lineNumber)
     }
 }
 
@@ -135,8 +142,11 @@ extension TestResults {
     func placing(_ files: [String], under root: String) -> TestResults {
         let byName = Dictionary(grouping: files) { ($0 as NSString).lastPathComponent }
         return TestResults(counts: counts, failures: failures.map { failure in
-            guard let file = failure.file, !file.hasPrefix("/"), let only = byName[file], only.count == 1 else { return failure }
-            return TestFailure(test: failure.test, message: failure.message, file: root + "/" + only[0], line: failure.line)
+            guard let file = failure.file, !file.hasPrefix("/"), let only = byName[file], only.count == 1 else {
+                return failure
+            }
+            return TestFailure(test: failure.test, message: failure.message, file: root + "/" + only[0],
+                               line: failure.line)
         })
     }
 

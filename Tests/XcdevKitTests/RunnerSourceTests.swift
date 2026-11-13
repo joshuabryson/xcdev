@@ -13,8 +13,9 @@ import Testing
         var expected: [String: Data] = [:]
         for file in try FileManager.default.subpathsOfDirectory(atPath: project) {
             var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: project + "/" + file, isDirectory: &isDirectory), !isDirectory.boolValue,
-                  !file.hasSuffix(".DS_Store"), !file.contains("/xcuserdata/"), !file.contains("/project.xcworkspace/") else { continue }
+            guard FileManager.default.fileExists(atPath: project + "/" + file, isDirectory: &isDirectory),
+                  !isDirectory.boolValue, !file.hasSuffix(".DS_Store"), !file.contains("/xcuserdata/"),
+                  !file.contains("/project.xcworkspace/") else { continue }
             expected[file] = try Data(contentsOf: URL(fileURLWithPath: project + "/" + file))
         }
         for file in try FileManager.default.contentsOfDirectory(atPath: core) where file.hasSuffix(".swift") {
@@ -56,13 +57,17 @@ import Testing
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("xcd runner \(UUID().uuidString)").path
         defer { try? FileManager.default.removeItem(atPath: dir) }
         try RunnerSource.write(to: dir)
-        for needed in ["XcdRunner.xcodeproj/project.pbxproj", "XcdRunner.xcodeproj/xcshareddata/xcschemes/XcdRunner.xcscheme",
-                       "XcdRunner.xctestplan", "XcdRunnerHost/HostApp.swift", "XcdRunner/XcdRunnerTests.swift",
-                       "XcdRunner/XCUIDriver.swift", "XcdRunner/RunnerServer.swift", "XcdRunner/Core/RunnerEngine.swift"] {
+        let neededFiles = [
+            "XcdRunner.xcodeproj/project.pbxproj", "XcdRunner.xcodeproj/xcshareddata/xcschemes/XcdRunner.xcscheme",
+            "XcdRunner.xctestplan", "XcdRunnerHost/HostApp.swift", "XcdRunner/XcdRunnerTests.swift",
+            "XcdRunner/XCUIDriver.swift", "XcdRunner/RunnerServer.swift", "XcdRunner/Core/RunnerEngine.swift",
+        ]
+        for needed in neededFiles {
             #expect(FileManager.default.fileExists(atPath: dir + "/" + needed), "\(needed) is missing")
         }
         for (path, contents) in try Self.sourcesOnDisk() {
-            #expect(try Data(contentsOf: URL(fileURLWithPath: dir + "/" + path)) == contents, "\(path) differs from its source")
+            #expect(try Data(contentsOf: URL(fileURLWithPath: dir + "/" + path)) == contents,
+                    "\(path) differs from its source")
         }
         #expect(RunnerSource.hash.count == 12 && RunnerSource.hash.allSatisfy(\.isHexDigit))
         #expect(RunnerSource.runnerBundleId == "dev.xcdev.XcdRunner.xctrunner")
@@ -76,7 +81,10 @@ import Testing
     }
 
     @Test func aWellFormedContainerParsesToItsFiles() throws {
-        let data = container([entry("a/b.txt", count: "3", bytes: Data("abc".utf8)), entry("c", count: "0", bytes: Data())])
+        let data = container([
+            entry("a/b.txt", count: "3", bytes: Data("abc".utf8)),
+            entry("c", count: "0", bytes: Data()),
+        ])
         let files = try RunnerSource.parse(data)
         #expect(files.map(\.path) == ["a/b.txt", "c"])
         #expect(files.map(\.contents) == [Data("abc".utf8), Data()])
@@ -97,6 +105,7 @@ import Testing
         for (index, data) in bad.enumerated() {
             #expect(throws: RunnerSource.unreadable, "container \(index)") { try RunnerSource.parse(data) }
         }
-        #expect(RunnerSource.unreadable.code == .internalError && RunnerSource.unreadable.next == "this is a bug in xcd; please report it")
+        #expect(RunnerSource.unreadable.code == .internalError
+                && RunnerSource.unreadable.next == "this is a bug in xcd; please report it")
     }
 }

@@ -11,7 +11,9 @@ public struct DiskUsage: Sendable {
     /// (du reports them on stderr, exits 1, and still measures the rest). Empty when du can't run.
     public func bytes(of paths: [String]) async -> [String: Int64] {
         guard !paths.isEmpty,
-              let out = try? await runner.run(Invocation("/usr/bin/du", ["-sk"] + paths, timeout: .seconds(120))) else { return [:] }
+              let out = try? await runner.run(Invocation("/usr/bin/du", ["-sk"] + paths, timeout: .seconds(120))) else {
+            return [:]
+        }
         return Self.parse(out.stdoutString)
     }
 

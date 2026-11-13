@@ -15,7 +15,8 @@ public struct FormatReport: Reportable {
             self.lines = lines
         }
 
-        /// `Sources/App/Session.swift  lines 88-91, 120`. One line is `line 12`, and a file with none to name stands alone.
+        /// `Sources/App/Session.swift  lines 88-91, 120`. One line is `line 12`, and a file with none to name stands
+        /// alone.
         var text: String {
             guard let lines, !lines.isEmpty else { return file }
             return "\(file)  " + lines.named
@@ -70,7 +71,8 @@ public struct FormatReport: Reportable {
     public var envelopeWorktree: String? { worktree }
 
     enum CodingKeys: String, CodingKey {
-        case tool, scope, base, baseCommit, files, check, changed, failed, notes, log, seconds, output, exitCode, worktree
+        case tool, scope, base, baseCommit, files, check, changed, failed, notes
+        case log, seconds, output, exitCode, worktree
     }
 
     public var text: String {
@@ -92,8 +94,14 @@ public struct FormatReport: Reportable {
         if files == 0 { return nothingInScope ?? "no Swift files in scope" }
         if let exitCode, exitCode != 0 || check { return exitCode == 0 ? "passed" : "failed" }
         var parts: [String] = []
-        if !changed.isEmpty { parts.append(QualityHeadline.count(changed.count, "file") + (check ? " need\(changed.count == 1 ? "s" : "") formatting" : " reformatted")) }
-        if !failed.isEmpty { parts.append((parts.isEmpty ? QualityHeadline.count(failed.count, "file") : "\(failed.count)") + " could not be formatted") }
+        if !changed.isEmpty {
+            parts.append(QualityHeadline.count(changed.count, "file")
+                + (check ? " need\(changed.count == 1 ? "s" : "") formatting" : " reformatted"))
+        }
+        if !failed.isEmpty {
+            parts.append((parts.isEmpty ? QualityHeadline.count(failed.count, "file") : "\(failed.count)")
+                + " could not be formatted")
+        }
         return parts.isEmpty ? "nothing to reformat" : parts.joined(separator: ", ")
     }
 
@@ -103,14 +111,16 @@ public struct FormatReport: Reportable {
         if let exitCode, exitCode != 0 {
             let command = check ? "check command" : "format command"
             return XcdError(.formatFailed, "the project's \(command) exited \(exitCode)", next: check
-                ? "run `xcd format` to reformat, then `xcd format --check` again" : "fix what it reports and run `xcd format` again")
+                ? "run `xcd format` to reformat, then `xcd format --check` again"
+                : "fix what it reports and run `xcd format` again")
         }
         if !failed.isEmpty {
             return XcdError(.formatFailed, "\(QualityHeadline.count(failed.count, "file")) could not be formatted",
                             next: "each file's line says why; put that right, then run `xcd format` again")
         }
         guard check, !changed.isEmpty else { return nil }
-        return XcdError(.formatFailed, "\(QualityHeadline.count(changed.count, "file")) need\(changed.count == 1 ? "s" : "") formatting",
+        let count = QualityHeadline.count(changed.count, "file")
+        return XcdError(.formatFailed, "\(count) need\(changed.count == 1 ? "s" : "") formatting",
                         next: "run `xcd format` to reformat \(changed.count == 1 ? "it" : "them")")
     }
 }
@@ -127,13 +137,18 @@ extension FormatReport {
 
     /// The result for `format.tool: none`. With a formatter's config file in the project, a note says which line
     /// turns the formatter on; with both files, that the project has to say which one it uses. `check` is `--check`.
-    public static func off(scope: QualityScope, configured: [FormatterKind], check: Bool, worktree: String) -> FormatReport {
+    public static func off(scope: QualityScope, configured: [FormatterKind], check: Bool,
+                           worktree: String) -> FormatReport {
         var report = FormatReport(tool: noTool, scope: scope, base: nil, files: 0, check: check, worktree: worktree)
         if let only = configured.first, configured.count == 1 {
-            report.notes = ["\(only.configFile) found: set `format.tool: \(only.rawValue)` in .xcdev.yml to have `xcd format` use it"]
+            let note = "\(only.configFile) found: set `format.tool: \(only.rawValue)` in .xcdev.yml to have "
+                + "`xcd format` use it"
+            report.notes = [note]
         } else if !configured.isEmpty {
             let files = configured.map(\.configFile).joined(separator: " and ")
-            report.notes = ["\(files) found: set `format.tool` in .xcdev.yml to the formatter the project uses to have `xcd format` run it"]
+            let note = "\(files) found: set `format.tool` in .xcdev.yml to the formatter the project uses to have "
+                + "`xcd format` run it"
+            report.notes = [note]
         }
         return report
     }

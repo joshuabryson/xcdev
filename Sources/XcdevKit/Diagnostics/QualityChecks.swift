@@ -22,11 +22,15 @@ public struct QualitySetupCheck: DoctorCheck {
         let root = project.location.worktreeRoot
         var problems: [DoctorProblem] = []
         if config.lintSetup == .absent, let found = QualityDetection.lintConfigFile(in: root) {
-            let message = "\(ConfigLoader.fileName) has no `lint:` section, and the project has a \(found), so `xcd lint` is not set up"
-            problems.append(DoctorProblem(check: id, message: message, action: .addLintSection, fix: Self.byHand + "; the change is then yours to commit",
+            let message = "\(ConfigLoader.fileName) has no `lint:` section, and the project has a \(found), "
+                + "so `xcd lint` is not set up"
+            problems.append(DoctorProblem(check: id, message: message, action: .addLintSection,
+                                          fix: Self.byHand + "; the change is then yours to commit",
                                           subject: root + "/" + ConfigLoader.fileName, done: Self.done))
         }
-        if config.formatSetup == .absent { problems += formatProblem(QualityDetection.formatters(configuredIn: root), in: root) }
+        if config.formatSetup == .absent {
+            problems += formatProblem(QualityDetection.formatters(configuredIn: root), in: root)
+        }
         guard let borrowed = project.borrowedConfig else { return problems }
         return problems.map { leftToTheUser($0, borrowed: borrowed) }
     }
@@ -35,7 +39,8 @@ public struct QualitySetupCheck: DoctorCheck {
     func leftToTheUser(_ problem: DoctorProblem, borrowed path: String) -> DoctorProblem {
         let section = problem.action == .addLintSection ? "lint:" : "format:"
         return DoctorProblem(check: id, message: "the main checkout's " + problem.message,
-                             next: "ask the user whether to add a `\(section)` section to the main checkout's \(ConfigLoader.fileName) (\(path))",
+                             next: "ask the user whether to add a `\(section)` section to the main checkout's "
+                                 + "\(ConfigLoader.fileName) (\(path))",
                              subject: path)
     }
 
@@ -45,14 +50,18 @@ public struct QualitySetupCheck: DoctorCheck {
         guard let only = found.first else { return [] }
         let subject = root + "/" + ConfigLoader.fileName
         let files = found.map(\.configFile).joined(separator: " and ")
-        let message = "\(ConfigLoader.fileName) has no `format:` section, and the project has a \(files), so `xcd format` is not set up"
+        let message = "\(ConfigLoader.fileName) has no `format:` section, and the project has a \(files), "
+            + "so `xcd format` is not set up"
         guard found.count == 1 else {
             let lines = found.map { "`format: { tool: \($0.rawValue) }`" }.joined(separator: " or ")
-            return [DoctorProblem(check: id, message: message, next: "add \(lines) to \(ConfigLoader.fileName), whichever the project uses", subject: subject)]
+            let next = "add \(lines) to \(ConfigLoader.fileName), whichever the project uses"
+            return [DoctorProblem(check: id, message: message, next: next, subject: subject)]
         }
         let edit = "`format: { tool: \(only.rawValue) }` to \(ConfigLoader.fileName)"
-        return [DoctorProblem(check: id, message: message, action: .addFormatSection, fix: "add \(edit); the change is then yours to commit",
-                              subject: subject, done: "added \(edit); the change is yours to commit")]
+        let problem = DoctorProblem(check: id, message: message, action: .addFormatSection,
+                                    fix: "add \(edit); the change is then yours to commit",
+                                    subject: subject, done: "added \(edit); the change is yours to commit")
+        return [problem]
     }
 
     public func fix(_ problem: DoctorProblem, _ env: DoctorEnvironment) throws {
@@ -66,7 +75,9 @@ public struct QualitySetupCheck: DoctorCheck {
                 throw DoctorLeftAlone(note: "the project no longer has exactly one formatter's config file; left alone")
             }
             let line = "`format: { tool: \(only.rawValue) }` to \(ConfigLoader.fileName)"
-            try add("format:\n  tool: \(only.rawValue)\n", byHand: "add " + line, in: project) { $0.formatSetup == .absent }
+            try add("format:\n  tool: \(only.rawValue)\n", byHand: "add " + line, in: project) {
+                $0.formatSetup == .absent
+            }
         }
     }
 
@@ -83,7 +94,8 @@ public struct QualitySetupCheck: DoctorCheck {
         }
         let edited = text + (text.hasSuffix("\n") ? "" : "\n") + section
         guard let loaded = try? ConfigLoader.parse(main: edited, local: local), !isAbsent(loaded) else {
-            throw XcdError(.internalError, "doctor can't add the section to this \(ConfigLoader.fileName)", next: byHand + " by hand")
+            throw XcdError(.internalError, "doctor can't add the section to this \(ConfigLoader.fileName)",
+                           next: byHand + " by hand")
         }
         try edited.write(toFile: path, atomically: true, encoding: .utf8)
     }
@@ -107,7 +119,8 @@ public struct QualityToolsCheck: DoctorCheck {
         guard let project = env.project, let config = project.config else { return [] }
         let root = project.location.worktreeRoot
         var missing: [XcdError] = []
-        if case .swiftlint(let path, _) = config.lintSetup, locator.locate(LintService.swiftLint, path: path, worktreeRoot: root) == nil {
+        if case .swiftlint(let path, _) = config.lintSetup,
+           locator.locate(LintService.swiftLint, path: path, worktreeRoot: root) == nil {
             missing.append(ToolLocator.missing(LintService.swiftLint, section: LintService.section, path: path))
         }
         if case .tool(let kind, let path, _) = config.formatSetup {
@@ -119,15 +132,18 @@ public struct QualityToolsCheck: DoctorCheck {
     /// The formatter's `tool_missing` error, or nil when it is found. An Xcode the config names that is not installed,
     /// and a pinned Xcode that is gone, are the `project` check's problems and not this one's: it says so, it has the
     /// fix for the pin, and swift-format has nowhere to be looked for.
-    private func formatterProblem(_ kind: FormatterKind, path: String?, in project: DoctorProject, _ env: DoctorEnvironment) async -> XcdError? {
+    private func formatterProblem(_ kind: FormatterKind, path: String?, in project: DoctorProject,
+                                  _ env: DoctorEnvironment) async -> XcdError? {
         let place = FormatterLocator(tools: locator, runner: env.runner, discovery: env.discovery)
         let developerDir: String?
         do {
-            developerDir = try await place.developerDir(for: kind, path: path, pinned: project.state?.xcode, spec: project.config?.xcode)
+            developerDir = try await place.developerDir(for: kind, path: path, pinned: project.state?.xcode,
+                                                        spec: project.config?.xcode)
         } catch {
             return nil
         }
-        let found = await place.locate(kind, path: path, worktreeRoot: project.location.worktreeRoot, developerDir: developerDir)
+        let found = await place.locate(kind, path: path, worktreeRoot: project.location.worktreeRoot,
+                                       developerDir: developerDir)
         return found == nil ? FormatterLocator.missing(kind, path: path) : nil
     }
 

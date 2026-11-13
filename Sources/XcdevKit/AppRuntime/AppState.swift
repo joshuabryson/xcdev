@@ -16,7 +16,9 @@ public struct AppProduct: Codable, Sendable, Equatable {
     }
 
     public var isMac: Bool { platform == "macosx" }
-    public var executablePath: String { isMac ? path + "/Contents/MacOS/" + executableName : path + "/" + executableName }
+    public var executablePath: String {
+        isMac ? path + "/Contents/MacOS/" + executableName : path + "/" + executableName
+    }
 }
 
 extension AppProduct {

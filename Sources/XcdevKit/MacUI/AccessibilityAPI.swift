@@ -67,8 +67,8 @@ public final class SystemAccessibility: AccessibilityAPI {
 
     public var isTrusted: Bool { AXIsProcessTrusted() }
     public var screenCaptureAllowed: Bool { CGPreflightScreenCaptureAccess() }
-    /// The prompt option by its value: the SDK's `kAXTrustedCheckOptionPrompt` is a mutable C global, which Swift 6 will
-    /// not read ("not concurrency-safe"), and this string is its value (both checked 2026-10-21).
+    /// The prompt option by its value: the SDK's `kAXTrustedCheckOptionPrompt` is a mutable C global, which Swift 6
+    /// will not read ("not concurrency-safe"), and this string is its value (both checked 2026-10-21).
     static let promptOption = "AXTrustedCheckOptionPrompt"
     public func requestTrust() -> Bool { AXIsProcessTrustedWithOptions([Self.promptOption: true] as CFDictionary) }
     public func requestScreenCapture() -> Bool { CGRequestScreenCaptureAccess() }
@@ -84,7 +84,9 @@ public final class SystemAccessibility: AccessibilityAPI {
         return AXElement(token: table.count - 1)
     }
 
-    func lookup(_ element: AXElement) -> AXUIElement? { table.indices.contains(element.token) ? table[element.token] : nil }
+    func lookup(_ element: AXElement) -> AXUIElement? {
+        table.indices.contains(element.token) ? table[element.token] : nil
+    }
 
     func raw(_ attribute: String, of element: AXElement) throws -> CFTypeRef? {
         guard let target = lookup(element) else { throw MacAXError.elementGone(attribute) }
@@ -104,11 +106,17 @@ public final class SystemAccessibility: AccessibilityAPI {
         return nil
     }
 
-    public func bool(_ attribute: String, of element: AXElement) throws -> Bool? { (try raw(attribute, of: element) as? NSNumber)?.boolValue }
-    public func number(_ attribute: String, of element: AXElement) throws -> Double? { (try raw(attribute, of: element) as? NSNumber)?.doubleValue }
+    public func bool(_ attribute: String, of element: AXElement) throws -> Bool? {
+        (try raw(attribute, of: element) as? NSNumber)?.boolValue
+    }
+
+    public func number(_ attribute: String, of element: AXElement) throws -> Double? {
+        (try raw(attribute, of: element) as? NSNumber)?.doubleValue
+    }
 
     public func rect(of element: AXElement) throws -> ScreenRect? {
-        guard let position = try raw(kAXPositionAttribute, of: element), let size = try raw(kAXSizeAttribute, of: element),
+        guard let position = try raw(kAXPositionAttribute, of: element),
+              let size = try raw(kAXSizeAttribute, of: element),
               CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID() else { return nil }
         var point = CGPoint.zero
         var extent = CGSize.zero
@@ -120,7 +128,8 @@ public final class SystemAccessibility: AccessibilityAPI {
     }
 
     public func element(_ attribute: String, of element: AXElement) throws -> AXElement? {
-        guard let value = try raw(attribute, of: element), CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        guard let value = try raw(attribute, of: element),
+              CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
         return token(for: unsafeDowncast(value, to: AXUIElement.self))      // verified by the type check, as in `rect`
     }
 
@@ -130,13 +139,13 @@ public final class SystemAccessibility: AccessibilityAPI {
 
     public func set(_ attribute: String, of element: AXElement, to value: AXSettable) -> Bool {
         guard let target = lookup(element) else { return false }
-        let cf: CFTypeRef
+        let cfValue: CFTypeRef
         switch value {
-        case .string(let text): cf = text as CFString
-        case .bool(let flag): cf = flag ? kCFBooleanTrue : kCFBooleanFalse
-        case .number(let number): cf = number as CFNumber
+        case .string(let text): cfValue = text as CFString
+        case .bool(let flag): cfValue = flag ? kCFBooleanTrue : kCFBooleanFalse
+        case .number(let number): cfValue = number as CFNumber
         }
-        return AXUIElementSetAttributeValue(target, attribute as CFString, cf) == .success
+        return AXUIElementSetAttributeValue(target, attribute as CFString, cfValue) == .success
     }
 
     public func actions(of element: AXElement) -> [String] {
@@ -152,21 +161,22 @@ public final class SystemAccessibility: AccessibilityAPI {
     }
 
     public func postKey(_ key: MacKey, to pid: Int32) {
-        guard let down = CGEvent(keyboardEventSource: nil, virtualKey: key.code, keyDown: true),
-              let up = CGEvent(keyboardEventSource: nil, virtualKey: key.code, keyDown: false) else { return }
+        guard let keyDown = CGEvent(keyboardEventSource: nil, virtualKey: key.code, keyDown: true),
+              let keyUp = CGEvent(keyboardEventSource: nil, virtualKey: key.code, keyDown: false) else { return }
         if let text = key.text {
             let units = Array(text.utf16)
-            down.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+            keyDown.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
         }
-        down.postToPid(pid)
+        keyDown.postToPid(pid)
         usleep(5_000)
-        up.postToPid(pid)
+        keyUp.postToPid(pid)
     }
 
     /// The backing scale of the screen under the rect's centre.
     public func screenScale(containing rect: ScreenRect) -> Double {
         let screens = NSScreen.screens
-        let screen = Self.screenIndex(containing: rect, frames: screens.map(\.frame)).map { screens[$0] } ?? NSScreen.main
+        let index = Self.screenIndex(containing: rect, frames: screens.map(\.frame))
+        let screen = index.map { screens[$0] } ?? NSScreen.main
         return Double(screen?.backingScaleFactor ?? 2)
     }
 

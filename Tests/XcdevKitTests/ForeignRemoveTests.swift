@@ -20,8 +20,9 @@ import XcdevTestSupport
         let main = try await svc.open(from: project.root)
         let path = try hooks.worktree(project)
         var state = try await svc.open(from: path).state
-        state.devices["iphone"] = ProvisionedDevice(udid: "UDID-1", deviceType: "iPhone 18 Pro", deviceTypeIdentifier: "t",
-                                                    runtime: "iOS 27.0", runtimeIdentifier: "r")
+        state.devices["iphone"] = ProvisionedDevice(udid: "UDID-1", deviceType: "iPhone 18 Pro",
+                                                    deviceTypeIdentifier: "t", runtime: "iOS 27.0",
+                                                    runtimeIdentifier: "r")
         try WorktreeStateStore.save(state, WorktreePaths(root: path))
         try project.write("draft\n", to: "Notes.md", in: path)
         try TempProject.git(["switch", "-q", "-c", "renamed"], in: path)

@@ -39,7 +39,9 @@ struct LinkTemplate: Sendable, Equatable {
 
     /// The name of the placeholder that `brace` opens, moving `rest` past its `}`.
     private static func name(after brace: Character, in rest: inout Substring) throws -> String {
-        guard brace == "{" else { throw Problem(message: "has a '}' that closes nothing (write '}}' for a literal brace)") }
+        guard brace == "{" else {
+            throw Problem(message: "has a '}' that closes nothing (write '}}' for a literal brace)")
+        }
         guard let close = rest.firstIndex(of: "}"), !rest[..<close].contains("{") else {
             throw Problem(message: "has a '{' that is never closed (write '{{' for a literal brace)")
         }
@@ -136,7 +138,8 @@ struct URLTemplate: Sendable, Equatable {
 
 enum LinkEncoding {
     /// The characters a URL never gives a meaning to: letters, digits, `-`, `.`, `_`, and `~`.
-    static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+    static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                                             + "abcdefghijklmnopqrstuvwxyz0123456789-._~")
 
     /// `value` with every other character percent-encoded, so it cannot change a link's structure.
     static func encode(_ value: String) -> String {
@@ -150,7 +153,9 @@ public enum LinkScheme {
         guard let colon = url.firstIndex(of: ":") else { return nil }
         let scheme = url[..<colon]
         guard let first = scheme.first, first.isASCII, first.isLetter,
-              scheme.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "+-.".contains($0)) }) else { return nil }
+              scheme.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "+-.".contains($0)) }) else {
+            return nil
+        }
         return String(scheme)
     }
 

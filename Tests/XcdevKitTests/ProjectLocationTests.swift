@@ -49,7 +49,8 @@ struct MountPointGit: ProcessRunning {
         #expect(error?.next == "cd into a project that has a .xcdev.yml (or run `git init`, then `xcd init`)")
     }
 
-    /// git says "(or any parent up to mount point …)" where the search stops at a filesystem boundary, as under `/dev`.
+    /// git says "(or any parent up to mount point …)" where the search stops at a filesystem boundary, as under
+    /// `/dev`.
     @Test func aFolderOnAnotherVolumeWithNoGitAboveItIsNotInAProject() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("xcd-mount-\(UUID().uuidString)").path
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
@@ -62,7 +63,8 @@ struct MountPointGit: ProcessRunning {
         #expect(error?.code == .notInProject && error?.message == "\(dir) is not inside a git repository")
     }
 
-    /// git says "not a git repository" for a repository whose HEAD is damaged too, where `git init` is the wrong advice.
+    /// git says "not a git repository" for a repository whose HEAD is damaged too, where `git init` is the wrong
+    /// advice.
     @Test func aRepositoryWithADamagedHeadIsGitFailed() async throws {
         let project = try TempProject.make(config: "version: 1\nproject: App.xcodeproj\n")
         defer { project.remove() }
@@ -86,16 +88,19 @@ struct MountPointGit: ProcessRunning {
         let error = await failure(from: worktree)
         #expect(error?.code == .gitFailed)
         #expect(error?.message == "this checkout is a git worktree, and its repository is no longer at \(gitdir)")
-        #expect(error?.next == "ask the user where the main checkout is now; `git worktree repair` run there reconnects this checkout. "
-                    + "If it was deleted, this checkout cannot be repaired")
+        #expect(error?.next == "ask the user where the main checkout is now; `git worktree repair` run there "
+                    + "reconnects this checkout. If it was deleted, this checkout cannot be repaired")
         #expect(error?.details.contains { $0.hasPrefix("fatal: not a git repository") } == true)
     }
 
     @Test func aRepositoryAnotherUserOwnsIsGitFailed() async throws {
         let project = try TempProject.make(config: "version: 1\nproject: App.xcodeproj\n")
         defer { project.remove() }
-        let error = await #expect(throws: XcdError.self) { _ = try await WorktreeLocator(runner: OwnedByAnotherUser()).locate(from: project.root) }
-        #expect(error?.code == .gitFailed && error?.message == "git refuses this repository because another user owns it")
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await WorktreeLocator(runner: OwnedByAnotherUser()).locate(from: project.root)
+        }
+        #expect(error?.code == .gitFailed
+                    && error?.message == "git refuses this repository because another user owns it")
     }
 
     /// The lock of the branch `wt create` makes is held: git's advice to delete it could break another agent's work.
@@ -106,10 +111,12 @@ struct MountPointGit: ProcessRunning {
         let main = try await svc.open(from: project.root)
         let lock = project.root + "/.git/refs/heads/login.lock"
         try "".write(toFile: lock, atomically: true, encoding: .utf8)
-        let error = await #expect(throws: XcdError.self) { _ = try await svc.createRecordingBase(name: "login", in: main) }
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await svc.createRecordingBase(name: "login", in: main)
+        }
         #expect(error?.code == .gitFailed)
-        #expect(error?.next == "another git command is using this repository, maybe another agent's: wait a moment and run the command again; "
-                    + "ask the user before deleting \(Self.spelledByGit(lock))")
+        #expect(error?.next == "another git command is using this repository, maybe another agent's: wait a moment "
+                    + "and run the command again; ask the user before deleting \(Self.spelledByGit(lock))")
         #expect(FileManager.default.fileExists(atPath: lock))
     }
 }

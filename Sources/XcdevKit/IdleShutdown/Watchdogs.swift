@@ -28,7 +28,8 @@ public struct Watchdogs: Sendable {
     public let detached: any DetachedProcessLaunching
     public let now: @Sendable () -> Date
 
-    public init(leases: DeviceLeases, detached: any DetachedProcessLaunching, now: @escaping @Sendable () -> Date = { Date() }) {
+    public init(leases: DeviceLeases, detached: any DetachedProcessLaunching,
+                now: @escaping @Sendable () -> Date = { Date() }) {
         self.leases = leases
         self.detached = detached
         self.now = now
@@ -80,6 +81,7 @@ public struct Watchdogs: Sendable {
     func save(_ record: WatchdogRecord) throws {
         let files = leases.files(record.udid)
         try Disk.makeFolder(files.folder)
-        try JSONCoding.encoder(pretty: true).encode(record).write(to: URL(fileURLWithPath: files.watchdog), options: .atomic)
+        try JSONCoding.encoder(pretty: true).encode(record)
+            .write(to: URL(fileURLWithPath: files.watchdog), options: .atomic)
     }
 }

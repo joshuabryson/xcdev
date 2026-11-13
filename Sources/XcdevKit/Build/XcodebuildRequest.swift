@@ -9,7 +9,8 @@ public enum ProjectContainer: Sendable, Equatable {
     /// From `project:` in .xcdev.yml, relative to the worktree checkout. The file must exist.
     public static func resolve(config: XcdevConfig, worktreeRoot: String) throws -> ProjectContainer {
         let url = URL(fileURLWithPath: worktreeRoot).appendingPathComponent(config.project).standardizedFileURL
-        let next = "set `project:` in .xcdev.yml to the .xcworkspace, .xcodeproj, or Package.swift, relative to the project root"
+        let next = "set `project:` in .xcdev.yml to the .xcworkspace, .xcodeproj, or Package.swift, "
+            + "relative to the project root"
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw XcdError(.configInvalid, "project: \(config.project) does not exist in \(worktreeRoot)", next: next)
         }
@@ -18,7 +19,8 @@ public enum ProjectContainer: Sendable, Equatable {
         case "xcodeproj": return .project(url.path)
         default:
             guard url.lastPathComponent == "Package.swift" else {
-                throw XcdError(.configInvalid, "project: \(config.project) is not a .xcworkspace, .xcodeproj, or Package.swift",
+                throw XcdError(.configInvalid,
+                               "project: \(config.project) is not a .xcworkspace, .xcodeproj, or Package.swift",
                                next: next)
             }
             return .package(directory: url.deletingLastPathComponent().path)

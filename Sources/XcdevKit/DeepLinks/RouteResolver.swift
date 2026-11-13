@@ -67,7 +67,8 @@ public struct RouteResolver: Sendable {
         let values = try self.values(given, for: spec, route: name)
         let fill: (String) -> String = { values[$0] ?? config.linkVars[$0] ?? "" }
         return ResolvedRoute(name: name, delivery: try delivery(spec, values, route: name), preset: spec.preset,
-                             expect: try spec.expect.map { try expect($0, fill, route: name) }, timeout: spec.timeoutDuration,
+                             expect: try spec.expect.map { try expect($0, fill, route: name) },
+                             timeout: spec.timeoutDuration,
                              unnamedParameter: try unnamedParameter(of: spec))
     }
 
@@ -86,7 +87,8 @@ public struct RouteResolver: Sendable {
         case .success(.id), .success(.label), .success(.labelContains):
             return target
         case .success(.ref), .success(.point), .failure:
-            throw XcdError(.usage, "route '\(route)' expects '\(text)', which names nothing with these values: '\(target)'",
+            throw XcdError(.usage,
+                           "route '\(route)' expects '\(text)', which names nothing with these values: '\(target)'",
                            next: "give the parameters it uses a value that is not empty")
         }
     }
@@ -107,11 +109,14 @@ public struct RouteResolver: Sendable {
     func values(_ given: [String: String], for spec: RouteSpec, route: String) throws -> [String: String] {
         let params = spec.allParams
         if let unknown = given.keys.sorted().first(where: { params[$0] == nil }) {
-            let close = Suggest.closest(to: unknown, in: params.keys.sorted(), limit: 1).first.map { " (did you mean '\($0)'?)" } ?? ""
+            let close = Suggest.closest(to: unknown, in: params.keys.sorted(), limit: 1).first
+                .map { " (did you mean '\($0)'?)" } ?? ""
             throw usage("route '\(route)' has no parameter '\(unknown)'" + close, spec, route)
         }
         let missing = params.keys.sorted().filter { params[$0]?.isRequired == true && given[$0] == nil }
-        guard missing.isEmpty else { throw usage("route '\(route)' needs \(missing.joined(separator: " and "))", spec, route) }
+        guard missing.isEmpty else {
+            throw usage("route '\(route)' needs \(missing.joined(separator: " and "))", spec, route)
+        }
         var values: [String: String] = [:]
         for (name, param) in params.sorted(by: { $0.key < $1.key }) {
             guard let value = given[name] ?? param.defaultValue else { continue }

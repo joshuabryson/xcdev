@@ -17,8 +17,10 @@ public struct SwiftLintCheck: DoctorCheck {
         guard config.excludingStateFolder != nil else {
             return [DoctorProblem(check: id, message: SwiftLintConfig.problem, next: SwiftLintConfig.byHand)]
         }
-        return [DoctorProblem(check: id, message: SwiftLintConfig.problem, action: .excludeFromSwiftLint,
-                              fix: "add `\(SwiftLintConfig.stateFolder)` to its `excluded` list", subject: config.path)]
+        let problem = DoctorProblem(check: id, message: SwiftLintConfig.problem, action: .excludeFromSwiftLint,
+                                    fix: "add `\(SwiftLintConfig.stateFolder)` to its `excluded` list",
+                                    subject: config.path)
+        return [problem]
     }
 
     /// Edits the file as it is now, not as `detect` saw it.
@@ -28,7 +30,8 @@ public struct SwiftLintCheck: DoctorCheck {
             throw DoctorLeftAlone(note: "\(SwiftLintConfig.fileName) no longer needs the entry; left alone")
         }
         guard try config.excludeStateFolder() else {
-            throw XcdError(.internalError, "\(SwiftLintConfig.fileName) changed into a layout xcd doesn't edit", next: SwiftLintConfig.byHand)
+            throw XcdError(.internalError, "\(SwiftLintConfig.fileName) changed into a layout xcd doesn't edit",
+                           next: SwiftLintConfig.byHand)
         }
     }
 }

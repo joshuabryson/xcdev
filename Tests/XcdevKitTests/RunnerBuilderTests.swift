@@ -20,18 +20,24 @@ import XcdevTestSupport
             let derived = invocation.arguments[invocation.arguments.firstIndex(of: "-derivedDataPath")! + 1]
             let products = derived + "/Build/Products"
             try FileManager.default.createDirectory(atPath: products, withIntermediateDirectories: true)
-            let plist: [String: Any] = ["TestConfigurations": [["TestTargets": [["TestTimeoutsEnabled": timeoutsEnabled]]]]]
+            let plist: [String: Any] = [
+                "TestConfigurations": [["TestTargets": [["TestTimeoutsEnabled": timeoutsEnabled]]]],
+            ]
+            let xctestrun = products + "/XcdRunner_XcdRunner_iphonesimulator27.0-arm64-x86_64.xctestrun"
             try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
-                .write(to: URL(fileURLWithPath: products + "/XcdRunner_XcdRunner_iphonesimulator27.0-arm64-x86_64.xctestrun"))
+                .write(to: URL(fileURLWithPath: xctestrun))
             return ProcessOutput()
         }
     }
 
     @Test func newErrorCodesHaveTheirExitCodes() {
-        #expect(ErrorCode.elementNotFound.exitCode == 1 && ErrorCode.elementNotHittable.exitCode == 1 && ErrorCode.waitTimeout.exitCode == 1)
-        #expect(ErrorCode.elementAmbiguous.exitCode == 2 && ErrorCode.staleRef.exitCode == 2 && ErrorCode.platformUnsupported.exitCode == 2)
+        #expect(ErrorCode.elementNotFound.exitCode == 1 && ErrorCode.elementNotHittable.exitCode == 1
+                && ErrorCode.waitTimeout.exitCode == 1)
+        #expect(ErrorCode.elementAmbiguous.exitCode == 2 && ErrorCode.staleRef.exitCode == 2
+                && ErrorCode.platformUnsupported.exitCode == 2)
         #expect(ErrorCode.runnerFailed.exitCode == 3)
-        #expect(ErrorCode.elementNotFound.rawValue == "element_not_found" && ErrorCode.runnerFailed.rawValue == "runner_failed")
+        #expect(ErrorCode.elementNotFound.rawValue == "element_not_found"
+                && ErrorCode.runnerFailed.rawValue == "runner_failed")
     }
 
     @Test func buildsOnceAndReusesTheBuild() async throws {
@@ -42,7 +48,8 @@ import XcdevTestSupport
         #expect(first.key == "27A266a-" + RunnerSource.hash)
         #expect(first.directory == home + "/cache/ui-runner/" + first.key)
         #expect(first.xctestrun.hasSuffix(".xctestrun") && FileManager.default.fileExists(atPath: first.xctestrun))
-        #expect(FileManager.default.fileExists(atPath: first.directory + "/project/XcdRunner.xcodeproj/project.pbxproj"))
+        #expect(FileManager.default.fileExists(
+            atPath: first.directory + "/project/XcdRunner.xcodeproj/project.pbxproj"))
         let call = try #require(fake.calls.first)
         #expect(call.commandLine.contains("-scheme XcdRunner -destination 'generic/platform=iOS Simulator'"))
         #expect(call.environment["DEVELOPER_DIR"] == "/Applications/Xcode.app/Contents/Developer")
@@ -62,7 +69,8 @@ import XcdevTestSupport
         let builds = Counter()
         stubBuild(exitCode: 65, counter: builds)
         let first = await #expect(throws: XcdError.self) { _ = try await builder.ensureBuilt(xcode: xcode) }
-        #expect(first?.code == .runnerFailed && first?.next == "read the build log, then run `xcd ui stop --rebuild` to try again")
+        #expect(first?.code == .runnerFailed
+                && first?.next == "read the build log, then run `xcd ui stop --rebuild` to try again")
         #expect(first?.details.contains { $0.hasPrefix("log: ") } == true)
         await #expect(throws: XcdError.self) { _ = try await builder.ensureBuilt(xcode: xcode) }
         #expect(builds.value == 1)                                   // not retried
@@ -78,7 +86,8 @@ import XcdevTestSupport
         let builds = Counter()
         stubBuild(exitCode: exitCode, counter: builds)
         let first = await #expect(throws: XcdError.self) { _ = try await builder.ensureBuilt(xcode: xcode) }
-        #expect(first?.code == .runnerFailed && first?.message.contains("interrupted or failed to run (exit \(exitCode))") == true)
+        #expect(first?.code == .runnerFailed
+                && first?.message.contains("interrupted or failed to run (exit \(exitCode))") == true)
         #expect(first?.next == "run the command again; if it keeps failing, read the build log")
         let dir = home + "/cache/ui-runner/" + builder.key(for: xcode)
         #expect(!FileManager.default.fileExists(atPath: dir + "/failed"))
@@ -114,7 +123,8 @@ import XcdevTestSupport
         let first = await #expect(throws: XcdError.self) { _ = try await builder.ensureBuilt(xcode: xcode) }
         #expect(first?.code == .runnerFailed && first?.message == "the UI runner built but produced no .xctestrun")
         #expect(first?.next == "read the build log, then run `xcd ui stop --rebuild` to try again")
-        #expect(FileManager.default.fileExists(atPath: home + "/cache/ui-runner/" + builder.key(for: xcode) + "/failed"))
+        #expect(FileManager.default.fileExists(
+            atPath: home + "/cache/ui-runner/" + builder.key(for: xcode) + "/failed"))
         await #expect(throws: XcdError.self) { _ = try await builder.ensureBuilt(xcode: xcode) }
         #expect(builds.value == 1)                                   // not retried
     }
@@ -135,7 +145,9 @@ import XcdevTestSupport
         let builder = self.builder
         let xcode = self.xcode
         let building = Task { try await builder.ensureBuilt(xcode: xcode) }
-        for _ in 0..<3000 where !FileManager.default.fileExists(atPath: gate + "/started") { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<3000 where !FileManager.default.fileExists(atPath: gate + "/started") {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         #expect(FileManager.default.fileExists(atPath: gate + "/started"))
         let discarding = Task { try await builder.discard(xcode: xcode); discarded.increment() }
         try await Task.sleep(for: .milliseconds(300))
@@ -152,8 +164,9 @@ import XcdevTestSupport
     @Test func anotherXcodeGetsItsOwnBuild() async throws {
         defer { try? FileManager.default.removeItem(atPath: home) }
         stubBuild()
-        let a = try await builder.ensureBuilt(xcode: xcode)
-        let b = try await builder.ensureBuilt(xcode: XcodeInstall(path: "/Applications/Xcode-beta.app", version: "27.1", build: "27B5011e"))
-        #expect(a.key != b.key && a.directory != b.directory)
+        let betaXcode = XcodeInstall(path: "/Applications/Xcode-beta.app", version: "27.1", build: "27B5011e")
+        let release = try await builder.ensureBuilt(xcode: xcode)
+        let beta = try await builder.ensureBuilt(xcode: betaXcode)
+        #expect(release.key != beta.key && release.directory != beta.directory)
     }
 }

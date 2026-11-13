@@ -43,7 +43,10 @@ import Testing
         var head = Data("GET /x HTTP/1.1\r\nX: ".utf8)
         head.append(contentsOf: [0xff, 0xfe, 0xc0])
         head.append(Data("\r\nno colon here\r\nA: 1\r\na: 2\r\n\r\n".utf8))
-        guard case .request(let request) = HTTPRequestParser.parse(head) else { Issue.record("expected a request"); return }
+        guard case .request(let request) = HTTPRequestParser.parse(head) else {
+            Issue.record("expected a request")
+            return
+        }
         #expect(request.headers["a"] == "2")
         _ = parse("\r\n\r\n\r\n")
     }
@@ -93,7 +96,8 @@ import Testing
         #expect(request.body == Data("abcde".utf8))
     }
 
-    /// A request head (everything before the blank line) larger than `maxHeaderBytes` is `.tooLarge` however it is chunked.
+    /// A request head (everything before the blank line) larger than `maxHeaderBytes` is `.tooLarge` however it is
+    /// chunked.
     @Test func theHeaderLimitDoesNotDependOnChunking() {
         func head(size: Int) -> Data {
             let line = "GET /x HTTP/1.1\r\nX: "
@@ -110,19 +114,23 @@ import Testing
         // A head of exactly the limit is accepted, wherever its terminator is cut.
         #expect(isRequest(HTTPRequestParser.parse(atLimit + terminator)))
         for cut in 0..<terminator.count {
-            #expect(HTTPRequestParser.parse(atLimit + terminator.prefix(cut)) == .needMore, "at the limit, \(cut) terminator bytes so far")
+            #expect(HTTPRequestParser.parse(atLimit + terminator.prefix(cut)) == .needMore,
+                    "at the limit, \(cut) terminator bytes so far")
         }
-        // One byte over is refused: at the latest when the terminator is complete, and never read as a request on the way.
-        #expect(HTTPRequestParser.parse(over) == .needMore)                 // it could still be a head of `max` plus "\r"
+        // One byte over is refused: at the latest when the terminator is complete, and never read as a request on the
+        // way. It could still be a head of `max` plus "\r".
+        #expect(HTTPRequestParser.parse(over) == .needMore)
         for pending in 1...3 {
             let partial = HTTPRequestParser.parse(over + terminator.prefix(pending))
             #expect(partial == (pending < 3 ? .needMore : .tooLarge), "one over, \(pending) terminator bytes so far")
             for arrived in pending...terminator.count {
-                #expect(!isRequest(HTTPRequestParser.parse(over + terminator.prefix(arrived))), "one over, \(arrived) terminator bytes")
+                #expect(!isRequest(HTTPRequestParser.parse(over + terminator.prefix(arrived))),
+                        "one over, \(arrived) terminator bytes")
             }
         }
         #expect(HTTPRequestParser.parse(over + terminator) == .tooLarge)
-        // With no terminator at all, the buffer is too large once it can't be a head of `max` plus a partial terminator.
+        // With no terminator at all, the buffer is too large once it can't be a head of `max` plus a partial
+        // terminator.
         #expect(HTTPRequestParser.parse(Data(repeating: 0x61, count: max + 3)) == .needMore)
         #expect(HTTPRequestParser.parse(Data(repeating: 0x61, count: max + 4)) == .tooLarge)
     }

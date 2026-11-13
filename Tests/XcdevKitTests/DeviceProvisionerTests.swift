@@ -18,14 +18,16 @@ import XcdevTestSupport
       watch: { type: "Apple Watch Series 11 (46mm)", pairWith: iphone }
       mac: { platform: macOS }
     """) throws -> WorktreeContext {
+        let xcode = XcodeInstall(path: "/Applications/Xcode.app", version: "27.0", build: "27A266a")
         let state = WorktreeState(id: "id", name: "feat", project: "App", projectRoot: dir, path: dir, branch: "feat",
-                                  xcode: XcodeInstall(path: "/Applications/Xcode.app", version: "27.0", build: "27A266a"),
-                                  devices: [:], status: .ready, createdAt: Date())
+                                  xcode: xcode, devices: [:], status: .ready, createdAt: Date())
         return WorktreeContext(location: ProjectLocation(projectRoot: dir, worktreeRoot: dir),
                                config: try ConfigLoader.parse(main: yaml), state: state)
     }
 
-    var provisioner: DeviceProvisioner { DeviceProvisioner(runner: fake, globalPaths: GlobalPaths(base: dir + "/home")) }
+    var provisioner: DeviceProvisioner {
+        DeviceProvisioner(runner: fake, globalPaths: GlobalPaths(base: dir + "/home"))
+    }
 
     @Test func deviceNameDefaultsAndValidates() throws {
         let config = try context().config
@@ -45,7 +47,9 @@ import XcdevTestSupport
         #expect(sims.device(named: "xcd · App · feat · iphone")?.udid == device.udid)
         #expect(sims.createCount == 1 && sims.cloneCount == 1)
         #expect(try WorktreeStateStore.load(ctx.paths)?.devices["iphone"] == device)
-        #expect(fake.calls.allSatisfy { $0.argv[0] != "xcrun" || $0.environment["DEVELOPER_DIR"] == "/Applications/Xcode.app/Contents/Developer" })
+        #expect(fake.calls.allSatisfy {
+            $0.argv[0] != "xcrun" || $0.environment["DEVELOPER_DIR"] == "/Applications/Xcode.app/Contents/Developer"
+        })
 
         let again = try await provisioner.ensure("iphone", in: &ctx)
         #expect(again == device)
@@ -67,10 +71,10 @@ import XcdevTestSupport
             return WorktreeContext(location: ProjectLocation(projectRoot: root, worktreeRoot: root),
                                    config: ctx.config, state: ctx.state)
         }
-        var a = try mainContext(dir)
-        var b = try mainContext(dirB)
-        let deviceA = try await provisioner.ensure("iphone", in: &a)
-        let deviceB = try await provisioner.ensure("iphone", in: &b)
+        var contextA = try mainContext(dir)
+        var contextB = try mainContext(dirB)
+        let deviceA = try await provisioner.ensure("iphone", in: &contextA)
+        let deviceB = try await provisioner.ensure("iphone", in: &contextB)
         #expect(deviceA.udid != deviceB.udid)
         #expect(sims.devices.contains { $0.udid == deviceA.udid })
         #expect(sims.devices.filter { $0.name == "xcd · App · main · iphone" }.count == 2)
@@ -157,17 +161,18 @@ import XcdevTestSupport
         ctx.state.xcode = nil
         let apps = dir + "/Apps"
         try XcodeTests.makeFakeXcode(at: apps + "/Xcode.app", version: "27.0", build: "27A266a")
-        let p = DeviceProvisioner(runner: fake, globalPaths: GlobalPaths(base: dir + "/home"),
-                                  discovery: XcodeDiscovery(runner: fake, applicationsDirectories: [apps]))
-        let xcode = try await p.ensureXcode(&ctx)
+        let discovering = DeviceProvisioner(runner: fake, globalPaths: GlobalPaths(base: dir + "/home"),
+                                            discovery: XcodeDiscovery(runner: fake, applicationsDirectories: [apps]))
+        let xcode = try await discovering.ensureXcode(&ctx)
         #expect(xcode.build == "27A266a")
         #expect(try WorktreeStateStore.load(ctx.paths)?.xcode == xcode)
     }
 
     @Test func contextEnvironment() throws {
         var ctx = try context()
-        ctx.state.devices["iphone"] = ProvisionedDevice(udid: "U", deviceType: "iPhone 18 Pro", deviceTypeIdentifier: "t",
-                                                        runtime: "iOS 27.0", runtimeIdentifier: "r")
+        ctx.state.devices["iphone"] = ProvisionedDevice(udid: "U", deviceType: "iPhone 18 Pro",
+                                                        deviceTypeIdentifier: "t", runtime: "iOS 27.0",
+                                                        runtimeIdentifier: "r")
         let info = ContextInfo.build(ctx: ctx, device: "iphone")
         #expect(info.environment == [
             "XCD_PROJECT_ROOT": dir, "XCD_WORKTREE": dir, "XCD_WORKTREE_NAME": "feat",
@@ -194,11 +199,13 @@ import XcdevTestSupport
         ui: { media: { dir: "shots/{device}" } }
         """)
         #expect(ContextInfo.build(ctx: custom, device: nil).mediaDir == dir + "/shots/iphone")
-        #expect(ContextInfo.beforeBuild(ctx: custom, device: "iphone").environment["XCD_MEDIA_DIR"] == dir + "/shots/iphone")
+        #expect(ContextInfo.beforeBuild(ctx: custom, device: "iphone").environment["XCD_MEDIA_DIR"]
+                == dir + "/shots/iphone")
         #expect(ContextInfo.worktree(custom.state, config: custom.config).mediaDir == dir + "/shots/iphone")
         #expect(ContextInfo.worktree(custom.state, config: nil).mediaDir == dir + "/.xcdev-media/feat/nobranch")
         #expect(ContextInfo.contractKeys.contains("XCD_MEDIA_DIR"))
-        #expect(ContextInfo.childEnvironment(inherited: ["XCD_MEDIA_DIR": "/parent"], overrides: [:])["XCD_MEDIA_DIR"] == nil)
+        let child = ContextInfo.childEnvironment(inherited: ["XCD_MEDIA_DIR": "/parent"], overrides: [:])
+        #expect(child["XCD_MEDIA_DIR"] == nil)
     }
 
     @Test func xcodeOverrideIsUsedButNeverPinned() async throws {

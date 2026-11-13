@@ -52,14 +52,17 @@ public final class FakeFormatters: Sendable {
         runner.stub(["swift-format"], suspending: { [self] invocation in
             let file = invocation.arguments.last ?? ""
             let text = (try? String(contentsOfFile: file, encoding: .utf8)) ?? ""
-            let ranges = Self.lines(touchedBy: Self.values(after: "--offsets", in: invocation.arguments, separator: ":"), in: text)
-            return await answer(Run(tool: "swift-format", file: file, ranges: ranges, text: text, inputFile: nil), in: invocation.workingDirectory ?? "")
+            let offsets = Self.values(after: "--offsets", in: invocation.arguments, separator: ":")
+            let ranges = Self.lines(touchedBy: offsets, in: text)
+            return await answer(Run(tool: "swift-format", file: file, ranges: ranges, text: text, inputFile: nil),
+                                in: invocation.workingDirectory ?? "")
         })
         runner.stub(["swiftformat"], suspending: { [self] invocation in
             let file = Self.values(after: "--stdin-path", in: invocation.arguments).first ?? ""
             let text = (try? String(contentsOfFile: invocation.inputFile ?? "", encoding: .utf8)) ?? ""
             let ranges = Self.values(after: "--line-range", in: invocation.arguments, separator: ",")
-            return await answer(Run(tool: "swiftformat", file: file, ranges: ranges, text: text, inputFile: invocation.inputFile), in: "")
+            return await answer(Run(tool: "swiftformat", file: file, ranges: ranges, text: text,
+                                    inputFile: invocation.inputFile), in: "")
         })
     }
 
@@ -88,7 +91,9 @@ public final class FakeFormatters: Sendable {
         await waitForCompany()
         let lines = run.text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         if let bad = lines.firstIndex(where: { $0.hasPrefix("<<<<<<<") }) { return Self.unreadable(run, line: bad + 1) }
-        if run.tool == "swift-format", Self.ignores(run.file, in: worktree) { return ProcessOutput(exitCode: 0, stdout: "", stderr: stderr) }
+        if run.tool == "swift-format", Self.ignores(run.file, in: worktree) {
+            return ProcessOutput(exitCode: 0, stdout: "", stderr: stderr)
+        }
         let whole = run.ranges.isEmpty
         var tidied = lines.enumerated().map { index, line in
             whole || run.ranges.contains { $0[0] <= index + 1 && index + 1 <= $0[1] } ? Self.tidy(line) : line
@@ -119,13 +124,18 @@ public final class FakeFormatters: Sendable {
 
     static func unreadable(_ run: Run, line: Int) -> ProcessOutput {
         run.tool == "swift-format"
-            ? ProcessOutput(exitCode: 1, stdout: "", stderr: "\(run.file):\(line):1: error: source control conflict marker in source file\n")
-            : ProcessOutput(exitCode: 70, stdout: run.text, stderr: "error: Found conflict marker <<<<<<< at \(line):1.\n")
+            ? ProcessOutput(exitCode: 1, stdout: "",
+                            stderr: "\(run.file):\(line):1: error: source control conflict marker in source file\n")
+            : ProcessOutput(exitCode: 70, stdout: run.text,
+                            stderr: "error: Found conflict marker <<<<<<< at \(line):1.\n")
     }
 
-    /// Whether the worktree's `.swift-format-ignore` names `file`: a line that is the file's path from the root, or `*`.
+    /// Whether the worktree's `.swift-format-ignore` names `file`: a line that is the file's path from the root, or
+    /// `*`.
     static func ignores(_ file: String, in worktree: String) -> Bool {
-        guard let ignored = try? String(contentsOfFile: worktree + "/.swift-format-ignore", encoding: .utf8) else { return false }
+        guard let ignored = try? String(contentsOfFile: worktree + "/.swift-format-ignore", encoding: .utf8) else {
+            return false
+        }
         let relative = file.hasPrefix(worktree + "/") ? String(file.dropFirst(worktree.count + 1)) : file
         return ignored.split(separator: "\n").contains { $0 == "*" || $0 == relative }
     }

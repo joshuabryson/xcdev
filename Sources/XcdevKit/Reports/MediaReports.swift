@@ -29,7 +29,8 @@ public struct ScreenshotReport: Reportable {
         var line = "screenshot \(device)  path=\(path)"
         if let width, let height { line += "  \(width)x\(height)px" }
         if let scale { line += "  @\(scale.formatted(.number.precision(.fractionLength(0...1))))x" }
-        return ([line] + gitignoreLines(added: gitignoreAdded, warning: gitignoreWarning, in: mainCheckout)).joined(separator: "\n")
+        let gitignore = gitignoreLines(added: gitignoreAdded, warning: gitignoreWarning, in: mainCheckout)
+        return ([line] + gitignore).joined(separator: "\n")
     }
 
     public var envelopeWorktree: String? { worktree }
@@ -62,15 +63,19 @@ public struct RecordingReport: Reportable {
         case .notRecording:
             return "\(device) isn't recording; nothing to stop"
         case .started:
-            return (["recording \(device)  path=\(path ?? "")"]
-                + gitignoreLines(added: gitignoreAdded, warning: gitignoreWarning, in: mainCheckout)).joined(separator: "\n") + "\n"
-                + "next: stop it with `xcd ui record stop` (a recording longer than \(limit ?? "10m") is stopped by the next xcd command)"
+            let lines = ["recording \(device)  path=\(path ?? "")"]
+                + gitignoreLines(added: gitignoreAdded, warning: gitignoreWarning, in: mainCheckout)
+            return lines.joined(separator: "\n") + "\n"
+                + "next: stop it with `xcd ui record stop` (a recording longer than \(limit ?? "10m") is stopped "
+                + "by the next xcd command)"
         case .stopped:
-            var lines = ["stopped recording \(device)  path=\(path ?? "")"
+            let line = "stopped recording \(device)  path=\(path ?? "")"
                 + (seconds.map { "  duration=\(DurationText.format(.milliseconds(Int64($0 * 1000))))" } ?? "")
-                + (bytes.map { "  size=\(ByteText.format($0))" } ?? "")]
+                + (bytes.map { "  size=\(ByteText.format($0))" } ?? "")
+            var lines = [line]
             if outcome == .killed {
-                lines.append("warning: \(Recordings.name(of: recorder)) didn't finish within \(DurationText.format(MediaService.stopTimeout)) and was killed, so the video may be incomplete")
+                lines.append("warning: \(Recordings.name(of: recorder)) didn't finish within "
+                    + "\(DurationText.format(MediaService.stopTimeout)) and was killed, so the video may be incomplete")
             } else if outcome == .notRunning {
                 lines.append("note: the recording had already ended on its own")
             }

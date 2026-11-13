@@ -10,7 +10,8 @@ import XcdevTestSupport
 
     /// A bundle at `path`: `Contents/Info.plist` from `plist` in `format` (none when nil), and an empty file at each
     /// of `files`, relative to the bundle.
-    static func makeBundle(at path: String, plist: [String: Any]?, format: PropertyListSerialization.PropertyListFormat = .xml,
+    static func makeBundle(at path: String, plist: [String: Any]?,
+                           format: PropertyListSerialization.PropertyListFormat = .xml,
                            files: [String] = ["Contents/MacOS/App"]) throws {
         try FileManager.default.createDirectory(atPath: path + "/Contents", withIntermediateDirectories: true)
         if let plist {
@@ -19,7 +20,8 @@ import XcdevTestSupport
         }
         for file in files {
             let full = path + "/" + file
-            try FileManager.default.createDirectory(atPath: (full as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(atPath: (full as NSString).deletingLastPathComponent,
+                                                    withIntermediateDirectories: true)
             try Data().write(to: URL(fileURLWithPath: full))
         }
     }
@@ -36,8 +38,9 @@ import XcdevTestSupport
     @Test func factsReadTheIdentifierTheSignatureNestedBundlesAndTheProfile() throws {
         defer { try? FileManager.default.removeItem(atPath: base) }
         try Self.makeBundle(at: app, plist: ["CFBundleIdentifier": "dev.x.App"], files: [
-            "Contents/MacOS/App", "Contents/embedded.provisionprofile", "Contents/PlugIns/Share.appex/Contents/Info.plist",
-            "Contents/XPCServices/Helper.xpc/Contents/Info.plist", "Contents/Library/LoginItems/Agent.app/Contents/Info.plist",
+            "Contents/MacOS/App", "Contents/embedded.provisionprofile",
+            "Contents/PlugIns/Share.appex/Contents/Info.plist", "Contents/XPCServices/Helper.xpc/Contents/Info.plist",
+            "Contents/Library/LoginItems/Agent.app/Contents/Info.plist",
             "Contents/Helpers/Tool.app/Contents/MacOS/Tool", "Contents/Frameworks/Kit.framework/Versions/A/Kit",
             "Contents/PlugIns/.DS_Store",
         ])
@@ -45,32 +48,38 @@ import XcdevTestSupport
         let signing = try Self.sandboxed()
         reader.set(signing, for: app)
         let facts = try MacBundle.facts(of: app, reader: reader)
+        let nested = [
+            "Contents/Helpers/Tool.app", "Contents/Library/LoginItems/Agent.app",
+            "Contents/PlugIns/Share.appex", "Contents/XPCServices/Helper.xpc",
+        ]
         #expect(facts == MacBundleFacts(path: app, bundleId: "dev.x.App", hasInfoPlist: true, signing: signing,
-                                        nestedBundles: ["Contents/Helpers/Tool.app", "Contents/Library/LoginItems/Agent.app",
-                                                        "Contents/PlugIns/Share.appex", "Contents/XPCServices/Helper.xpc"],
-                                        hasProfile: true))
+                                        nestedBundles: nested, hasProfile: true))
     }
 
     /// Xcode writes a binary Info.plist; a framework and resources are not nested bundles.
     @Test func aBinaryInfoPlistReadsLikeAnXMLOneAndAPlainAppHasNothingNested() throws {
         defer { try? FileManager.default.removeItem(atPath: base) }
-        try Self.makeBundle(at: app, plist: ["CFBundleIdentifier": "dev.x.App"], format: .binary,
-                            files: ["Contents/MacOS/App", "Contents/Resources/en.lproj/Main.strings", "Contents/Frameworks/Kit.framework/Kit"])
+        try Self.makeBundle(at: app, plist: ["CFBundleIdentifier": "dev.x.App"], format: .binary, files: [
+            "Contents/MacOS/App", "Contents/Resources/en.lproj/Main.strings", "Contents/Frameworks/Kit.framework/Kit",
+        ])
         let facts = try MacBundle.facts(of: app, reader: FakeBundleReader())
         #expect(facts.bundleId == "dev.x.App" && facts.hasInfoPlist && facts.nestedBundles.isEmpty && !facts.hasProfile)
     }
 
     @Test func anExtensionKitExtensionIsNested() throws {
         defer { try? FileManager.default.removeItem(atPath: base) }
-        try Self.makeBundle(at: app, plist: ["CFBundleIdentifier": "dev.x.App"],
-                            files: ["Contents/MacOS/App", "Contents/Extensions/Share.appex/Contents/MacOS/Share", "Contents/Extensions/Host.appextensionpoints"])
+        try Self.makeBundle(at: app, plist: ["CFBundleIdentifier": "dev.x.App"], files: [
+            "Contents/MacOS/App", "Contents/Extensions/Share.appex/Contents/MacOS/Share",
+            "Contents/Extensions/Host.appextensionpoints",
+        ])
         #expect(MacBundle.nestedBundles(in: app) == ["Contents/Extensions/Share.appex"])
     }
 
     @Test func anAppInsideAFrameworkIsNotNested() throws {
         defer { try? FileManager.default.removeItem(atPath: base) }
-        try Self.makeBundle(at: app, plist: ["CFBundleIdentifier": "dev.x.App"],
-                            files: ["Contents/MacOS/App", "Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app/Contents/MacOS/Updater"])
+        try Self.makeBundle(at: app, plist: ["CFBundleIdentifier": "dev.x.App"], files: [
+            "Contents/MacOS/App", "Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app/Contents/MacOS/Updater",
+        ])
         #expect(MacBundle.nestedBundles(in: app).isEmpty)
     }
 
@@ -98,13 +107,14 @@ import XcdevTestSupport
     /// The real reader on a real ad-hoc signature: a copy of /usr/bin/true as the executable, signed with codesign.
     @Test func theSystemReaderReadsAnAdHocSignatureAndItsEntitlements() async throws {
         defer { try? FileManager.default.removeItem(atPath: base) }
-        try Self.makeBundle(at: app, plist: ["CFBundleIdentifier": "dev.x.App", "CFBundleExecutable": "App", "CFBundlePackageType": "APPL"],
-                            files: [])
+        let plist = ["CFBundleIdentifier": "dev.x.App", "CFBundleExecutable": "App", "CFBundlePackageType": "APPL"]
+        try Self.makeBundle(at: app, plist: plist, files: [])
         try FileManager.default.createDirectory(atPath: app + "/Contents/MacOS", withIntermediateDirectories: true)
         try FileManager.default.copyItem(atPath: "/usr/bin/true", toPath: app + "/Contents/MacOS/App")
         let file = base + "/App.entitlements"
         try Self.entitlements(["com.apple.security.app-sandbox": true]).write(to: URL(fileURLWithPath: file))
-        try await SystemProcessRunner().runChecked(Invocation("/usr/bin/codesign", ["--force", "--sign", "-", "--entitlements", file, app]))
+        let sign = Invocation("/usr/bin/codesign", ["--force", "--sign", "-", "--entitlements", file, app])
+        try await SystemProcessRunner().runChecked(sign)
         let signing = try #require(try SystemBundleReader().signingInfo(of: app))
         #expect(signing.identifier == "dev.x.App" && MacEntitlements.isSandboxed(signing.entitlements))
         #expect(MacEntitlements.keys(try #require(signing.entitlements)) == ["com.apple.security.app-sandbox"])
@@ -118,7 +128,8 @@ import XcdevTestSupport
         try Self.makeBundle(at: bare, plist: nil, files: [])
         #expect(try SystemBundleReader().signingInfo(of: app) == nil)
         let error = #expect(throws: XcdError.self) { try SystemBundleReader().signingInfo(of: bare) }
-        #expect(error?.code == .internalError && error?.message.hasPrefix("cannot read the signature of \(bare): OSStatus -") == true)
+        #expect(error?.code == .internalError
+                && error?.message.hasPrefix("cannot read the signature of \(bare): OSStatus -") == true)
         #expect(error?.next == "run `codesign -dv \(Shell.quote(bare))` to see what is wrong")
     }
 }
@@ -126,7 +137,9 @@ import XcdevTestSupport
 /// Which entitlements an ad-hoc copy keeps and which refuse `suffix`.
 @Suite struct MacEntitlementsTests {
     @Test func keysAreSortedAndGarbageHasNoneAndCannotBeKept() throws {
-        let plist = try MacBundleTests.entitlements(["com.apple.security.network.client": true, "com.apple.security.app-sandbox": true])
+        let plist = try MacBundleTests.entitlements([
+            "com.apple.security.network.client": true, "com.apple.security.app-sandbox": true,
+        ])
         #expect(MacEntitlements.keys(plist) == ["com.apple.security.app-sandbox", "com.apple.security.network.client"])
         #expect(MacEntitlements.keys(Data("not a plist".utf8)).isEmpty)
         let error = #expect(throws: XcdError.self) { try MacEntitlements.kept(Data("not a plist".utf8)) }
@@ -138,7 +151,8 @@ import XcdevTestSupport
             "com.apple.security.app-sandbox": true, "com.apple.security.files.user-selected.read-write": true,
             "com.apple.security.get-task-allow": true, "com.apple.security.application-groups": ["group.dev.x"],
             "com.apple.security.temporary-exception.files.absolute-path.read-only": ["/Library/Fonts/"],
-            "com.apple.application-identifier": "ABCDE12345.dev.x.App", "com.apple.developer.team-identifier": "ABCDE12345",
+            "com.apple.application-identifier": "ABCDE12345.dev.x.App",
+            "com.apple.developer.team-identifier": "ABCDE12345",
         ])
         let kept = try MacEntitlements.kept(plist)
         let groups = MacEntitlements.groupsAreRefused ? [] : ["com.apple.security.application-groups"]
@@ -147,23 +161,30 @@ import XcdevTestSupport
             "com.apple.security.temporary-exception.files.absolute-path.read-only",
         ]))
         let values = try #require(try PropertyListSerialization.propertyList(from: kept, format: nil) as? [String: Any])
-        #expect(values["com.apple.security.temporary-exception.files.absolute-path.read-only"] as? [String] == ["/Library/Fonts/"])
+        #expect(values["com.apple.security.temporary-exception.files.absolute-path.read-only"] as? [String]
+                == ["/Library/Fonts/"])
         #expect(String(decoding: kept, as: UTF8.self).hasPrefix("<?xml"))
     }
 
     @Test func refusedNamesDeveloperKeysAndKeychainGroupsButNotTheTeamIdentifier() {
-        let keys = ["keychain-access-groups", "com.apple.developer.team-identifier", "com.apple.security.app-sandbox",
-                    "com.apple.developer.icloud-container-identifiers", "com.apple.application-identifier",
-                    "com.apple.developer.associated-domains", "com.apple.security.application-groups"]
+        let keys = [
+            "keychain-access-groups", "com.apple.developer.team-identifier", "com.apple.security.app-sandbox",
+            "com.apple.developer.icloud-container-identifiers", "com.apple.application-identifier",
+            "com.apple.developer.associated-domains", "com.apple.security.application-groups",
+        ]
         let groups = MacEntitlements.groupsAreRefused ? ["com.apple.security.application-groups"] : []
-        #expect(MacEntitlements.refused(keys) == ["com.apple.developer.associated-domains", "com.apple.developer.icloud-container-identifiers"]
-            + groups + ["keychain-access-groups"])
+        #expect(MacEntitlements.refused(keys)
+                == ["com.apple.developer.associated-domains", "com.apple.developer.icloud-container-identifiers"]
+                    + groups + ["keychain-access-groups"])
     }
 
     @Test func sandboxedOnlyWhenTheSandboxKeyIsTrue() throws {
-        #expect(MacEntitlements.isSandboxed(try MacBundleTests.entitlements(["com.apple.security.app-sandbox": true])))
-        #expect(!MacEntitlements.isSandboxed(try MacBundleTests.entitlements(["com.apple.security.app-sandbox": false])))
-        #expect(!MacEntitlements.isSandboxed(try MacBundleTests.entitlements(["com.apple.security.network.client": true])))
+        func sandboxed(_ values: [String: Any]) throws -> Bool {
+            MacEntitlements.isSandboxed(try MacBundleTests.entitlements(values))
+        }
+        #expect(try sandboxed(["com.apple.security.app-sandbox": true]))
+        #expect(try !sandboxed(["com.apple.security.app-sandbox": false]))
+        #expect(try !sandboxed(["com.apple.security.network.client": true]))
         #expect(!MacEntitlements.isSandboxed(nil))
     }
 }

@@ -75,11 +75,11 @@ public struct SystemProcessRunner: ProcessRunning {
 
     /// Starts the child, saying when a missing working directory is why it could not start.
     private func launch(_ invocation: Invocation, stdio: ChildProcess.Stdio) throws -> ChildProcess {
-        let environment = ContextInfo.childEnvironment(inherited: inheritedEnvironment, overrides: invocation.environment)
+        let environment = ContextInfo.childEnvironment(inherited: inheritedEnvironment,
+                                                       overrides: invocation.environment)
         do {
             return try interrupts.launch(invocation.argv, foreground: invocation.passthrough) {
-                try ChildProcess.spawn(invocation.executable, arguments: invocation.arguments, environment: environment,
-                                       workingDirectory: invocation.workingDirectory, stdio: stdio,
+                try ChildProcess.spawn(.init(invocation, environment: environment), stdio: stdio,
                                        leadsGroup: !invocation.passthrough)
             }
         } catch let error as XcdError {
@@ -99,8 +99,10 @@ public struct SystemProcessRunner: ProcessRunning {
     private static func stoppedAtDeadline(_ invocation: Invocation, _ output: ProcessOutput) throws -> ProcessOutput {
         guard invocation.stopAtTimeout else {
             var error = XcdError.subprocess(invocation, output, code: .timeout,
-                                            message: "`\(invocation.argv.prefix(3).joined(separator: " "))` timed out after \(invocation.timeout)",
-                                            next: "re-run with a larger --timeout, or run `xcd doctor` if a simulator is stuck")
+                                            message: "`\(invocation.argv.prefix(3).joined(separator: " "))` timed out "
+                                                + "after \(invocation.timeout)",
+                                            next: "re-run with a larger --timeout, "
+                                                + "or run `xcd doctor` if a simulator is stuck")
             error.details.removeAll { $0.hasPrefix("exit: ") }
             throw error
         }
@@ -120,9 +122,10 @@ public struct SystemProcessRunner: ProcessRunning {
 
     /// Opens `file` for appending, creating it and its parent directories. Shared with the fake runner.
     package static func appendHandle(for file: String) throws -> FileHandle {
-        let fm = FileManager.default
-        try fm.createDirectory(atPath: (file as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-        if !fm.fileExists(atPath: file) { fm.createFile(atPath: file, contents: nil) }
+        let fileManager = FileManager.default
+        try fileManager.createDirectory(atPath: (file as NSString).deletingLastPathComponent,
+                                        withIntermediateDirectories: true)
+        if !fileManager.fileExists(atPath: file) { fileManager.createFile(atPath: file, contents: nil) }
         guard let handle = FileHandle(forWritingAtPath: file) else {
             throw XcdError(.internalError, "cannot write \(file)")
         }

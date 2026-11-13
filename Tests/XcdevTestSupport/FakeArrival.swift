@@ -19,8 +19,8 @@ public final class FakeArrival: ArrivalLooking {
     /// `answers` are given in order, and the last one repeats. With `runner`, each look records how many commands
     /// had run by then. With `clock`, a look that does not find its element moves that clock on by its timeout, since
     /// the real look waits that long before it gives up.
-    public init(_ answers: [Result<ArrivalSight, XcdError>] = [.success(.found(seconds: 0.6))], runner: FakeProcessRunner? = nil,
-                clock: Shared<Date>? = nil) {
+    public init(_ answers: [Result<ArrivalSight, XcdError>] = [.success(.found(seconds: 0.6))],
+                runner: FakeProcessRunner? = nil, clock: Shared<Date>? = nil) {
         state = Mutex((answers, []))
         self.runner = runner
         self.clock = clock
@@ -28,7 +28,8 @@ public final class FakeArrival: ArrivalLooking {
 
     public var looks: [Look] { state.withLock { $0.looks } }
 
-    public func look(for target: String, timeout: Duration, device: String, in ctx: inout WorktreeContext) async throws -> ArrivalSight {
+    public func look(for target: String, timeout: Duration, device: String,
+                     in ctx: inout WorktreeContext) async throws -> ArrivalSight {
         let commands = runner?.calls.count ?? 0
         let answer = state.withLock { state in
             state.looks.append(Look(target: target, timeout: timeout, device: device, commandsBefore: commands))

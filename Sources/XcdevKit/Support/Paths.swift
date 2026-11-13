@@ -10,9 +10,9 @@ public enum Paths {
 
 public enum Shell {
     /// POSIX single-quote a string for display in `next:` hints and command lines.
-    public static func quote(_ s: String) -> String {
+    public static func quote(_ text: String) -> String {
         let special = " \t\n\"'$\\`!*?[](){};&|<>#~"
-        guard s.isEmpty || s.contains(where: { special.contains($0) }) else { return s }
-        return "'" + s.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
+        guard text.isEmpty || text.contains(where: { special.contains($0) }) else { return text }
+        return "'" + text.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
     }
 }

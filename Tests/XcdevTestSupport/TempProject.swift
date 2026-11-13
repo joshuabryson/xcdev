@@ -13,13 +13,13 @@ public struct TempProject: Sendable {
     /// directory goes (default: the temp directory; simulator app output needs somewhere outside it).
     public static func make(config: String, name: String = "Sample App", fixture: String? = nil,
                             parent: String? = nil) throws -> TempProject {
-        let fm = FileManager.default
-        let base = (parent ?? fm.temporaryDirectory.path) + "/xcdev-tests-\(UUID().uuidString)"
+        let fileManager = FileManager.default
+        let base = (parent ?? fileManager.temporaryDirectory.path) + "/xcdev-tests-\(UUID().uuidString)"
         let root = base + "/" + name
-        try fm.createDirectory(atPath: root, withIntermediateDirectories: true)
+        try fileManager.createDirectory(atPath: root, withIntermediateDirectories: true)
         if let fixture {
-            for item in try fm.contentsOfDirectory(atPath: fixture) {
-                try fm.copyItem(atPath: fixture + "/" + item, toPath: root + "/" + item)
+            for item in try fileManager.contentsOfDirectory(atPath: fixture) {
+                try fileManager.copyItem(atPath: fixture + "/" + item, toPath: root + "/" + item)
             }
         }
         try config.write(toFile: root + "/.xcdev.yml", atomically: true, encoding: .utf8)
@@ -61,9 +61,11 @@ public struct TempProject: Sendable {
         guard (try? process.run()) != nil else { return "/usr/bin/git" }
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        let core = URL(fileURLWithPath: String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+        let core = URL(fileURLWithPath: String(decoding: data, as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines))
         let git = core.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("bin/git").path
-        return process.terminationStatus == 0 && FileManager.default.isExecutableFile(atPath: git) ? git : "/usr/bin/git"
+        let found = process.terminationStatus == 0 && FileManager.default.isExecutableFile(atPath: git)
+        return found ? git : "/usr/bin/git"
     }()
 
     /// Runs git in `directory`, with no maintenance after a commit: a test's repo never needs it, and it is a process

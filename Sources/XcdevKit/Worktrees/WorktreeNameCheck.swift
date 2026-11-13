@@ -13,7 +13,8 @@ extension WorktreeService {
             throw XcdError(.usage, "'\(name)' is the main checkout's name but for case", next: "pick another name")
         }
         if let other = entries.first(where: { $0.name.lowercased() == name.lowercased() }) {
-            throw XcdError(.usage, "'\(name)' differs only in case from worktree '\(other.name)', and their lock files would be the same on this Mac",
+            throw XcdError(.usage, "'\(name)' differs only in case from worktree '\(other.name)', "
+                               + "and their lock files would be the same on this Mac",
                            next: "pick another name")
         }
         return nil
@@ -22,12 +23,14 @@ extension WorktreeService {
     /// A name that is already another tool's checkout, whose folder may be gone.
     private func foreign(_ existing: RegistryEntry) -> XcdError {
         let name = existing.name
-        let message = "'\(name)' is the name xcd gave a checkout it did not make, at \(existing.path); it may be another agent's"
+        let message = "'\(name)' is the name xcd gave a checkout it did not make, at \(existing.path); "
+            + "it may be another agent's"
         guard Disk.exists(existing.path) else {
-            return XcdError(.usage, message, next: "run `xcd wt remove \(name)` to drop xcd's record of the checkout that was at "
-                + "\(existing.path), or pick another name")
+            return XcdError(.usage, message, next: "run `xcd wt remove \(name)` to drop xcd's record of the checkout "
+                + "that was at \(existing.path), or pick another name")
         }
-        return XcdError(.usage, message, next: "pick another name for the new worktree; ask the user before working in \(existing.path)")
+        return XcdError(.usage, message,
+                        next: "pick another name for the new worktree; ask the user before working in \(existing.path)")
     }
 
     /// The checkout's own config, which its hooks (and their scripts) come from, or nil when it has no

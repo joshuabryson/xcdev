@@ -23,14 +23,16 @@ extension RouteService {
         do {
             try await app.host.open(url, in: app.product)
         } catch var error as XcdError {
-            error.details.append("xcd had started the app (pid \(started.pid)) before this failed, and the link was not sent")
+            error.details.append("xcd had started the app (pid \(started.pid)) before this failed, "
+                                     + "and the link was not sent")
             throw error
         }
         return true
     }
 
     /// The link goes to the copy that is up. Its output is in the log of the launch that started it, if xcd did.
-    func sendToRunning(_ url: String, _ app: PreparedApp, pid: Int32, in ctx: WorktreeContext) async throws -> Delivered {
+    func sendToRunning(_ url: String, _ app: PreparedApp, pid: Int32,
+                       in ctx: WorktreeContext) async throws -> Delivered {
         let sentAt = apps.builds.now()
         try await app.host.open(url, in: app.product)
         let launch = try AppStateStore.load(ctx.paths).lastLaunch
@@ -47,7 +49,8 @@ extension RouteService {
     }
 
     /// `--cold` on a simulator: the app is stopped, and the system starts it because of the link.
-    func startByLink(_ url: String, _ app: PreparedApp, replacing old: Int32?, in ctx: inout WorktreeContext) async throws -> Delivered {
+    func startByLink(_ url: String, _ app: PreparedApp, replacing old: Int32?,
+                     in ctx: inout WorktreeContext) async throws -> Delivered {
         if old != nil { _ = try await app.host.terminate(app.product) }
         let sentAt = apps.builds.now()
         // A report an earlier crash left moments ago must not be taken for this start's.
@@ -56,7 +59,8 @@ extension RouteService {
         guard let outcome = try await linkStarted(app, since: sentAt, otherThan: old, earlierCrash: earlier) else {
             throw RouteErrors.notStarted(url, app.product)
         }
-        var started = StartedApp(pid: outcome.pid, appLog: try Self.uncapturedLog(ctx.paths, at: sentAt), launchedAt: sentAt)
+        var started = StartedApp(pid: outcome.pid, appLog: try Self.uncapturedLog(ctx.paths, at: sentAt),
+                                 launchedAt: sentAt)
         started.crashedAtLaunch = outcome.crash.map { .exited(after: 0, crash: $0) }
         try await apps.settle(started, app, in: &ctx)
         return Delivered(state: .startedByLink, started: started, window: CrashWindows.started, captured: false)
@@ -72,7 +76,8 @@ extension RouteService {
     /// Looks for the process the link started. The stopped copy can still be listed for a moment, so it is not taken
     /// for the new one. An app that crashes on the link can be gone before the first look: its crash report is then
     /// the sign that it started, when the report is of this simulator's copy. Nil when neither shows up.
-    func linkStarted(_ app: PreparedApp, since sentAt: Date, otherThan old: Int32?, earlierCrash: String?) async throws -> ColdStart? {
+    func linkStarted(_ app: PreparedApp, since sentAt: Date, otherThan old: Int32?,
+                     earlierCrash: String?) async throws -> ColdStart? {
         for _ in 0..<Self.coldPolls {
             if let pid = try await app.host.runningPid(app.product), pid != old { return ColdStart(pid: pid) }
             if let crash = simulatorCrash(of: app, since: sentAt), crash.path != earlierCrash {
@@ -94,8 +99,9 @@ extension RouteService {
     /// `xcd logs --app` from showing an older run's output as if it were this one's.
     static func uncapturedLog(_ paths: WorktreePaths, at date: Date) throws -> String {
         let log = paths.newArtifact(in: paths.logs, kind: "app", ext: "log", now: date)
-        try "xcd: this run was started by a link (`xcd open --cold`), so what the app printed was not captured. Its log messages are in the unified log: `xcd logs`.\n"
-            .write(toFile: log, atomically: true, encoding: .utf8)
+        let note = "xcd: this run was started by a link (`xcd open --cold`), so what the app printed was not captured. "
+            + "Its log messages are in the unified log: `xcd logs`.\n"
+        try note.write(toFile: log, atomically: true, encoding: .utf8)
         return log
     }
 }

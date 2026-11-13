@@ -12,7 +12,7 @@ import XcdevTestSupport
     devices:
       iphone: { type: "iPhone 18 Pro" }
     """
-    let t0 = Date(timeIntervalSince1970: 1_791_100_000)
+    let startTime = Date(timeIntervalSince1970: 1_791_100_000)
     let worktree = FakeWorktree(prefix: "xcd idle")
     let clock = Shared(Date(timeIntervalSince1970: 1_791_100_000))
     let holds = LeaseHolds()
@@ -33,7 +33,8 @@ import XcdevTestSupport
         let udid = simulators.add(name: "xcd · App · feat · iphone", state: "Booted")
         device = ProvisionedDevice(udid: udid, deviceType: "iPhone 18 Pro",
                                    deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro",
-                                   runtime: "iOS 27.0", runtimeIdentifier: "com.apple.CoreSimulator.SimRuntime.iOS-27-0")
+                                   runtime: "iOS 27.0",
+                                   runtimeIdentifier: "com.apple.CoreSimulator.SimRuntime.iOS-27-0")
         var ctx = try worktree.context(Self.yaml)
         ctx.state.devices["iphone"] = device
         self.ctx = ctx
@@ -53,15 +54,17 @@ import XcdevTestSupport
         defer { cleanUp() }
         #expect(await sessions.began("iphone", device, in: ctx, simctl: simctl) == nil)
         let lease = try #require(leases.load(device.udid))
-        #expect(lease.bootedAt == t0 && lease.renewedAt == t0 && lease.idle == 600)
-        #expect(lease.device == "iphone" && lease.worktree == ctx.state.name && lease.worktreeRoot == ctx.location.worktreeRoot)
+        #expect(lease.bootedAt == startTime && lease.renewedAt == startTime && lease.idle == 600)
+        #expect(lease.device == "iphone" && lease.worktree == ctx.state.name
+                && lease.worktreeRoot == ctx.location.worktreeRoot)
         #expect(lease.project == "App" && lease.udid == device.udid)
         #expect(lease.developerDir == ctx.xcode?.developerDir)
         #expect(leases.holds.isHolding(device.udid))
         let start = try #require(detached.starts.first)
         #expect(start.log.hasPrefix(ctx.paths.logs + "/") && start.log.hasSuffix("-watchdog-iphone.log"))
         #expect(start.invocation.executable == "/xcd")
-        #expect(start.invocation.arguments == ["_watch-device", device.udid, "--developer-dir", "/Applications/Xcode.app/Contents/Developer"])
+        #expect(start.invocation.arguments
+                == ["_watch-device", device.udid, "--developer-dir", "/Applications/Xcode.app/Contents/Developer"])
         #expect(sessions.watchdogs.isLive(device.udid))
     }
 
@@ -69,10 +72,10 @@ import XcdevTestSupport
         defer { cleanUp() }
         _ = await sessions.began("iphone", device, in: ctx, simctl: simctl)
         holds.release(device.udid)
-        clock.set(t0 + 300)
+        clock.set(startTime + 300)
         _ = await sessions.began("iphone", device, in: ctx, simctl: simctl)
         #expect(detached.starts.count == 1)
-        #expect(leases.load(device.udid)?.bootedAt == t0)
+        #expect(leases.load(device.udid)?.bootedAt == startTime)
         #expect(holds.isHolding(device.udid))                                     // held again for this command
     }
 
@@ -82,7 +85,7 @@ import XcdevTestSupport
         var flagged = ctx; flagged.idleOverride = 60
         _ = await sessions.began("iphone", device, in: flagged, simctl: simctl)
         #expect(leases.load(device.udid)?.idle == 60)
-        #expect(leases.load(device.udid)?.bootedAt == t0)
+        #expect(leases.load(device.udid)?.bootedAt == startTime)
     }
 
     @Test func theIdleFlagSetsANewSessionsThreshold() async throws {
@@ -96,10 +99,10 @@ import XcdevTestSupport
         defer { cleanUp() }
         _ = await sessions.began("iphone", device, in: ctx, simctl: simctl)
         detached.exit(pid: detached.starts[0].identity.pid)
-        clock.set(t0 + 300)
+        clock.set(startTime + 300)
         _ = await sessions.began("iphone", device, in: ctx, simctl: simctl)
         #expect(detached.starts.count == 2)
-        #expect(leases.load(device.udid)?.bootedAt == t0 + 300)
+        #expect(leases.load(device.udid)?.bootedAt == startTime + 300)
     }
 
     @Test func anUnreadableLeaseIsReplacedByANewSession() async throws {
@@ -107,7 +110,7 @@ import XcdevTestSupport
         try Disk.makeFolder(leases.files(device.udid).folder)
         try Data("{".utf8).write(to: URL(fileURLWithPath: leases.files(device.udid).lease))
         _ = await sessions.began("iphone", device, in: ctx, simctl: simctl)
-        #expect(leases.load(device.udid)?.bootedAt == t0)
+        #expect(leases.load(device.udid)?.bootedAt == startTime)
     }
 
     @Test func aWatchdogThatCannotStartBecomesANote() async throws {
@@ -116,16 +119,19 @@ import XcdevTestSupport
             throw XcdError(.subprocessFailed, "xcd exited as soon as it started")
         }))
         #expect(await failing.began("iphone", device, in: ctx, simctl: simctl)
-                == "could not start the idle watchdog: xcd exited as soon as it started; the clone stays booted until xcd sim shutdown")
+                == "could not start the idle watchdog: xcd exited as soon as it started; "
+                    + "the clone stays booted until xcd sim shutdown")
         #expect(leases.load(device.udid) != nil)
     }
 
     @Test func aLeaseThatCannotBeSavedBecomesTheSameNote() async throws {
         defer { cleanUp() }
         try Disk.makeFolder(home)
-        try Data().write(to: URL(fileURLWithPath: GlobalPaths(base: home).devicesDirectory))     // a file where the folder goes
+        // A file where the folder goes.
+        try Data().write(to: URL(fileURLWithPath: GlobalPaths(base: home).devicesDirectory))
         let note = try #require(await sessions.began("iphone", device, in: ctx, simctl: simctl))
-        #expect(note.hasPrefix("could not start the idle watchdog: ") && note.hasSuffix("; the clone stays booted until xcd sim shutdown"))
+        #expect(note.hasPrefix("could not start the idle watchdog: ")
+                && note.hasSuffix("; the clone stays booted until xcd sim shutdown"))
         #expect(detached.starts.isEmpty)
     }
 
@@ -155,7 +161,9 @@ import XcdevTestSupport
         try Disk.makeFolder(files.folder)
         let exclusive = open(files.lock, O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
         #expect(exclusive >= 0 && flock(exclusive, LOCK_EX) == 0)
-        let began = Task { [sessions, device, ctx, simctl] in await sessions.began("iphone", device, in: ctx, simctl: simctl) }
+        let began = Task { [sessions, device, ctx, simctl] in
+            await sessions.began("iphone", device, in: ctx, simctl: simctl)
+        }
         while !worktree.runner.calls.contains(where: { $0.arguments.starts(with: ["simctl", "list"]) }) {
             try await Task.sleep(for: .milliseconds(10))
         }
@@ -204,7 +212,9 @@ import XcdevTestSupport
         let notes = Notes()
         var fresh = try worktree.context(Self.yaml)
         fresh.idleOverride = 60
-        let booted = try await Notes.$current.withValue(notes) { try await provisioner.boot("iphone", in: &fresh) }.device
+        let booted = try await Notes.$current.withValue(notes) {
+            try await provisioner.boot("iphone", in: &fresh)
+        }.device
         #expect(notes.all.contains("idle 1m"))
         #expect(leases.load(booted.udid)?.idle == 60)
         holds.release(booted.udid)
@@ -219,7 +229,10 @@ import XcdevTestSupport
                                         })))
         var fresh = try worktree.context(Self.yaml)
         let booted = try await Notes.$current.withValue(notes) { try await failing.boot("iphone", in: &fresh) }.device
-        #expect(notes.all == ["could not start the idle watchdog: xcd exited as soon as it started; the clone stays booted until xcd sim shutdown"])
+        #expect(notes.all == [
+            "could not start the idle watchdog: xcd exited as soon as it started; "
+                + "the clone stays booted until xcd sim shutdown",
+        ])
         holds.release(booted.udid)
     }
 }

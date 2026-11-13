@@ -20,9 +20,9 @@ struct LogsCommand: AsyncParsableCommand {
     func run() async throws {
         try await Emit.run("logs", options) { services in
             var ctx = try await services.open(worktree: options.worktree)
-            let logOptions = try LogOptions.commandLine(device: device, since: since, level: level, grep: grep,
-                                                        follow: follow, duration: duration, system: system,
-                                                        limit: limit, app: app, maxFollow: ctx.config.maxLogFollow)
+            let flags = LogFlags(device: device, since: since, level: level, grep: grep, follow: follow,
+                                 duration: duration, system: system, limit: limit, app: app)
+            let logOptions = try LogOptions.commandLine(flags, maxFollow: ctx.config.maxLogFollow)
             return try await services.logs.logs(logOptions, in: &ctx)
         }
     }

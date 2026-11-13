@@ -52,22 +52,23 @@ public final class FakeDetachedProcesses: DetachedProcessLaunching {
 
     public func start(_ invocation: Invocation, log: String) throws -> ProcessIdentity {
         try onStart(invocation, log)
-        return state.withLock { st in
-            st.nextPid += 1
-            let identity = ProcessIdentity(pid: st.nextPid, startTime: 1_791_030_000 + Double(st.nextPid),
+        return state.withLock { state in
+            state.nextPid += 1
+            let identity = ProcessIdentity(pid: state.nextPid, startTime: 1_791_030_000 + Double(state.nextPid),
                                            arguments: invocation.argv)
-            st.running[identity.pid] = identity
-            st.starts.append(Start(invocation: invocation, log: log, identity: identity))
+            state.running[identity.pid] = identity
+            state.starts.append(Start(invocation: invocation, log: log, identity: identity))
             return identity
         }
     }
 
-    public func stop(_ identity: ProcessIdentity, marker: String?, signal: Int32, timeout: Duration) async -> DetachedStop {
+    public func stop(_ identity: ProcessIdentity, marker: String?, signal: Int32,
+                     timeout: Duration) async -> DetachedStop {
         guard inspector.isRunning(identity, marker: marker) else { return .notRunning }
         let stop = Stop(pid: identity.pid, signal: signal)
-        state.withLock { st in
-            st.stops.append(stop)
-            st.running[identity.pid] = nil
+        state.withLock { state in
+            state.stops.append(stop)
+            state.running[identity.pid] = nil
         }
         onStop(stop)
         return stopResult

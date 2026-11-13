@@ -7,7 +7,8 @@ public enum DeviceResolver {
     /// The one refusal of a `sim` command on a Mac device.
     public static func macHasNoSimulator(_ name: String) -> XcdError {
         XcdError(.platformUnsupported, "device '\(name)' is a macOS device and has no simulator",
-                 next: "a Mac app is driven with `xcd ui …` after `xcd run --device \(name)`; for a simulator, pass --device with a simulator device")
+                 next: "a Mac app is driven with `xcd ui …` after `xcd run --device \(name)`; "
+                     + "for a simulator, pass --device with a simulator device")
     }
 
     public static func resolve(name: String, spec: DeviceSpec, catalog: SimCatalog,
@@ -21,12 +22,14 @@ public enum DeviceResolver {
         let candidates = catalog.runtimes.filter { $0.isAvailable && $0.platform == platform.runtimePlatform }
         let query = spec.runtime ?? "latest"
         let runtime = pick(query, from: candidates, for: type, compatibility: compatibility)
-        if runtime == nil, query.lowercased() == "latest", let compatibility, let newest = newest(of: candidates, for: type) {
+        if runtime == nil, query.lowercased() == "latest", let compatibility,
+           let newest = newest(of: candidates, for: type) {
             throw compatibility.mismatch(newest, device: name, installed: catalog.runtimes, deviceType: type)
         }
         let installed = candidates.map { "installed: \($0.name)" }
         guard let runtime else {
-            throw XcdError(.runtimeMissing, "no installed \(platform.rawValue) runtime matches '\(query)' for \(type.name)",
+            throw XcdError(.runtimeMissing,
+                           "no installed \(platform.rawValue) runtime matches '\(query)' for \(type.name)",
                            next: "xcodebuild -downloadPlatform \(platform.rawValue)", details: installed)
         }
         guard runtime.supports(type) else {
@@ -38,7 +41,8 @@ public enum DeviceResolver {
         return ResolvedDevice(deviceType: type, runtime: runtime)
     }
 
-    private static func deviceType(_ typeQuery: String, of name: String, in catalog: SimCatalog) throws -> SimDeviceType {
+    private static func deviceType(_ typeQuery: String, of name: String,
+                                   in catalog: SimCatalog) throws -> SimDeviceType {
         guard let type = catalog.deviceTypes.first(where: {
             $0.name.caseInsensitiveCompare(typeQuery) == .orderedSame || $0.identifier == typeQuery
         }) else {
@@ -58,7 +62,8 @@ public enum DeviceResolver {
                              compatibility: RuntimeCompatibility?) -> SimRuntime? {
         if query.lowercased() == "latest" {
             let supported = candidates.filter { $0.supports(type) }
-            return (compatibility.map { c in supported.filter { c.sdks.supports($0) } } ?? supported).max(by: older)
+            return (compatibility.map { compatibility in supported.filter { compatibility.sdks.supports($0) } }
+                    ?? supported).max(by: older)
         }
         let named = candidates.filter {
             $0.name.caseInsensitiveCompare(query) == .orderedSame || $0.version == query || $0.identifier == query
@@ -71,5 +76,7 @@ public enum DeviceResolver {
         candidates.filter { $0.supports(type) }.max(by: older)
     }
 
-    private static func older(_ a: SimRuntime, _ b: SimRuntime) -> Bool { (Version(a.version) ?? .zero) < (Version(b.version) ?? .zero) }
+    private static func older(_ lhs: SimRuntime, _ rhs: SimRuntime) -> Bool {
+        (Version(lhs.version) ?? .zero) < (Version(rhs.version) ?? .zero)
+    }
 }

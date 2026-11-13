@@ -5,10 +5,12 @@ extension QualityScope {
     /// `usage` errors. `otherwise` says what the command does with neither flag, for the first error's next step.
     static func named(files: Bool, all: Bool, base: String?, otherwise: String) throws -> QualityScope {
         if files && all {
-            throw XcdError(.usage, "--files and --all are two scopes", next: "pass one of them, or neither \(otherwise)")
+            throw XcdError(.usage, "--files and --all are two scopes",
+                           next: "pass one of them, or neither \(otherwise)")
         }
         if all && base != nil {
-            throw XcdError(.usage, "--base has no meaning with --all, which compares with nothing", next: "drop one of the two")
+            throw XcdError(.usage, "--base has no meaning with --all, which compares with nothing",
+                           next: "drop one of the two")
         }
         return all ? .all : files ? .files : .lines
     }
@@ -40,12 +42,14 @@ struct TargetFinder: Sendable {
 
     /// The files in scope: every Swift file git knows for `--all`, else the ones the working tree changed against
     /// the fork point, in both cases narrowed by `paths`. `base` is `--base`, taken as given.
-    func target(_ scope: QualityScope, paths given: [String], base flag: String?, in ctx: WorktreeContext) async throws -> QualityTarget {
+    func target(_ scope: QualityScope, paths given: [String], base flag: String?,
+                in ctx: WorktreeContext) async throws -> QualityTarget {
         let root = ctx.location.worktreeRoot
         let paths = try ScopePaths(given, from: currentDirectory, in: root)
         let finder = ChangeFinder(runner: runner)
         guard scope != .all else {
-            return QualityTarget(scope: scope, base: nil, files: paths.narrow(try await finder.everyFile(in: root)), paths: paths)
+            let files = paths.narrow(try await finder.everyFile(in: root))
+            return QualityTarget(scope: scope, base: nil, files: files, paths: paths)
         }
         let base = try await BaseResolver(runner: runner).resolve(in: root, flag: flag, recorded: ctx.state.base)
         let changed = try await finder.changed(in: root, since: base.forkPoint)

@@ -42,7 +42,8 @@ public struct DoctorGrantReport: Reportable {
     public var text: String {
         if alreadyGranted { return "\(permission.title) is already granted to \(hostApp)" }
         guard granted else { return failure?.message ?? "" }
-        let reopen = permission == .screenRecording ? " after quitting and reopening \(hostApp): macOS applies that grant at launch" : ""
+        let reopen = permission == .screenRecording
+            ? " after quitting and reopening \(hostApp): macOS applies that grant at launch" : ""
         return "\(permission.title) granted to \(hostApp); run the command again" + reopen
     }
 
@@ -53,7 +54,8 @@ public struct DoctorGrantReport: Reportable {
         let limit = Int(DurationText.seconds(MacGrant.limit))
         let reopen = permission == .screenRecording
             ? "; if you turned it on, quit and reopen \(hostApp): macOS applies that grant at launch" : ""
-        return XcdError(.permissionMissing, "\(hostApp) still has no \(permission.title) permission after \(limit) s" + reopen,
+        return XcdError(.permissionMissing,
+                        "\(hostApp) still has no \(permission.title) permission after \(limit) s" + reopen,
                         next: permission.byHand(hostApp))
     }
 }
@@ -75,8 +77,9 @@ public struct MacGrant {
     let progress: @Sendable (String) -> Void
     let hasSession: @Sendable () -> Bool
 
-    public init(api: any AccessibilityAPI, hostApp: String, runner: any ProcessRunning, now: @escaping @Sendable () -> Date,
-                sleep: @escaping @Sendable (Duration) async throws -> Void, progress: @escaping @Sendable (String) -> Void,
+    public init(api: any AccessibilityAPI, hostApp: String, runner: any ProcessRunning,
+                now: @escaping @Sendable () -> Date, sleep: @escaping @Sendable (Duration) async throws -> Void,
+                progress: @escaping @Sendable (String) -> Void,
                 hasSession: @escaping @Sendable () -> Bool = { MacScreenLock.hasWindowServerSession() }) {
         self.api = api
         self.hostApp = hostApp
@@ -115,8 +118,8 @@ public struct MacGrant {
         _ = kind == .accessibility ? api.requestTrust() : api.requestScreenCapture()
     }
 
-    /// Reads the switch every `interval` until it is on or `limit` has passed. When `paneAfter` has passed with it still
-    /// off, opens the pane, once.
+    /// Reads the switch every `interval` until it is on or `limit` has passed. When `paneAfter` has passed with it
+    /// still off, opens the pane, once.
     func waitForGrant(_ kind: MacGrantKind, since start: Date) async throws -> Wait {
         var wait = Wait()
         while true {
@@ -155,10 +158,12 @@ public struct MacGrant {
 extension DoctorService {
     /// `xcd doctor --grant-accessibility` or `--grant-screen-recording`, with doctor's own Accessibility API, host app,
     /// clock, sleep, and progress. `hasSession` is for tests; the command passes nothing.
-    public func grant(_ kind: MacGrantKind,
-                      hasSession: @escaping @Sendable () -> Bool = { MacScreenLock.hasWindowServerSession() }) async throws -> DoctorGrantReport {
-        let flow = MacGrant(api: accessibility(), hostApp: hostApp(), runner: runner, now: now, sleep: sleep, progress: progress,
-                            hasSession: hasSession)
+    public func grant(
+        _ kind: MacGrantKind,
+        hasSession: @escaping @Sendable () -> Bool = { MacScreenLock.hasWindowServerSession() }
+    ) async throws -> DoctorGrantReport {
+        let flow = MacGrant(api: accessibility(), hostApp: hostApp(), runner: runner, now: now, sleep: sleep,
+                            progress: progress, hasSession: hasSession)
         return try await flow.run(kind)
     }
 }

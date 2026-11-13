@@ -26,7 +26,9 @@ private struct FailedSample: Reportable {
 
     @Test func jsonTaskFailureCarriesDataAndError() {
         let out = Renderer.report(FailedSample(name: "a"), command: "build", format: .json)
-        #expect(out == #"{"command":"build","data":{"name":"a"},"error":{"code":"build_failed","message":"build failed with 1 error","next":"fix the errors and re-run `xcd build`"},"ok":false,"worktree":"feat"}"#)
+        #expect(out == #"{"command":"build","data":{"name":"a"},"error":{"code":"build_failed","#
+                + #""message":"build failed with 1 error","next":"fix the errors and re-run `xcd build`"},"#
+                + #""ok":false,"worktree":"feat"}"#)
     }
 
     @Test func taskFailureExitCodes() {
@@ -62,7 +64,8 @@ private struct FailedSample: Reportable {
     @Test func jsonFailureOmitsEmptyDetails() {
         let out = Renderer.failure(XcdError(.configMissing, "no .xcdev.yml", next: "run `xcd init`"),
                                    command: "sim boot", worktree: nil, format: .json)
-        #expect(out == #"{"command":"sim boot","error":{"code":"config_missing","message":"no .xcdev.yml","next":"run `xcd init`"},"ok":false}"#)
+        #expect(out == #"{"command":"sim boot","error":{"code":"config_missing","message":"no .xcdev.yml","#
+                + #""next":"run `xcd init`"},"ok":false}"#)
     }
 
     @Test func usageFailureAsJSON() {
@@ -73,18 +76,21 @@ private struct FailedSample: Reportable {
 
         """
         let out = Renderer.usageFailure(message: message, arguments: ["wt", "create", "--json"], environment: [:])
-        #expect(out == #"{"command":"wt create","error":{"code":"usage","details":["Help:  <name>  Worktree name.","Usage: xcd worktree create <name> [--json]"],"message":"Missing expected argument '<name>'","next":"run `xcd help` or `xcd <command> --help`"},"ok":false}"#)
+        #expect(out == #"{"command":"wt create","error":{"code":"usage","#
+                + #""details":["Help:  <name>  Worktree name.","Usage: xcd worktree create <name> [--json]"],"#
+                + #""message":"Missing expected argument '<name>'","next":"run `xcd help` or `xcd <command> --help`"},"#
+                + #""ok":false}"#)
     }
 
     @Test func usageFailureAsTextOrEnvJSON() {
-        let text = Renderer.usageFailure(message: "Error: Unknown option '--bogus'", arguments: ["sim", "boot", "--bogus"],
-                                         environment: [:])
+        let text = Renderer.usageFailure(message: "Error: Unknown option '--bogus'",
+                                         arguments: ["sim", "boot", "--bogus"], environment: [:])
         #expect(text == """
         error[usage]: Unknown option '--bogus'
         next: run `xcd help` or `xcd <command> --help`
         """)
-        let json = Renderer.usageFailure(message: "Error: Unknown option '--bogus'", arguments: ["sim", "boot", "--bogus"],
-                                         environment: ["XCD_OUTPUT": "json"])
+        let json = Renderer.usageFailure(message: "Error: Unknown option '--bogus'",
+                                         arguments: ["sim", "boot", "--bogus"], environment: ["XCD_OUTPUT": "json"])
         #expect(json.hasPrefix(#"{"command":"sim boot","error":{"code":"usage","message":"Unknown option '--bogus'""#))
     }
 
@@ -114,8 +120,14 @@ private struct FailedSample: Reportable {
         #expect(report.errors.map(\.code) == ErrorCode.allCases.map(\.rawValue))
         #expect(Set(report.errors.map(\.code)).count == report.errors.count)
         #expect(report.errors.allSatisfy { !$0.summary.isEmpty })
-        #expect(report.text.contains("\nhook_failed             1  A hook from .xcdev.yml exited non-zero; the error names the hook and its log.\n"))
-        #expect(report.text.contains("\napp_in_use              3  A Mac launch found the same app running from another worktree: under isolation: shared the same bundle id (both would share its data), under suffix a copy whose worktree name slugs to the same suffix; the error names that worktree. isolation: suffix gives each worktree its own copy, and worktrees whose names slug alike need renaming.\n"))
-        #expect(ErrorCode.permissionMissing.summary.contains("the error names the app, the System Settings pane, and the grant command."))
+        #expect(report.text.contains("\nhook_failed             1  A hook from .xcdev.yml exited non-zero; "
+                                     + "the error names the hook and its log.\n"))
+        #expect(report.text.contains("\napp_in_use              3  A Mac launch found the same app running from "
+                                     + "another worktree: under isolation: shared the same bundle id (both would share "
+                                     + "its data), under suffix a copy whose worktree name slugs to the same suffix; "
+                                     + "the error names that worktree. isolation: suffix gives each worktree its own "
+                                     + "copy, and worktrees whose names slug alike need renaming.\n"))
+        #expect(ErrorCode.permissionMissing.summary
+                    .contains("the error names the app, the System Settings pane, and the grant command."))
     }
 }

@@ -8,7 +8,8 @@ public enum MacScreenLock {
     static let lockedKey = "CGSSessionScreenIsLocked"
 
     /// The one refusal of a Mac `ui` command, screenshot, or recording while the screen is locked.
-    public static let refusal = XcdError(.runnerFailed, "the Mac's screen is locked, so the app's windows cannot be read",
+    public static let refusal = XcdError(.runnerFailed,
+                                         "the Mac's screen is locked, so the app's windows cannot be read",
                                          next: "ask the user to unlock the Mac, then run the command again")
 
     public static func isLocked() -> Bool { isLocked(session: CGSessionCopyCurrentDictionary() as? [String: Any]) }

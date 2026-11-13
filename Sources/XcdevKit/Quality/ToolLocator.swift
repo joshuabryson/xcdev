@@ -28,9 +28,11 @@ public struct ToolLocator: Sendable {
     public static func missing(_ name: String, section: String, path: String?) -> XcdError {
         if let path {
             return XcdError(.toolMissing, "\(section).path names '\(path)', which is not a file that can be run",
-                            next: "fix \(section).path in .xcdev.yml or .xcdev.local.yml, or remove it to have xcd look in PATH")
+                            next: "fix \(section).path in .xcdev.yml or .xcdev.local.yml, or remove it to have xcd "
+                                + "look in PATH")
         }
-        return XcdError(.toolMissing, "\(name) is not installed: it is not in PATH, \(usualFolders.joined(separator: ", or "))",
+        return XcdError(.toolMissing,
+                        "\(name) is not installed: it is not in PATH, \(usualFolders.joined(separator: ", or "))",
                         next: "brew install \(name), or set \(section).path in .xcdev.local.yml")
     }
 }

@@ -29,7 +29,8 @@ public struct InitPlan: Sendable, Equatable {
     /// "27.0 (only install)", "27.0 selected; installed: 27.0, 26.5", or "none found".
     public var xcodeSummary: String {
         guard let selected = selectedXcode else {
-            return xcodes.isEmpty ? "none found (install Xcode from https://developer.apple.com/xcode/)" : "none selected"
+            return xcodes.isEmpty
+                ? "none found (install Xcode from https://developer.apple.com/xcode/)" : "none selected"
         }
         if xcodes.count <= 1 { return "\(selected.version) (only install)" }
         return "\(selected.version) selected; installed: " + xcodes.map(\.version).joined(separator: ", ")
@@ -41,10 +42,23 @@ public enum InitPlanner {
     public static let keys = ["project", "schemes.app", "schemes.test", "devices.default"]
         + DeviceRole.allCases.map { "devices." + $0.rawValue } + ["xcode"]
 
+    /// What is installed on this Mac: the simulator catalog, every Xcode found, and the selected one.
+    public struct Installed: Sendable {
+        public let catalog: SimCatalog
+        public let xcodes: [XcodeInstall]
+        public let selected: XcodeInstall?
+
+        public init(catalog: SimCatalog, xcodes: [XcodeInstall], selected: XcodeInstall?) {
+            self.catalog = catalog
+            self.xcodes = xcodes
+            self.selected = selected
+        }
+    }
+
     /// `containers` are the candidates from `ProjectDetector.containers(in:)`, best first; `folder` is the
     /// project root's name.
-    public static func plan(detected: DetectedProject, containers: [String], folder: String, catalog: SimCatalog,
-                            xcodes: [XcodeInstall], selected: XcodeInstall?) -> InitPlan {
+    public static func plan(detected: DetectedProject, containers: [String], folder: String,
+                            installed: Installed) -> InitPlan {
         // What detection could not see comes first: it can explain a missing scheme or platform below.
         var notes = detected.notes
         var choices = [projectChoice(detected, containers: containers, folder: folder)]
@@ -58,17 +72,20 @@ public enum InitPlanner {
         let primary = primaryRole(detected)
         // Detection notes name the schemes whose platforms could not be read, which is then the real reason.
         if detected.kind != .package, detected.platforms.isEmpty, detected.notes.isEmpty {
-            notes.append("no target reported its platforms, so this assumes an iOS app; change devices in .xcdev.yml if that's wrong")
+            notes.append("no target reported its platforms, so this assumes an iOS app; change devices in .xcdev.yml "
+                + "if that's wrong")
         }
-        if let primary, primary != .mac, let device = defaultDeviceChoice(primary, catalog: catalog, notes: &notes) {
+        if let primary, primary != .mac,
+           let device = defaultDeviceChoice(primary, catalog: installed.catalog, notes: &notes) {
             choices.append(device)
         }
         for role in secondaryRoles(detected, primary: primary) {
-            choices.append(extraDeviceChoice(role, detected: detected, primary: primary, catalog: catalog, notes: &notes))
+            choices.append(extraDeviceChoice(role, detected: detected, primary: primary, catalog: installed.catalog,
+                                             notes: &notes))
         }
-        choices.append(xcodeChoice(xcodes))
-        return InitPlan(detected: detected, xcodes: xcodes, selectedXcode: selected, primary: primary,
-                        choices: choices, notes: notes)
+        choices.append(xcodeChoice(installed.xcodes))
+        return InitPlan(detected: detected, xcodes: installed.xcodes, selectedXcode: installed.selected,
+                        primary: primary, choices: choices, notes: notes)
     }
 
     static func projectChoice(_ detected: DetectedProject, containers: [String], folder: String) -> InitDecision {
@@ -94,16 +111,20 @@ public enum InitPlanner {
     static func testSchemeChoice(_ detected: DetectedProject) -> InitDecision? {
         guard let test = detected.testSchemes.first else { return nil }
         return InitDecision(
-            key: "schemes.test", ask: "Which scheme should `xcd test` run?", options: detected.testSchemes, recommended: test,
+            key: "schemes.test", ask: "Which scheme should `xcd test` run?", options: detected.testSchemes,
+            recommended: test,
             reason: detected.kind == .package ? "it tests every target of the package"
-                : test == detected.appSchemes.first ? "the app scheme's test action runs the tests" : "it is named for the app's tests")
+                : test == detected.appSchemes.first ? "the app scheme's test action runs the tests"
+                : "it is named for the app's tests")
     }
 
     /// Nil, with a note, when no device types are installed for `primary`.
-    static func defaultDeviceChoice(_ primary: DeviceRole, catalog: SimCatalog, notes: inout [String]) -> InitDecision? {
+    static func defaultDeviceChoice(_ primary: DeviceRole, catalog: SimCatalog,
+                                    notes: inout [String]) -> InitDecision? {
         let found = DeviceSuggestions.choices(for: primary, catalog: catalog)
         if found.types.isEmpty {
-            notes.append("no \(primary.noun) simulator types are installed; install them in Xcode > Settings > Components")
+            notes.append("no \(primary.noun) simulator types are installed; "
+                + "install them in Xcode > Settings > Components")
         }
         if found.runtime == nil { notes.append(runtimeNote(primary.platform)) }
         guard let first = found.types.first else { return nil }
@@ -115,12 +136,14 @@ public enum InitPlanner {
 
     /// A device besides the default one. An app runs on each of its devices, and a clone is made only when a
     /// command uses it, so they are recommended; a package's platforms are often just deployment targets.
-    static func extraDeviceChoice(_ role: DeviceRole, detected: DetectedProject, primary: DeviceRole?, catalog: SimCatalog,
-                                  notes: inout [String]) -> InitDecision {
+    static func extraDeviceChoice(_ role: DeviceRole, detected: DetectedProject, primary: DeviceRole?,
+                                  catalog: SimCatalog, notes: inout [String]) -> InitDecision {
         let subject = detected.kind == .package ? "The package" : "Your app"
         if role == .mac {
             return InitDecision(
-                key: "devices.mac", ask: "\(subject) also runs on macOS. Should agents be able to build and run it on this Mac with `--device mac`?",
+                key: "devices.mac",
+                ask: "\(subject) also runs on macOS. Should agents be able to build and run it on this Mac with "
+                    + "`--device mac`?",
                 options: ["yes", "no"], recommended: "yes", reason: "Mac builds run on this Mac and need no simulator")
         }
         let found = DeviceSuggestions.choices(for: role, catalog: catalog)
@@ -128,7 +151,8 @@ public enum InitPlanner {
         let paired = role == .watch && primary == .iphone && detected.kind != .package
         let wanted = detected.kind != .package && found.runtime != nil && !found.types.isEmpty
         if found.runtime == nil { notes.append(runtimeNote(role.platform)) }
-        return InitDecision(key: "devices." + role.rawValue, ask: extraDeviceAsk(role, subject: subject, paired: paired),
+        return InitDecision(key: "devices." + role.rawValue,
+                            ask: extraDeviceAsk(role, subject: subject, paired: paired),
                             options: wanted ? found.types + ["none"] : ["none"] + found.types,
                             recommended: wanted ? found.types[0] : "none",
                             reason: extraDeviceReason(role, wanted: wanted, paired: paired, runtime: found.runtime))
@@ -137,16 +161,23 @@ public enum InitPlanner {
     static func extraDeviceAsk(_ role: DeviceRole, subject: String, paired: Bool) -> String {
         switch role {
         case .ipad: "\(subject) also runs on iPad. Should each worktree also get an iPad simulator, and which one?"
-        case .watch where paired: "Your app has a watchOS app. Should each worktree also get a paired Apple Watch, and which one?"
-        default: "\(subject) also supports \(role.platform.rawValue). Should each worktree also get \(role.withArticle) simulator, and which one?"
+        case .watch where paired:
+            "Your app has a watchOS app. Should each worktree also get a paired Apple Watch, and which one?"
+        default:
+            "\(subject) also supports \(role.platform.rawValue). Should each worktree also get "
+                + "\(role.withArticle) simulator, and which one?"
         }
     }
 
     static func extraDeviceReason(_ role: DeviceRole, wanted: Bool, paired: Bool, runtime: String?) -> String {
         if wanted, role == .watch {
-            return paired ? "the watch app runs only on an Apple Watch paired with the iPhone" : "the watch app needs an Apple Watch simulator"
+            return paired ? "the watch app runs only on an Apple Watch paired with the iPhone"
+                : "the watch app needs an Apple Watch simulator"
         }
-        if wanted { return "your app runs on \(role.noun), and xcd clones it only for commands that use `--device \(role.rawValue)`" }
+        if wanted {
+            return "your app runs on \(role.noun), and xcd clones it only for commands that use "
+                + "`--device \(role.rawValue)`"
+        }
         if runtime == nil { return "no \(role.platform.rawValue) simulator runtime is installed yet" }
         return "add it when you test the package on \(role.noun)"
     }
@@ -193,7 +224,8 @@ public enum InitPlanner {
     }
 
     static func runtimeNote(_ platform: AppPlatform) -> String {
-        "no \(platform.rawValue) simulator runtime is installed; run `xcodebuild -downloadPlatform \(platform.rawValue)` before using that device"
+        "no \(platform.rawValue) simulator runtime is installed; "
+            + "run `xcodebuild -downloadPlatform \(platform.rawValue)` before using that device"
     }
 }
 
@@ -211,23 +243,31 @@ public struct InitPlanReport: Reportable {
         detected = plan.detected
         xcode = plan.xcodeSummary
         decisions = plan.decisions
-        notes = plan.notes + (configExists ? ["a .xcdev.yml already exists; applying answers needs `--force`, which replaces it"] : [])
+        let replacing = "a .xcdev.yml already exists; applying answers needs `--force`, which replaces it"
+        notes = plan.notes + (configExists ? [replacing] : [])
         self.configExists = configExists
     }
 
     public var text: String {
-        let platforms = detected.platforms.isEmpty ? "any (builds for this Mac)" : detected.platforms.map(\.rawValue).joined(separator: ", ")
-        var lines = ["detected: \(detected.container), schemes=[\(detected.schemes.joined(separator: ", "))], platforms=[\(platforms)]",
-                     "xcode: \(xcode)"]
+        let platforms = detected.platforms.isEmpty
+            ? "any (builds for this Mac)" : detected.platforms.map(\.rawValue).joined(separator: ", ")
+        let schemes = detected.schemes.joined(separator: ", ")
+        var lines = [
+            "detected: \(detected.container), schemes=[\(schemes)], platforms=[\(platforms)]",
+            "xcode: \(xcode)",
+        ]
         for decision in decisions {
             lines += ["", "decision \(decision.key)", "  ask: \"\(decision.ask)\""]
-            let options = decision.options.map { $0 == decision.recommended ? "\($0) (recommended: \(decision.reason))" : $0 }
+            let options = decision.options.map {
+                $0 == decision.recommended ? "\($0) (recommended: \(decision.reason))" : $0
+            }
             lines.append("  options: " + options.joined(separator: ", "))
         }
         if decisions.isEmpty { lines += ["", "no decisions: every choice has a single option"] }
         if !notes.isEmpty { lines.append("") }
         lines += notes.map { "note: " + $0 }
-        lines.append("next: ask the user each decision, then run `xcd init --set <key>=<value> …`, or `xcd init --defaults`")
+        lines.append("next: ask the user each decision, then run `xcd init --set <key>=<value> …`, "
+            + "or `xcd init --defaults`")
         return lines.joined(separator: "\n")
     }
 }

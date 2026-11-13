@@ -23,8 +23,11 @@ struct LineDiff: Sendable, Equatable {
         let shorter = min(before.count, after.count)
         var same = 0, sameAtEnd = 0
         while same < shorter, before[same] == after[same] { same += 1 }
-        while sameAtEnd < shorter - same, before[before.count - 1 - sameAtEnd] == after[after.count - 1 - sameAtEnd] { sameAtEnd += 1 }
-        let script = EditScript(old: Array(before[same..<before.count - sameAtEnd]), new: Array(after[same..<after.count - sameAtEnd]))
+        while sameAtEnd < shorter - same, before[before.count - 1 - sameAtEnd] == after[after.count - 1 - sameAtEnd] {
+            sameAtEnd += 1
+        }
+        let script = EditScript(old: Array(before[same..<before.count - sameAtEnd]),
+                                new: Array(after[same..<after.count - sameAtEnd]))
         hunks = Self.hunks(script.unpaired(), after: same)
         oldCount = before.count
         newCount = after.count
@@ -62,7 +65,8 @@ struct LineDiff: Sendable, Equatable {
             while old < unpaired.old.count, unpaired.old[old] { old += 1 }
             while new < unpaired.new.count, unpaired.new[new] { new += 1 }
             if old > start.old || new > start.new {
-                hunks.append(Hunk(oldStart: same + start.old, oldCount: old - start.old, newStart: same + start.new, newCount: new - start.new))
+                hunks.append(Hunk(oldStart: same + start.old, oldCount: old - start.old,
+                                  newStart: same + start.new, newCount: new - start.new))
             } else {
                 old += 1
                 new += 1
@@ -117,7 +121,8 @@ struct EditScript {
         for edits in 0...limit {
             rounds.append(reach)
             for diagonal in stride(from: -edits, through: edits, by: 2) {
-                var used = putsIn(reach, diagonal, edits) ? reach[middle + diagonal + 1] : reach[middle + diagonal - 1] + 1
+                var used = putsIn(reach, diagonal, edits)
+                    ? reach[middle + diagonal + 1] : reach[middle + diagonal - 1] + 1
                 while used < old.count, used - diagonal < new.count, old[used] == new[used - diagonal] { used += 1 }
                 reach[middle + diagonal] = used
                 if used >= old.count, used - diagonal >= new.count { return rounds }

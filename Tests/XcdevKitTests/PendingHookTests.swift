@@ -9,20 +9,23 @@ import XcdevTestSupport
     static let config = WorktreeServiceTests.config + """
 
     hooks:
-      post-worktree-create: 'test ! -f "$XCD_PROJECT_ROOT/../fail" && echo "$XCD_HOOK $XCD_WORKTREE_NAME" >> "$XCD_PROJECT_ROOT/../runs.log"'
+      post-worktree-create: 'test ! -f "$XCD_PROJECT_ROOT/../fail" && \
+    echo "$XCD_HOOK $XCD_WORKTREE_NAME" >> "$XCD_PROJECT_ROOT/../runs.log"'
     """
-    static let waiting = "post-worktree-create hasn't run in this worktree, because it has uncommitted changes the hook could "
-        + "overwrite: ask the user. It runs on the first xcd command at which the worktree has none."
+    static let waiting = "post-worktree-create hasn't run in this worktree, because it has uncommitted changes the "
+        + "hook could overwrite: ask the user. It runs on the first xcd command at which the worktree has none."
 
     let fake = FakeProcessRunner()
     var routing: RoutingRunner { RoutingRunner(fake: fake, realExecutables: ["git", "cp", "mv", "sh"]) }
 
     func service(_ project: TempProject) -> WorktreeService {
-        WorktreeService(runner: routing, globalPaths: GlobalPaths(base: project.home), hooks: HookRunner(runner: routing))
+        WorktreeService(runner: routing, globalPaths: GlobalPaths(base: project.home),
+                        hooks: HookRunner(runner: routing))
     }
 
     func runs(_ project: TempProject) -> [String] {
-        ((try? String(contentsOfFile: project.base + "/runs.log", encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+        ((try? String(contentsOfFile: project.base + "/runs.log", encoding: .utf8)) ?? "")
+            .split(separator: "\n").map(String.init)
     }
 
     func worktree(_ project: TempProject, _ name: String = "feature") throws -> String {
@@ -62,7 +65,8 @@ import XcdevTestSupport
         let error = await #expect(throws: XcdError.self) { try await service(project).open(from: path) }
         #expect(error?.code == .hookFailed)
         #expect(error?.next == FirstUseSetup.failedNext)
-        #expect(FirstUseSetup.failedNext.contains("`hooks: { post-worktree-create: \"\" }` in its .xcdev.local.yml, which then replaces the main checkout's .xcdev.local.yml here"))
+        #expect(FirstUseSetup.failedNext.contains("`hooks: { post-worktree-create: \"\" }` in its .xcdev.local.yml, "
+                                                  + "which then replaces the main checkout's .xcdev.local.yml here"))
         #expect(try WorktreeStateStore.load(WorktreePaths(root: path))?.hookPending == true)
         try FileManager.default.removeItem(atPath: project.base + "/fail")
         _ = try await service(project).open(from: path)
@@ -74,7 +78,8 @@ import XcdevTestSupport
         defer { project.remove() }
         let ctx = try await service(project).open(from: try worktree(project), runsPendingHook: false)
         #expect(runs(project).isEmpty && ctx.state.hookPending == true)
-        #expect(WorktreeStatusReport(worktree: ctx.state).text.hasPrefix("worktree feature  branch=wt-feature status=ready hook=pending\n"))
+        #expect(WorktreeStatusReport(worktree: ctx.state).text
+                    .hasPrefix("worktree feature  branch=wt-feature status=ready hook=pending\n"))
     }
 
     @Test func aCommandRunInsideAHookNeverRunsAPendingHook() async throws {
@@ -97,7 +102,8 @@ import XcdevTestSupport
         #expect(try await service(project).open(from: path).state.hookPending == true)
         #expect(runs(project).isEmpty)
         try TempProject.git(["checkout", "main", "--", ".xcdev.yml"], in: path)
-        try TempProject.git(["-c", "user.name=xcd", "-c", "user.email=xcd@example.com", "commit", "-q", "-m", "Config"], in: path)
+        try TempProject.git(["-c", "user.name=xcd", "-c", "user.email=xcd@example.com", "commit", "-q", "-m", "Config"],
+                            in: path)
         _ = try await service(project).open(from: path)
         #expect(runs(project) == ["post-worktree-create old"])
     }
@@ -106,7 +112,8 @@ import XcdevTestSupport
         let project = try TempProject.make(config: WorktreeServiceTests.config)
         defer { project.remove() }
         #expect(try await service(project).open(from: try worktree(project)).state.hookPending == nil)
-        #expect(try await service(project).open(from: try worktree(project, "look"), runsPendingHook: false).state.hookPending == nil)
+        #expect(try await service(project).open(from: try worktree(project, "look"), runsPendingHook: false)
+                    .state.hookPending == nil)
     }
 
     @Test func aCheckoutWhoseStateWasDeletedDoesNotRunTheHookAgain() async throws {
@@ -145,7 +152,8 @@ import XcdevTestSupport
     }
 
     @Test func anOwnHookThatIsBlankIsNoHook() async throws {
-        let project = try TempProject.make(config: WorktreeServiceTests.config + "\nhooks:\n  post-worktree-create: ' '\n")
+        let project = try TempProject.make(config: WorktreeServiceTests.config
+                                               + "\nhooks:\n  post-worktree-create: ' '\n")
         defer { project.remove() }
         let state = try await service(project).open(from: try worktree(project), runsPendingHook: false).state
         #expect(state.hookPending == nil)

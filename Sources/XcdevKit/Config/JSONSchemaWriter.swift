@@ -5,8 +5,8 @@ public enum JSONSchemaWriter {
         var root = object(node)
         root["$schema"] = "https://json-schema.org/draft/2020-12/schema"
         root["title"] = ".xcdev.yml"
-        let data = (try? JSONSerialization.data(withJSONObject: root,
-                                                options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])) ?? Data()
+        let options: JSONSerialization.WritingOptions = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        let data = (try? JSONSerialization.data(withJSONObject: root, options: options)) ?? Data()
         return String(decoding: data, as: UTF8.self)
     }
 

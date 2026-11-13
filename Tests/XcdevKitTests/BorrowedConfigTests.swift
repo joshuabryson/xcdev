@@ -20,7 +20,8 @@ import XcdevTestSupport
         let path = project.base + "/elsewhere/" + folder
         try TempProject.git(["worktree", "add", "-q", "-b", "old-" + folder, path], in: project.root)
         try TempProject.git(["rm", "-q", ".xcdev.yml"], in: path)
-        try TempProject.git(["-c", "user.name=xcd", "-c", "user.email=xcd@example.com", "commit", "-q", "-m", "No config"], in: path)
+        let commit = ["-c", "user.name=xcd", "-c", "user.email=xcd@example.com", "commit", "-q", "-m", "No config"]
+        try TempProject.git(commit, in: path)
         return Paths.canonical(path)
     }
 
@@ -37,8 +38,10 @@ import XcdevTestSupport
         #expect(ctx.config.project == "App.xcodeproj")
         #expect(ctx.config.hooks == nil)
         #expect(ctx.borrowedConfig == project.root + "/.xcdev.yml")
-        #expect(svc.notes.all == ["this branch has no .xcdev.yml, so xcd uses the main checkout's (\(project.root)/.xcdev.yml); "
-            + "its hooks don't run here until this branch has its own"])
+        #expect(svc.notes.all == [
+            "this branch has no .xcdev.yml, so xcd uses the main checkout's (\(project.root)/.xcdev.yml); "
+                + "its hooks don't run here until this branch has its own",
+        ])
     }
 
     @Test func theNoteLeavesOutHooksWhenTheMainCheckoutsConfigHasNone() async throws {
@@ -47,7 +50,8 @@ import XcdevTestSupport
         let path = try Self.worktreeWithoutConfig(project)
         let svc = service(project)
         _ = try await svc.open(from: path)
-        #expect(svc.notes.all == ["this branch has no .xcdev.yml, so xcd uses the main checkout's (\(project.root)/.xcdev.yml)"])
+        #expect(svc.notes.all
+                == ["this branch has no .xcdev.yml, so xcd uses the main checkout's (\(project.root)/.xcdev.yml)"])
     }
 
     @Test func aBranchWithItsOwnConfigKeepsItsHooksAndHasNoNote() async throws {
@@ -85,7 +89,8 @@ import XcdevTestSupport
         let inWorktree = await #expect(throws: XcdError.self) { try await service(project).open(from: path) }
         #expect(inWorktree?.code == .configMissing)
         #expect(inWorktree?.message == "no .xcdev.yml in this branch or in the main checkout (\(project.root))")
-        #expect(inWorktree?.next == "this project isn't set up for xcd yet: follow `xcd guide setup`, which asks the user")
+        #expect(inWorktree?.next
+                == "this project isn't set up for xcd yet: follow `xcd guide setup`, which asks the user")
         let inMain = await #expect(throws: XcdError.self) { try await service(project).open(from: project.root) }
         #expect(inMain?.message == "no .xcdev.yml in \(project.root)")
         #expect(inMain?.next == inWorktree?.next)
@@ -95,8 +100,8 @@ import XcdevTestSupport
         let project = try TempProject.make(config: Self.config + "\ncommands:\n  seed: { run: ./scripts/seed.sh }\n")
         defer { project.remove() }
         let path = try Self.worktreeWithoutConfig(project)
-        let services = Services(runner: RoutingRunner(fake: FakeProcessRunner()), globalPaths: GlobalPaths(base: project.home),
-                                currentDirectory: path, environment: [:])
+        let services = Services(runner: RoutingRunner(fake: FakeProcessRunner()),
+                                globalPaths: GlobalPaths(base: project.home), currentDirectory: path, environment: [:])
         #expect(try await ExternalCommands(services: services).projectConfig()?.commands?["seed"] != nil)
     }
 
@@ -108,8 +113,10 @@ import XcdevTestSupport
             .write(toFile: project.root + "/.xcdev.yml", atomically: true, encoding: .utf8)
         let failure = await #expect(throws: XcdError.self) { try await service(project).open(from: path) }
         #expect(failure?.code == .configInvalid)
-        #expect(failure?.details.contains("this branch has no .xcdev.yml, so xcd uses the main checkout's (\(project.root)/.xcdev.yml)") == true)
-        #expect(failure?.next == "fix the file it names; the .xcdev.yml is the main checkout's (\(project.root)/.xcdev.yml), so ask the user before changing it")
+        #expect(failure?.details.contains(
+            "this branch has no .xcdev.yml, so xcd uses the main checkout's (\(project.root)/.xcdev.yml)") == true)
+        #expect(failure?.next == "fix the file it names; the .xcdev.yml is the main checkout's "
+                    + "(\(project.root)/.xcdev.yml), so ask the user before changing it")
     }
 
     @Test func anUnreadableBorrowedConfigIsAConfigErrorNotABug() async throws {
@@ -119,6 +126,7 @@ import XcdevTestSupport
         try Data([0xFF, 0xFE, 0xFD]).write(to: URL(fileURLWithPath: project.root + "/.xcdev.yml"))
         let failure = await #expect(throws: XcdError.self) { try await service(project).open(from: path) }
         #expect(failure?.code == .configInvalid)
-        #expect(failure?.message == "xcd could not read the main checkout's .xcdev.yml (\(project.root)/.xcdev.yml) as UTF-8 text")
+        #expect(failure?.message
+                == "xcd could not read the main checkout's .xcdev.yml (\(project.root)/.xcdev.yml) as UTF-8 text")
     }
 }

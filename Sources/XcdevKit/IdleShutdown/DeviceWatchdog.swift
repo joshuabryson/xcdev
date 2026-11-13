@@ -70,7 +70,9 @@ public struct DeviceWatchdog: Sendable {
     /// the lease the poll judged stale; one renewed since, or no longer stale, is left alone.
     mutating func shutDown(_ seen: DeviceLease) async -> WatchdogStep {
         do {
-            guard let step = try await FileLock.withLockIfFree(at: files.lock, { try await shutDownHolding(seen) }) else {
+            guard let step = try await FileLock.withLockIfFree(at: files.lock, {
+                try await shutDownHolding(seen)
+            }) else {
                 return held()
             }
             return step
@@ -83,7 +85,9 @@ public struct DeviceWatchdog: Sendable {
     /// xcodebuild does), so the session ends only under an exclusive try of `lease.lock` (taken: `.wait`).
     private mutating func notBooted() async -> WatchdogStep {
         do {
-            guard let step = try await FileLock.withLockIfFree(at: files.lock, { await endUnlessBooted() }) else { return held() }
+            guard let step = try await FileLock.withLockIfFree(at: files.lock, { await endUnlessBooted() }) else {
+                return held()
+            }
             return step
         } catch {
             return failed("could not take the lease's lock: ", error)
@@ -162,11 +166,12 @@ public struct DeviceWatchdog: Sendable {
         }
     }
 
-    /// Stops what ran against the clone, as `sim shutdown` does: its recordings first, so the video is finished, then its
-    /// UI runner. A record of the same device name for another udid (the device was cloned again) is left alone.
+    /// Stops what ran against the clone, as `sim shutdown` does: its recordings first, so the video is finished, then
+    /// its UI runner. A record of the same device name for another udid (the device was cloned again) is left alone.
     private func stopUsers(of lease: DeviceLease) async {
         let paths = WorktreePaths(root: lease.worktreeRoot)
-        let recordings = await Recordings.stopAll(in: paths, device: lease.device, udid: udid, detached: detached, now: now())
+        let recordings = await Recordings.stopAll(in: paths, device: lease.device, udid: udid, detached: detached,
+                                                  now: now())
         let runners = await Runners.stopAll(in: paths, device: lease.device, udid: udid, detached: detached)
         (recordings.map(\.note) + runners).forEach(log)
     }
@@ -183,7 +188,9 @@ public struct DeviceWatchdog: Sendable {
 
     /// Deletes the record only while it names this process: a newer watchdog of the same udid keeps its own.
     private func ended(code: Int32) -> WatchdogStep {
-        if Watchdogs(leases: leases, detached: detached).record(udid)?.process.pid == ownPid { Disk.remove(files.watchdog) }
+        if Watchdogs(leases: leases, detached: detached).record(udid)?.process.pid == ownPid {
+            Disk.remove(files.watchdog)
+        }
         return .exit(code)
     }
 

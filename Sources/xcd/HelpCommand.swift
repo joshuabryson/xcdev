@@ -37,7 +37,9 @@ enum HelpCommand {
         var candidates = Xcd.configuration.subcommands
         var found: ParsableCommand.Type?
         for name in path {
-            guard let next = candidates.first(where: { $0._commandName == name || $0.configuration.aliases.contains(name) }) else {
+            guard let next = candidates.first(where: {
+                $0._commandName == name || $0.configuration.aliases.contains(name)
+            }) else {
                 return nil
             }
             found = next
@@ -67,7 +69,9 @@ enum External {
             Foundation.exit(error.code.exitCode)
         } catch {
             let wrapped = XcdError(.internalError, "\(error)", next: "this is a bug in xcd; please report it")
-            await services.interrupts.output { print(Renderer.failure(wrapped, command: name, format: services.output)) }
+            await services.interrupts.output {
+                print(Renderer.failure(wrapped, command: name, format: services.output))
+            }
             Foundation.exit(wrapped.code.exitCode)
         }
     }

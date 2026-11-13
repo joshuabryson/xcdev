@@ -33,7 +33,8 @@ public enum RunnerSource {
     public static func write(to directory: String) throws {
         for file in try embedded.get() {
             let path = directory + "/" + file.path
-            try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent,
+                                                    withIntermediateDirectories: true)
             try file.contents.write(to: URL(fileURLWithPath: path), options: .atomic)
         }
     }
@@ -55,7 +56,8 @@ public enum RunnerSource {
 
     /// A relative path that stays inside the directory it is written to.
     private static func isSafe(_ path: String) -> Bool {
-        !path.isEmpty && !path.hasPrefix("/") && !path.split(separator: "/", omittingEmptySubsequences: false).contains("..")
+        !path.isEmpty && !path.hasPrefix("/")
+            && !path.split(separator: "/", omittingEmptySubsequences: false).contains("..")
     }
 
     static func parse(_ container: Data) throws -> [(path: String, contents: Data)] {
@@ -68,7 +70,8 @@ public enum RunnerSource {
             return String(bytes: bytes[position..<end], encoding: .utf8)
         }
         while position < bytes.count {
-            guard let path = field(), isSafe(path), let count = field().flatMap({ Int($0) }), count >= 0, bytes.count - position >= count else {
+            guard let path = field(), isSafe(path), let count = field().flatMap({ Int($0) }), count >= 0,
+                  bytes.count - position >= count else {
                 throw unreadable
             }
             files.append((path, Data(bytes[position..<(position + count)])))

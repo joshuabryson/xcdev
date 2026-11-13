@@ -11,7 +11,8 @@ public struct ScreenPoint: Codable, Sendable, Equatable {
     }
 }
 
-/// What every action carries besides its own arguments: where to act, how long to look, and whether to send the tree back.
+/// What every action carries besides its own arguments: where to act, how long to look, and whether to send the tree
+/// back.
 public struct ActionScope: Codable, Sendable, Equatable {
     /// The app to act on; nil with `system`.
     public var bundleId: String?
@@ -61,7 +62,8 @@ public struct SwipeRequest: Codable, Sendable, Equatable {
     public var from: ScreenPoint?
     public var to: ScreenPoint?
 
-    public init(scope: ActionScope, direction: SwipeDirection?, on: ElementQuery?, from: ScreenPoint?, to: ScreenPoint?) {
+    public init(scope: ActionScope, direction: SwipeDirection?, on: ElementQuery?, from: ScreenPoint?,
+                to: ScreenPoint?) {
         self.scope = scope
         self.direction = direction
         self.on = on

@@ -20,8 +20,8 @@ extension FakeProcessRunner {
 
     func runnerRecord(_ device: String, pid: Int32, in ctx: WorktreeContext) throws -> ProcessIdentity {
         let id = ProcessIdentity(pid: pid, startTime: 1, arguments: ["xcodebuild", "test-without-building"])
-        try Runners.save(RunnerRecord(device: device, udid: "U", process: id, token: "t", port: 40000 + Int(pid), runnerKey: "k",
-                                      log: "/l", readyFile: "/r", startedAt: Date(), restarts: [],
+        try Runners.save(RunnerRecord(device: device, udid: "U", process: id, token: "t", port: 40000 + Int(pid),
+                                      runnerKey: "k", log: "/l", readyFile: "/r", startedAt: Date(), restarts: [],
                                       failed: false), to: ctx.paths.runnerFile(device: device))
         return id
     }
@@ -30,17 +30,17 @@ extension FakeProcessRunner {
         let (project, ctx) = try await setup()
         defer { project.remove() }
         let detached = FakeDetachedProcesses()
-        _ = try runnerRecord("ended", pid: 11, in: ctx)                                  // process gone
-        detached.adopt(try runnerRecord("deaf", pid: 12, in: ctx))                       // xcodebuild alive, runner dead
+        _ = try runnerRecord("ended", pid: 11, in: ctx)                              // process gone
+        detached.adopt(try runnerRecord("deaf", pid: 12, in: ctx))                   // xcodebuild alive, runner dead
         detached.adopt(try runnerRecord("fine", pid: 13, in: ctx))
         // Only the "fine" runner (port 40013) answers.
         let client = RunnerClient(transport: PortTransport(healthyPort: 40013, healthy: FakeRunnerTransport()))
         let service = DoctorService(runner: RoutingRunner(fake: fake), globalPaths: GlobalPaths(base: project.home),
-                                    discovery: XcodeDiscovery(runner: fake, applicationsDirectories: []), detached: detached,
-                                    runnerClient: client)
+                                    discovery: XcodeDiscovery(runner: fake, applicationsDirectories: []),
+                                    detached: detached, runnerClient: client)
         let report = await service.run(fix: false, from: nil)
         let check = try #require(report.checks.first { $0.id == "ui-runners" })
-        #expect(check.problems.map(\.action) == [.stopRunner, .forgetRunner])            // deaf, ended (sorted by file name)
+        #expect(check.problems.map(\.action) == [.stopRunner, .forgetRunner])  // deaf, ended (sorted by file name)
         #expect(check.problems.allSatisfy { $0.projectRoot == ctx.location.projectRoot })
         #expect(detached.stops.isEmpty)
         let fixed = await service.run(fix: true, from: project.root)
@@ -53,7 +53,8 @@ extension FakeProcessRunner {
     struct PortTransport: RunnerTransport {
         let healthyPort: Int
         let healthy: FakeRunnerTransport
-        func send(to endpoint: RunnerEndpoint, path: String, body: Data?, timeout: Duration) async throws -> (status: Int, body: Data) {
+        func send(to endpoint: RunnerEndpoint, path: String, body: Data?,
+                  timeout: Duration) async throws -> (status: Int, body: Data) {
             guard endpoint.port == healthyPort else { throw RunnerUnreachable(reason: "refused") }
             return try await healthy.send(to: endpoint, path: path, body: body, timeout: timeout)
         }
@@ -62,7 +63,7 @@ extension FakeProcessRunner {
     @Test func aRunnerBeingStartedByAnotherXcdIsLeftAlone() async throws {
         let (project, ctx) = try await setup()
         defer { project.remove() }
-        _ = try runnerRecord("starting", pid: 21, in: ctx)                               // process gone, but its lock is held
+        _ = try runnerRecord("starting", pid: 21, in: ctx)  // process gone, but its lock is held
         let globalPaths = GlobalPaths(base: project.home)
         let service = DoctorService(runner: RoutingRunner(fake: fake), globalPaths: globalPaths,
                                     discovery: XcodeDiscovery(runner: fake, applicationsDirectories: []),
@@ -72,7 +73,9 @@ extension FakeProcessRunner {
             await service.run(fix: true, from: project.root).checks.first { $0.id == "ui-runners" }
         }
         #expect(check?.problems.isEmpty == true)
-        #expect(check?.inProgress == ["\(ctx.state.project)/\(ctx.state.name)'s starting UI runner is being started by another xcd; left alone"])
+        #expect(check?.inProgress == [
+            "\(ctx.state.project)/\(ctx.state.name)'s starting UI runner is being started by another xcd; left alone",
+        ])
         #expect(ctx.paths.runnerFiles == [ctx.paths.runnerFile(device: "starting")])
     }
 
@@ -82,9 +85,10 @@ extension FakeProcessRunner {
         let detached = FakeDetachedProcesses()
         detached.adopt(try runnerRecord("deaf", pid: 12, in: ctx))
         let globalPaths = GlobalPaths(base: project.home)
+        let client = RunnerClient(transport: PortTransport(healthyPort: 0, healthy: FakeRunnerTransport()))
         let service = DoctorService(runner: RoutingRunner(fake: fake), globalPaths: globalPaths,
-                                    discovery: XcodeDiscovery(runner: fake, applicationsDirectories: []), detached: detached,
-                                    runnerClient: RunnerClient(transport: PortTransport(healthyPort: 0, healthy: FakeRunnerTransport())))
+                                    discovery: XcodeDiscovery(runner: fake, applicationsDirectories: []),
+                                    detached: detached, runnerClient: client)
         let env = await service.environment(from: nil, fixing: true)
         let problem = try #require(await StaleUIRunnersCheck().detect(env).first)
         #expect(problem.action == .stopRunner)

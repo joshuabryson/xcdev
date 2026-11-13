@@ -65,7 +65,8 @@ public struct ProjectFileReader: Sendable {
         return .confident(try list.confident())
     }
 
-    /// The packages' scheme names, in order. Reading their manifests is the one step that runs anything, so it is shown.
+    /// The packages' scheme names, in order. Reading their manifests is the one step that runs anything, so it is
+    /// shown.
     func packageSchemes(_ packages: [LocalPackage]) async throws -> [String] {
         guard !packages.isEmpty else { return [] }
         let count = packages.count == 1 ? "1 local Swift package" : "\(packages.count) local Swift packages"
@@ -133,7 +134,9 @@ public struct ProjectFileReader: Sendable {
     static func autocreatesSchemes(_ settingsFile: String) -> Bool {
         guard let data = FileManager.default.contents(atPath: settingsFile),
               let settings = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-              let value = settings["IDEWorkspaceSharedSettings_AutocreateContextsIfNeeded"] as? Bool else { return true }
+              let value = settings["IDEWorkspaceSharedSettings_AutocreateContextsIfNeeded"] as? Bool else {
+            return true
+        }
         return value
     }
 }
@@ -170,9 +173,12 @@ struct XcodeProjectFile: Sendable {
 
         var isApp: Bool { productType.hasPrefix("com.apple.product-type.application") }
         var isTest: Bool {
-            productType.hasPrefix("com.apple.product-type.bundle.unit-test") || productType.hasPrefix("com.apple.product-type.bundle.ui-testing")
+            productType.hasPrefix("com.apple.product-type.bundle.unit-test")
+                || productType.hasPrefix("com.apple.product-type.bundle.ui-testing")
         }
-        var appTarget: AppTarget { AppTarget(name: name, isApp: isApp, platforms: platforms, deviceFamilies: deviceFamilies) }
+        var appTarget: AppTarget {
+            AppTarget(name: name, isApp: isApp, platforms: platforms, deviceFamilies: deviceFamilies)
+        }
     }
 
     static func read(_ path: String) -> XcodeProjectFile? {
@@ -192,7 +198,9 @@ struct XcodeProjectFile: Sendable {
 enum Xcconfig {
     static func settings(_ path: String, depth: Int = 0) -> Result<[String: String], ProjectFileReader.Unreadable> {
         guard depth < 16 else { return .failure(.init(reason: "which includes too many files deep")) }
-        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return .failure(.init(reason: "which couldn't be read")) }
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else {
+            return .failure(.init(reason: "which couldn't be read"))
+        }
         var settings: [String: String] = [:]
         for raw in text.split(whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
@@ -223,8 +231,9 @@ enum Xcconfig {
         }
         let included = String(line[line.index(after: open)..<close])
         guard !included.hasPrefix("<") else { return .failure(.init(reason: "which includes \(included)")) }
-        return .success(included.hasPrefix("/") ? included
-            : URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent(included).standardizedFileURL.path)
+        guard !included.hasPrefix("/") else { return .success(included) }
+        let folder = URL(fileURLWithPath: path).deletingLastPathComponent()
+        return .success(folder.appendingPathComponent(included).standardizedFileURL.path)
     }
 
     /// The setting a `KEY = value` line makes, without the comment or the semicolon after it; nil for any other line.
@@ -268,7 +277,8 @@ enum SchemeFile {
             if element == "Testables" { inTestables = true }
             guard inBuildAction || inTestables, element == "BuildableReference",
                   let container = attributes["ReferencedContainer"], container.hasPrefix("container:") else { return }
-            let buildable = Buildable(id: attributes["BlueprintIdentifier"] ?? "", name: attributes["BlueprintName"] ?? "",
+            let buildable = Buildable(id: attributes["BlueprintIdentifier"] ?? "",
+                                      name: attributes["BlueprintName"] ?? "",
                                       container: String(container.dropFirst("container:".count)))
             if inBuildAction { built.append(buildable) } else { tested.append(buildable) }
         }
@@ -282,7 +292,8 @@ enum SchemeFile {
 
 /// The projects and package folders a workspace's contents.xcworkspacedata lists, including inside groups.
 enum WorkspaceContents {
-    static func read(_ workspace: String, relativeTo base: String) throws -> (projects: [String], packageFolders: [String]) {
+    static func read(_ workspace: String,
+                     relativeTo base: String) throws -> (projects: [String], packageFolders: [String]) {
         let file = workspace + "/contents.xcworkspacedata"
         let relative = String(file.dropFirst(base.count + 1))
         guard let parser = XMLParser(contentsOf: URL(fileURLWithPath: file)) else {

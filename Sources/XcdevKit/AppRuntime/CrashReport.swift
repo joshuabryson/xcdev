@@ -50,7 +50,8 @@ private struct IPSBody: Decodable {
     /// The faulting thread's first eight frames.
     var frames: [String] {
         let threads = threads ?? []
-        let thread = faultingThread.flatMap { threads.indices.contains($0) ? threads[$0] : nil } ?? threads.first { $0.triggered == true }
+        let thread = faultingThread.flatMap { threads.indices.contains($0) ? threads[$0] : nil }
+            ?? threads.first { $0.triggered == true }
         let images = usedImages ?? []
         return (thread?.frames ?? []).prefix(8).map { frame in
             let image = frame.imageIndex.flatMap { images.indices.contains($0) ? images[$0].name : nil } ?? "?"
@@ -91,12 +92,13 @@ public struct CrashReportLocator: Sendable {
     /// The newest `<process>-*.ips` written since `since` (allowing 2s of clock slack) whose pid matches;
     /// any pid when `pid` is nil (the process died before its pid was seen). Every simulator, and a Mac build of the
     /// same name, writes to this folder: `origin` narrows the search to reports of a process that ran there.
-    public func find(processName: String, pid: Int32? = nil, since: Date, from origin: CrashOrigin = .anywhere) -> CrashReport? {
-        let fm = FileManager.default
-        let names = (try? fm.contentsOfDirectory(atPath: directory)) ?? []
+    public func find(processName: String, pid: Int32? = nil, since: Date,
+                     from origin: CrashOrigin = .anywhere) -> CrashReport? {
+        let fileManager = FileManager.default
+        let names = (try? fileManager.contentsOfDirectory(atPath: directory)) ?? []
         for name in names.sorted(by: >) where name.hasPrefix(processName + "-") && name.hasSuffix(".ips") {
             let path = directory + "/" + name
-            guard let modified = (try? fm.attributesOfItem(atPath: path))?[.modificationDate] as? Date,
+            guard let modified = (try? fileManager.attributesOfItem(atPath: path))?[.modificationDate] as? Date,
                   modified >= since.addingTimeInterval(-2),
                   let text = try? String(contentsOfFile: path, encoding: .utf8),
                   let report = try? CrashReport.parse(text, path: path), pid == nil || report.pid == pid,

@@ -6,7 +6,8 @@ import XcdevTestSupport
 /// Whether the temporary folder's volume takes `foo` and `Foo` for one name, as a Mac's volumes do unless they
 /// were set up otherwise.
 private let namesIgnoreCase: Bool = {
-    let volume = try? URL(fileURLWithPath: NSTemporaryDirectory()).resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+    let volume = try? URL(fileURLWithPath: NSTemporaryDirectory())
+        .resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
     return volume?.volumeSupportsCaseSensitiveNames == false
 }()
 
@@ -28,7 +29,8 @@ private let namesIgnoreCase: Bool = {
         try project.git("branch", "-f", "main", "HEAD")
         try FileManager.default.removeItem(atPath: project.root + "/Lib")
         try project.write(Self.outside, to: "Elsewhere/L.swift", in: project.base)
-        try FileManager.default.createSymbolicLink(atPath: project.root + "/Lib", withDestinationPath: project.base + "/Elsewhere")
+        try FileManager.default.createSymbolicLink(atPath: project.root + "/Lib",
+                                                   withDestinationPath: project.base + "/Elsewhere")
         return project.base + "/Elsewhere/L.swift"
     }
 
@@ -38,12 +40,14 @@ private let namesIgnoreCase: Bool = {
         _ = try replaceLibByALink(in: project.project)
         let main = try project.project.rev("main")
         // What git says, and where the path leads: this is the trap.
-        #expect(try await finder.records(["diff", "--name-status", "-z", main], in: project.root) == ["D", "Lib/L.swift"])
+        #expect(try await finder.records(["diff", "--name-status", "-z", main], in: project.root)
+                == ["D", "Lib/L.swift"])
         #expect(try await finder.records(["ls-files", "--cached", "-z", "Lib"], in: project.root) == ["Lib/L.swift"])
         #expect(try project.read("Lib/L.swift") == Self.outside)
 
         #expect(try await finder.changed(in: project.root, since: main).isEmpty)
-        #expect(try await finder.everyFile(in: project.root).map(\.path) == ["Sources/App/A.swift", "Sources/App/B.swift"])
+        #expect(try await finder.everyFile(in: project.root).map(\.path)
+                == ["Sources/App/A.swift", "Sources/App/B.swift"])
     }
 
     /// In the default scope and with `--all`: the file is not listed, no formatter is handed it, and the file
@@ -71,7 +75,8 @@ private let namesIgnoreCase: Bool = {
         let outside = project.project.base + "/Elsewhere/B.swift"
         try project.project.write(Self.outside, to: "Elsewhere/B.swift", in: project.project.base)
         try FileManager.default.removeItem(atPath: project.root + "/Sources/App/B.swift")
-        try FileManager.default.createSymbolicLink(atPath: project.root + "/Sources/App/B.swift", withDestinationPath: outside)
+        try FileManager.default.createSymbolicLink(atPath: project.root + "/Sources/App/B.swift",
+                                                   withDestinationPath: outside)
         #expect(try await finder.changed(in: project.root, since: project.fork).isEmpty)
         #expect(try await finder.everyFile(in: project.root).map(\.path) == ["Sources/App/A.swift"])
         let ctx = try await project.context()
@@ -94,6 +99,7 @@ private let namesIgnoreCase: Bool = {
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder).sorted() == ["A.swift", "b.swift"])
         #expect(try await finder.changed(in: project.root, since: project.fork)
                 == [ScopedFile(path: "Sources/App/B.swift", basePath: "Sources/App/B.swift")])
-        #expect(try await finder.everyFile(in: project.root).map(\.path) == ["Sources/App/A.swift", "Sources/App/B.swift"])
+        #expect(try await finder.everyFile(in: project.root).map(\.path)
+                == ["Sources/App/A.swift", "Sources/App/B.swift"])
     }
 }

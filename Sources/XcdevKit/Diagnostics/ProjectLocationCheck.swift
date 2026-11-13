@@ -26,9 +26,9 @@ public struct DoctorFixes: Sendable, Equatable {
     }
 }
 
-/// The project doctor runs in, when git failed to say which it is, as in a worktree whose main checkout was moved
-///. It is a problem of the `project` check, and `--fix` then repairs nothing:
-/// doctor cannot tell which problems are this project's.
+/// The project doctor runs in, when git failed to say which it is, as in a worktree whose main checkout was
+/// moved. It is a problem of the `project` check, and `--fix` then repairs nothing: doctor cannot tell which
+/// problems are this project's.
 public struct ProjectLocationCheck: DoctorCheck {
     public let id = "project"
     public init() { /* stateless */ }
@@ -37,7 +37,8 @@ public struct ProjectLocationCheck: DoctorCheck {
 
     public func detect(_ env: DoctorEnvironment) -> [DoctorProblem] {
         guard let failure = env.projectFailure else { return [] }
-        let next = (failure.next.map { $0 + "; " } ?? "") + "until git can find this project, `xcd doctor --fix` repairs nothing"
+        let next = (failure.next.map { $0 + "; " } ?? "")
+            + "until git can find this project, `xcd doctor --fix` repairs nothing"
         return [DoctorProblem(check: id, message: "\(failure.message) (\(failure.code.rawValue))", next: next)]
     }
 

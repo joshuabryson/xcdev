@@ -19,7 +19,8 @@ public struct ProjectCommandRunner: Sendable {
     /// Returns the command's exit code.
     public func run(_ name: String, arguments: [String], in ctx: inout WorktreeContext) async throws -> Int32 {
         guard let spec = ctx.config.commands?[name] else {
-            throw XcdError(.usage, "no command named '\(name)' under commands: in .xcdev.yml", next: "run `xcd help` to see every command")
+            throw XcdError(.usage, "no command named '\(name)' under commands: in .xcdev.yml",
+                           next: "run `xcd help` to see every command")
         }
         let device = try await prepare(name, spec, in: &ctx)
         let context = ContextInfo.build(ctx: ctx, device: device, output: output)
@@ -46,8 +47,10 @@ public struct ProjectCommandRunner: Sendable {
         let from = borrowedConfig.map { "; the command comes from the main checkout's .xcdev.yml (\($0))" } ?? ""
         switch exitCode {
         case 127:
-            let missing = borrowedConfig == nil ? "" : ", and its script may not be on this branch; ask the user before changing that file"
-            builds.progress("`xcd \(name)` exited 127: its command was not found; check commands.\(name).run in .xcdev.yml" + from + missing)
+            let missing = borrowedConfig == nil
+                ? "" : ", and its script may not be on this branch; ask the user before changing that file"
+            builds.progress("`xcd \(name)` exited 127: its command was not found; "
+                                + "check commands.\(name).run in .xcdev.yml" + from + missing)
         case 126: builds.progress("`xcd \(name)` exited 126: its script is not executable; run `chmod +x` on it" + from)
         default: break
         }
@@ -97,7 +100,8 @@ public struct ProjectCommandRunner: Sendable {
         }
         if requested == nil, config.defaultDevice == nil, names.count > 1 {
             throw XcdError(.usage, "`xcd \(command)` needs a device, and .xcdev.yml has several but no defaultDevice",
-                           next: "set defaultDevice in .xcdev.yml, or run `XCD_DEVICE=<\(names.joined(separator: "|"))> xcd \(command)`")
+                           next: "set defaultDevice in .xcdev.yml, "
+                               + "or run `XCD_DEVICE=<\(names.joined(separator: "|"))> xcd \(command)`")
         }
         return try builds.provisioner.deviceName(requested, config: config)
     }
@@ -110,7 +114,8 @@ public struct ProjectCommandRunner: Sendable {
         builds.progress("`xcd \(command)` needs a build of \(target); building first")
         let report = try await builds.build(BuildOptions(device: device), in: &ctx)
         guard report.succeeded else {
-            throw XcdError(.buildFailed, "`xcd \(command)` needs a build, and the build failed with \(report.errors.count) error\(report.errors.count == 1 ? "" : "s")",
+            let errors = "\(report.errors.count) error\(report.errors.count == 1 ? "" : "s")"
+            throw XcdError(.buildFailed, "`xcd \(command)` needs a build, and the build failed with \(errors)",
                            next: "fix the errors, then re-run `xcd \(command)`",
                            details: report.errors.map(\.text) + ["log: \(report.log)"])
         }

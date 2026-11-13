@@ -140,7 +140,9 @@ import Testing
     }
 
     @Test func versionTypeError() {
-        let error = #expect(throws: XcdError.self) { try ConfigLoader.parse(main: "version: one\nproject: A.xcodeproj\n") }
+        let error = #expect(throws: XcdError.self) {
+            try ConfigLoader.parse(main: "version: one\nproject: A.xcodeproj\n")
+        }
         #expect(error?.details == ["version: expected an integer"])
     }
 
@@ -162,7 +164,9 @@ import Testing
     }
 
     @Test func devicesTypeError() {
-        let error = #expect(throws: XcdError.self) { try ConfigLoader.parse(main: "version: 1\nproject: A.xcodeproj\ndevices: [x]\n") }
+        let error = #expect(throws: XcdError.self) {
+            try ConfigLoader.parse(main: "version: 1\nproject: A.xcodeproj\ndevices: [x]\n")
+        }
         #expect(error?.details == ["devices: expected a mapping"])
     }
 
@@ -201,11 +205,14 @@ import Testing
         #expect(try ConfigLoader.parse(main: minimal).idleSeconds == 600)
         #expect(try ConfigLoader.parse(main: minimal + "sim:\n  idle: 30m\n").idleSeconds == 1800)
         #expect(try ConfigLoader.parse(main: minimal + "sim:\n  idle: off\n").idleSeconds == 0)
-        #expect(try ConfigLoader.parse(main: minimal + "sim:\n  idle: 30m\n", local: "sim:\n  idle: 5m\n").idleSeconds == 300)
+        let overridden = try ConfigLoader.parse(main: minimal + "sim:\n  idle: 30m\n", local: "sim:\n  idle: 5m\n")
+        #expect(overridden.idleSeconds == 300)
     }
 
     @Test func simIdleMustBeADurationOrOff() {
-        let error = #expect(throws: XcdError.self) { try ConfigLoader.parse(main: Self.minimal + "sim:\n  idle: soon\n") }
+        let error = #expect(throws: XcdError.self) {
+            try ConfigLoader.parse(main: Self.minimal + "sim:\n  idle: soon\n")
+        }
         #expect(error?.code == .configInvalid)
         #expect(error?.details == ["sim.idle: 'soon' is not a duration like \"30s\", \"5m\", or \"1h\", or off"])
     }
@@ -259,33 +266,5 @@ import Testing
             try ConfigLoader.parse(main: "version: 1\nproject: A.xcodeproj\nui: { media: { dir: \" \" } }\n")
         }
         #expect(error?.details == ["ui.media.dir: must not be empty"])
-    }
-
-    @Test func isolationDecodesOnAMacDeviceAndDefaultsToShared() throws {
-        let config = try ConfigLoader.parse(main: """
-        version: 1
-        project: A.xcodeproj
-        devices:
-          mac: { platform: macOS, isolation: suffix }
-          other: { platform: macOS }
-        """)
-        #expect(config.allDevices["mac"]?.isolation == "suffix" && config.allDevices["mac"]?.isolationMode == .suffix)
-        #expect(config.allDevices["other"]?.isolation == nil && config.allDevices["other"]?.isolationMode == .sharedData)
-        #expect(DeviceSpec(platform: "macOS", isolation: "shared").isolationMode == .sharedData)
-        #expect(IsolationMode.allCases.map(\.rawValue) == ["shared", "suffix"])
-    }
-
-    @Test func isolationOnASimulatorDeviceIsInvalid() {
-        let yaml = "version: 1\nproject: A.xcodeproj\ndevices:\n  iphone: { type: \"iPhone 18 Pro\", isolation: suffix }\n"
-        let error = #expect(throws: XcdError.self) { try ConfigLoader.parse(main: yaml) }
-        #expect(error?.code == .configInvalid)
-        #expect(error?.details == ["devices.iphone.isolation: is only for a Mac device (platform: macOS)"])
-    }
-
-    @Test func anUnknownIsolationNamesTheAllowedValues() {
-        let yaml = "version: 1\nproject: A.xcodeproj\ndevices:\n  mac: { platform: macOS, isolation: sometimes }\n"
-        let error = #expect(throws: XcdError.self) { try ConfigLoader.parse(main: yaml) }
-        #expect(error?.code == .configInvalid)
-        #expect(error?.details == ["devices.mac.isolation: must be one of: shared, suffix"])
     }
 }

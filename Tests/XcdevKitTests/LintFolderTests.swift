@@ -19,11 +19,13 @@ import XcdevTestSupport
 
         func write(_ text: String, to path: String) throws {
             let full = root + "/" + path
-            try FileManager.default.createDirectory(atPath: (full as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(atPath: (full as NSString).deletingLastPathComponent,
+                                                    withIntermediateDirectories: true)
             try text.write(toFile: full, atomically: true, encoding: .utf8)
         }
 
-        /// A folder beside the worktree for scratch folders to be made under, so that a test can read what is left there.
+        /// A folder beside the worktree for scratch folders to be made under, so that a test can read what is left
+        /// there.
         func emptyFolder() throws -> String {
             try FileManager.default.createDirectory(atPath: base + "/tmp", withIntermediateDirectories: true)
             return base + "/tmp"
@@ -39,9 +41,9 @@ import XcdevTestSupport
 
     /// Every file and link in the folder, as relative paths in order. A link ends in ` -> `.
     func contents(of folder: LintFolder) throws -> [String] {
-        let fm = FileManager.default
-        return try fm.subpathsOfDirectory(atPath: folder.root).sorted().compactMap { path in
-            let type = try fm.attributesOfItem(atPath: folder.root + "/" + path)[.type] as? FileAttributeType
+        let fileManager = FileManager.default
+        return try fileManager.subpathsOfDirectory(atPath: folder.root).sorted().compactMap { path in
+            let type = try fileManager.attributesOfItem(atPath: folder.root + "/" + path)[.type] as? FileAttributeType
             if type == .typeSymbolicLink { return path + " -> " }
             return type == .typeRegular ? path : nil
         }
@@ -72,7 +74,9 @@ import XcdevTestSupport
         try folder.write(Data("let a = 1\n".utf8), to: "Sources/App/A.swift")
         _ = interrupts.handle(SIGINT)                                        // what Ctrl-C runs, minus the exit
         #expect(!FileManager.default.fileExists(atPath: folder.root))
-        let error = #expect(throws: XcdError.self) { try folder.write(Data("let b = 2\n".utf8), to: "Sources/App/B.swift") }
+        let error = #expect(throws: XcdError.self) {
+            try folder.write(Data("let b = 2\n".utf8), to: "Sources/App/B.swift")
+        }
         #expect(error?.message == "xcd was interrupted, so nothing more was written to its lint folder")
         #expect(!FileManager.default.fileExists(atPath: folder.root))
     }
@@ -96,7 +100,8 @@ import XcdevTestSupport
         #expect(mkfifo(folder.root + "/Held.swift", 0o600) == 0)
         let wrote = Shared<Bool?>(nil)
         Thread.detachNewThread {
-            let whole = (try? folder.write(Data(count: 1 << 20), to: "Held.swift")) != nil      // more than a pipe holds
+            // More than a pipe holds.
+            let whole = (try? folder.write(Data(count: 1 << 20), to: "Held.swift")) != nil
             wrote.set(whole)
             written.signal()
         }
@@ -135,7 +140,8 @@ import XcdevTestSupport
         let interrupts = Self.quietInterrupts()
         let folder = try LintFolder.create(removedBy: interrupts, under: parent)
         folder.remove()
-        try FileManager.default.createDirectory(atPath: folder.root, withIntermediateDirectories: true)   // something else's now
+        // Something else's now.
+        try FileManager.default.createDirectory(atPath: folder.root, withIntermediateDirectories: true)
         _ = interrupts.handle(SIGINT)
         #expect(FileManager.default.fileExists(atPath: folder.root))
     }
@@ -154,7 +160,8 @@ import XcdevTestSupport
         try folder.write(Data("let v = 1\n".utf8), to: "Sources/App/Views/V.swift")
         try folder.copyConfig(from: worktree.root, for: ["Sources/App/Views/V.swift"], args: [])
 
-        #expect(try contents(of: folder) == [".swiftlint.yml", "Sources/App/.swiftlint.yml", "Sources/App/Views/V.swift"])
+        #expect(try contents(of: folder)
+                == [".swiftlint.yml", "Sources/App/.swiftlint.yml", "Sources/App/Views/V.swift"])
         #expect(try text("Sources/App/.swiftlint.yml", in: folder) == "disabled_rules: [line_length]\n")
     }
 
@@ -169,8 +176,10 @@ import XcdevTestSupport
         ])
         let folder = try LintFolder.create()
         defer { folder.remove() }
-        try folder.copyConfig(from: worktree.root, for: ["A.swift"], args: ["--strict", "--config", "ci/lint.yml", "--config=ci/second.yml"])
-        #expect(try contents(of: folder) == ["ci/deeper/last.yml", "ci/lint.yml", "ci/more.yml", "ci/second.yml", "shared/base.yml"])
+        try folder.copyConfig(from: worktree.root, for: ["A.swift"],
+                              args: ["--strict", "--config", "ci/lint.yml", "--config=ci/second.yml"])
+        #expect(try contents(of: folder)
+                == ["ci/deeper/last.yml", "ci/lint.yml", "ci/more.yml", "ci/second.yml", "shared/base.yml"])
     }
 
     @Test func aConfigOutsideTheWorktreeOrAtAURLIsNotCopied() throws {
@@ -184,9 +193,11 @@ import XcdevTestSupport
         defer { folder.remove() }
         let beside = (folder.root as NSString).deletingLastPathComponent + "/" + name
         defer { try? FileManager.default.removeItem(atPath: beside) }
-        try folder.copyConfig(from: worktree.root, for: ["A.swift"], args: ["--config", "missing.yml", "--config", "../\(name)", "--config"])
+        try folder.copyConfig(from: worktree.root, for: ["A.swift"],
+                              args: ["--config", "missing.yml", "--config", "../\(name)", "--config"])
         #expect(try contents(of: folder) == [".swiftlint.yml"])
-        #expect(!FileManager.default.fileExists(atPath: beside))               // nothing was written beside the folder either
+        // Nothing was written beside the folder either.
+        #expect(!FileManager.default.fileExists(atPath: beside))
     }
 
     /// SwiftLint follows an absolute path out of the folder it runs in and lints the files beside it.
@@ -214,7 +225,9 @@ import XcdevTestSupport
     }
 
     @Test func aConfigWhoseIncludedHoldsOnlyRelativeEntriesIsCopied() throws {
-        let worktree = try Worktree([".swiftlint.yml": "included:\n  - Sources\n  - ./Tests\nexcluded: [/not/checked]\n"])
+        let worktree = try Worktree([
+            ".swiftlint.yml": "included:\n  - Sources\n  - ./Tests\nexcluded: [/not/checked]\n",
+        ])
         let folder = try LintFolder.create()
         defer { folder.remove() }
         try folder.copyConfig(from: worktree.root, for: [], args: [])
@@ -238,13 +251,15 @@ import XcdevTestSupport
         let folder = try LintFolder.create()
         defer { folder.remove() }
         try folder.copyConfig(from: worktree.root, for: [], args: [])
-        #expect(try contents(of: folder) == [".swiftlint.yml", ".swiftlint/RemoteConfigCache/v1/https___example.com_base.yml.yml"])
+        #expect(try contents(of: folder)
+                == [".swiftlint.yml", ".swiftlint/RemoteConfigCache/v1/https___example.com_base.yml.yml"])
     }
 
     /// A config file that is a link is copied as the file it points to, so nothing in the folder leads out of it.
     @Test func nothingInTheFolderIsALink() throws {
         let worktree = try Worktree(["shared/lint.yml": "line_length: 100\n", "A.swift": "let a = 1\n"])
-        try FileManager.default.createSymbolicLink(atPath: worktree.root + "/.swiftlint.yml", withDestinationPath: "shared/lint.yml")
+        try FileManager.default.createSymbolicLink(atPath: worktree.root + "/.swiftlint.yml",
+                                                   withDestinationPath: "shared/lint.yml")
         let folder = try LintFolder.create()
         defer { folder.remove() }
         try folder.copyConfig(from: worktree.root, for: ["A.swift"], args: [])
@@ -254,7 +269,9 @@ import XcdevTestSupport
 
     /// SwiftLint reports this itself (it falls back to its defaults); the file is still handed to it.
     @Test func aConfigThatIsNotYAMLIsCopiedAndFollowedNoFurther() throws {
-        let worktree = try Worktree([".swiftlint.yml": "included: [Sources\nparent_config: base.yml\n", "base.yml": "x: 1\n"])
+        let worktree = try Worktree([
+            ".swiftlint.yml": "included: [Sources\nparent_config: base.yml\n", "base.yml": "x: 1\n",
+        ])
         let folder = try LintFolder.create()
         defer { folder.remove() }
         try folder.copyConfig(from: worktree.root, for: ["Sources/A.swift"], args: [])

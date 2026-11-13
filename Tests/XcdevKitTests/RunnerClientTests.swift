@@ -18,11 +18,13 @@ import XcdevTestSupport
     }
 
     @Test func healthIsNilUnlessACurrentRunnerAnswers() async {
-        #expect(await RunnerClient(transport: FakeRunnerTransport()).health(endpoint)?.runner == RunnerSource.runnerBundleId)
+        #expect(await RunnerClient(transport: FakeRunnerTransport()).health(endpoint)?.runner
+                == RunnerSource.runnerBundleId)
         let refused = FakeRunnerTransport { _, _ in throw RunnerUnreachable(reason: "connection refused") }
         #expect(await RunnerClient(transport: refused).health(endpoint) == nil)
         let old = FakeRunnerTransport { _, _ in
-            FakeRunnerTransport.reply(Result<HealthInfo, RunnerFailure>.success(HealthInfo(protocolVersion: 0, runner: "x", rolesVerified: true)))
+            FakeRunnerTransport.reply(Result<HealthInfo, RunnerFailure>.success(
+                HealthInfo(protocolVersion: 0, runner: "x", rolesVerified: true)))
         }
         #expect(await RunnerClient(transport: old).health(endpoint) == nil)
         let rejected = FakeRunnerTransport { _, _ in (401, Data()) }
@@ -39,14 +41,18 @@ import XcdevTestSupport
 
     @Test func aCallDecodesTheResultOrTheRunnersFailure() async throws {
         let result = ActionResult(element: nil, x: 1, y: 2, ms: 5)
-        let ok = FakeRunnerTransport { _, _ in FakeRunnerTransport.reply(Result<ActionResult, RunnerFailure>.success(result)) }
-        let request = TargetRequest(bundleId: "b", system: false, target: .point(x: 1, y: 2), role: nil, index: nil, timeout: 2, gone: false)
-        let tapped: Result<ActionResult, RunnerFailure> = try await RunnerClient(transport: ok)
+        let succeeding = FakeRunnerTransport { _, _ in
+            FakeRunnerTransport.reply(Result<ActionResult, RunnerFailure>.success(result))
+        }
+        let request = TargetRequest(bundleId: "b", system: false, target: .point(x: 1, y: 2), role: nil, index: nil,
+                                    timeout: 2, gone: false)
+        let tapped: Result<ActionResult, RunnerFailure> = try await RunnerClient(transport: succeeding)
             .call(RunnerProtocol.tapPath, request, to: endpoint, timeout: .seconds(5))
         #expect(try tapped.get() == result)
-        #expect(ok.calls == ["/tap"])
+        #expect(succeeding.calls == ["/tap"])
         let failing = FakeRunnerTransport { _, _ in
-            FakeRunnerTransport.reply(Result<ActionResult, RunnerFailure>.failure(RunnerFailure(code: RunnerFailure.Code.notFound, message: "no")))
+            FakeRunnerTransport.reply(Result<ActionResult, RunnerFailure>.failure(
+                RunnerFailure(code: RunnerFailure.Code.notFound, message: "no")))
         }
         let outcome: Result<ActionResult, RunnerFailure> = try await RunnerClient(transport: failing)
             .call(RunnerProtocol.tapPath, request, to: endpoint, timeout: .seconds(5))
@@ -58,7 +64,8 @@ import XcdevTestSupport
         let seen = Mutex<Data?>(nil)
         let transport = FakeRunnerTransport { _, body in
             seen.withLock { $0 = body }
-            return FakeRunnerTransport.reply(Result<ActionResult, RunnerFailure>.success(ActionResult(element: nil, x: nil, y: nil, ms: 0)))
+            return FakeRunnerTransport.reply(Result<ActionResult, RunnerFailure>.success(
+                ActionResult(element: nil, x: nil, y: nil, ms: 0)))
         }
         let request = treeRequest
         let _: Result<ActionResult, RunnerFailure> = try await RunnerClient(transport: transport)
@@ -84,7 +91,8 @@ import XcdevTestSupport
         #expect(rejected?.code == .runnerFailed && rejected?.message == "the UI runner rejected xcd's token")
         #expect(rejected?.next == "run `xcd ui stop`, then retry")
         let unreadable = await callTree(status: 200, body: "not json")
-        #expect(unreadable?.code == .runnerFailed && unreadable?.message == "the UI runner sent a reply xcd could not read")
+        #expect(unreadable?.code == .runnerFailed
+                && unreadable?.message == "the UI runner sent a reply xcd could not read")
         #expect(unreadable?.details == ["not json"])
         #expect(unreadable?.next != nil)
     }
@@ -95,14 +103,17 @@ import XcdevTestSupport
         let client = RunnerClient(transport: transport)
         _ = await client.health(RunnerEndpoint(port: 40001, token: "one"))
         let _: Result<TreeResult, RunnerFailure> = try await client.call(RunnerProtocol.treePath, treeRequest,
-                                                                         to: RunnerEndpoint(port: 40002, token: "two"), timeout: .seconds(5))
-        #expect(seen.withLock { $0 } == [RunnerEndpoint(port: 40001, token: "one"), RunnerEndpoint(port: 40002, token: "two")])
+                                                                         to: RunnerEndpoint(port: 40002, token: "two"),
+                                                                         timeout: .seconds(5))
+        #expect(seen.withLock { $0 }
+                == [RunnerEndpoint(port: 40001, token: "one"), RunnerEndpoint(port: 40002, token: "two")])
     }
 
     /// Records the endpoint of each request and answers like a healthy runner.
     struct EndpointRecorder: RunnerTransport {
         let seen: @Sendable (RunnerEndpoint) -> Void
-        func send(to endpoint: RunnerEndpoint, path: String, body: Data?, timeout: Duration) async throws -> (status: Int, body: Data) {
+        func send(to endpoint: RunnerEndpoint, path: String, body: Data?,
+                  timeout: Duration) async throws -> (status: Int, body: Data) {
             seen(endpoint)
             return try FakeRunnerTransport.healthy(path, body)
         }
@@ -137,7 +148,8 @@ import XcdevTestSupport
                 .call(RunnerProtocol.treePath, request, to: endpoint, timeout: .seconds(5))
         }
         let error = await #expect(throws: RunnerUnreachable.self) {
-            _ = try await URLSessionRunnerTransport().send(to: endpoint, path: "/health", body: nil, timeout: .seconds(2))
+            _ = try await URLSessionRunnerTransport().send(to: endpoint, path: "/health", body: nil,
+                                                           timeout: .seconds(2))
         }
         #expect(error != nil)                       // nothing listens on port 1
     }

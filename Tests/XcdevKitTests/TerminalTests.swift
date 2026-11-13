@@ -30,7 +30,8 @@ private let realTimings = ProcessInfo.processInfo.environment["XCD_INTEGRATION"]
         try FileManager.default.createDirectory(atPath: base + "/bin", withIntermediateDirectories: true)
         try FileManager.default.createDirectory(atPath: base + "/home", withIntermediateDirectories: true)
         for (name, script) in scripts {
-            FileManager.default.createFile(atPath: base + "/bin/xcd-" + name, contents: Data(("#!/bin/sh\n" + script).utf8),
+            FileManager.default.createFile(atPath: base + "/bin/xcd-" + name,
+                                           contents: Data(("#!/bin/sh\n" + script).utf8),
                                            attributes: [.posixPermissions: 0o755])
         }
         return base
@@ -51,7 +52,7 @@ private let realTimings = ProcessInfo.processInfo.environment["XCD_INTEGRATION"]
 
     /// Ctrl-C reaches the plugin, which owns the terminal while it runs; xcd outlives it and exits 130 (128 + SIGINT).
     @Test func ctrlCStopsAPluginAndXcdExits130() async throws {
-        let nap = "3599.\(Int.random(in: 10000...99999))"                        // marks this test's sleep; only Ctrl-C ends it
+        let nap = "3599.\(Int.random(in: 10000...99999))"  // marks this test's sleep; only Ctrl-C ends it
         let base = try Self.plugins(["waiter": "echo \"pid:$$ ready\"; exec sleep \(nap)"])
         defer { try? FileManager.default.removeItem(atPath: base) }
         let session = try PseudoTerminal.spawn(Self.xcd(), ["waiter"], directory: base, environment: [
@@ -77,7 +78,8 @@ private let realTimings = ProcessInfo.processInfo.environment["XCD_INTEGRATION"]
                 version: 1
                 project: App.xcodeproj
                 hooks:
-                  post-worktree-create: 'echo $$ > "$XCD_PROJECT_ROOT/../sh.pid"; sleep \(nap) & echo $! > "$XCD_PROJECT_ROOT/../sleep.pid"; wait'
+                  post-worktree-create: 'echo $$ > "$XCD_PROJECT_ROOT/../sh.pid"; sleep \(nap) & \
+                echo $! > "$XCD_PROJECT_ROOT/../sleep.pid"; wait'
                 """)
         }
 
@@ -89,7 +91,9 @@ private let realTimings = ProcessInfo.processInfo.environment["XCD_INTEGRATION"]
         /// The hook shell's and the sleep's pids, once both are running; `session` will kill them if a test fails.
         func pids(tracking session: PseudoTerminal) async throws -> (shell: pid_t, sleeper: pid_t) {
             let deadline = ContinuousClock.now + .seconds(60)
-            while pid("sleep.pid") == nil, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+            while pid("sleep.pid") == nil, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+            }
             let shell = try #require(pid("sh.pid"))
             let sleeper = try #require(pid("sleep.pid"))
             session.track(shell, marker: nap)
@@ -98,8 +102,9 @@ private let realTimings = ProcessInfo.processInfo.environment["XCD_INTEGRATION"]
         }
 
         func session() throws -> PseudoTerminal {
-            try PseudoTerminal.spawn(TerminalTests.xcd(), ["wt", "create", "feat"], directory: project.root, environment: [
-                "PATH": "/usr/bin:/bin", "XCDEV_HOME": project.home, "TERM": "xterm"])
+            let environment = ["PATH": "/usr/bin:/bin", "XCDEV_HOME": project.home, "TERM": "xterm"]
+            return try PseudoTerminal.spawn(TerminalTests.xcd(), ["wt", "create", "feat"], directory: project.root,
+                                            environment: environment)
         }
     }
 
@@ -153,7 +158,8 @@ private let realTimings = ProcessInfo.processInfo.environment["XCD_INTEGRATION"]
         try #require(pipe(&fds) == 0)
         defer { close(fds[0]) }
         let xcd = try Spawned.start(Self.xcd(), [], directory: base, environment: [
-            "PATH": base + "/bin:/usr/bin:/bin", "XCDEV_HOME": base + "/home"], stdout: fds[1], stderr: nil)
+            "PATH": base + "/bin:/usr/bin:/bin", "XCDEV_HOME": base + "/home",
+        ], outputs: .init(stdout: fds[1], stderr: nil))
         close(fds[1])
         defer { xcd.stop() }
         func buffered() -> Int {                                             // macOS: a pipe's size is what it holds
@@ -176,7 +182,7 @@ private let realTimings = ProcessInfo.processInfo.environment["XCD_INTEGRATION"]
         try #require(pipe(&fds) == 0)
         close(fds[0])
         let xcd = try Spawned.start(Self.xcd(), ["guide", "setup"], directory: base, environment: [
-            "PATH": "/usr/bin:/bin", "XCDEV_HOME": base + "/home"], stdout: fds[1], stderr: fds[1])
+            "PATH": "/usr/bin:/bin", "XCDEV_HOME": base + "/home"], outputs: .init(stdout: fds[1], stderr: fds[1]))
         close(fds[1])
         defer { xcd.stop() }
         #expect(xcd.waitForExit() == .exited(0))
@@ -197,10 +203,27 @@ private let realTimings = ProcessInfo.processInfo.environment["XCD_INTEGRATION"]
 /// A process on its own pseudo-terminal: a new session whose controlling terminal is the pty, so it is in the
 /// foreground there and \u{03} sends SIGINT to its process group.
 final class PseudoTerminal: @unchecked Sendable {
-    enum Exit: Equatable { case exited(Int32), signalled(Int32) }
+    enum Exit: Equatable {
+        case exited(Int32), signalled(Int32)
+
+        /// How `pid`, a child of this process, ended (reaping it), or nil if it is still running after `timeout`.
+        /// `poll` runs between looks.
+        static func reaping(_ pid: pid_t, timeout: Duration, between poll: () -> Void) -> Exit? {
+            let deadline = ContinuousClock.now + timeout
+            while ContinuousClock.now < deadline {
+                var status: Int32 = 0
+                if waitpid(pid, &status, WNOHANG) == pid {
+                    return status & 0x7f == 0 ? .exited((status >> 8) & 0xff) : .signalled(status & 0x7f)
+                }
+                poll()
+            }
+            return nil
+        }
+    }
 
     let pid: pid_t
-    private let master: Int32
+    /// The end of the pty that the test reads and writes; the process has the other end as its terminal.
+    private let primary: Int32
     /// Set by `hangUp`: the descriptor is closed, and its number may already belong to something else.
     private var hungUp = false
     private(set) var output = ""
@@ -208,18 +231,18 @@ final class PseudoTerminal: @unchecked Sendable {
     /// Processes outside the session's group that `stop` kills too: a plugin xcd put in a group of its own.
     private var others: [(pid: pid_t, marker: String)] = []
 
-    private init(pid: pid_t, master: Int32) {
+    private init(pid: pid_t, primary: Int32) {
         self.pid = pid
-        self.master = master
+        self.primary = primary
     }
 
     /// `closingStdin` starts the process with its stdin closed, as `<&-` in a shell does.
     static func spawn(_ executable: String, _ arguments: [String], directory: String,
                       environment: [String: String], closingStdin: Bool = false) throws -> PseudoTerminal {
-        var master: Int32 = 0, slave: Int32 = 0
-        guard openpty(&master, &slave, nil, nil, nil) == 0 else { throw POSIXError(.ENXIO) }
-        let name = String(cString: ptsname(master))
-        close(slave)
+        var primary: Int32 = 0, replica: Int32 = 0
+        guard openpty(&primary, &replica, nil, nil, nil) == 0 else { throw POSIXError(.ENXIO) }
+        let name = String(cString: ptsname(primary))
+        close(replica)
         var actions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&actions)
         defer { posix_spawn_file_actions_destroy(&actions) }
@@ -230,7 +253,8 @@ final class PseudoTerminal: @unchecked Sendable {
         var attributes: posix_spawnattr_t?
         posix_spawnattr_init(&attributes)
         defer { posix_spawnattr_destroy(&attributes) }
-        // Default signal handling and no blocked signals, as a shell starts a command (the test runner may ignore SIGINT).
+        // Default signal handling and no blocked signals, as a shell starts a command (the test runner may ignore
+        // SIGINT).
         var all = sigset_t(), none = sigset_t()
         sigfillset(&all)
         sigemptyset(&none)
@@ -246,10 +270,10 @@ final class PseudoTerminal: @unchecked Sendable {
         var pid: pid_t = 0
         let result = posix_spawn(&pid, "/bin/sh", &actions, &attributes, argv, envp)
         guard result == 0 else {
-            close(master)
+            close(primary)
             throw POSIXError(POSIXErrorCode(rawValue: result) ?? .EIO)
         }
-        return PseudoTerminal(pid: pid, master: master)
+        return PseudoTerminal(pid: pid, primary: primary)
     }
 
     /// Reads until the output contains `text`; false after `timeout` (generous: the machine may be busy).
@@ -257,10 +281,10 @@ final class PseudoTerminal: @unchecked Sendable {
         guard !hungUp else { return output.contains(text) }
         let deadline = ContinuousClock.now + timeout
         while !output.contains(text), ContinuousClock.now < deadline {
-            var poller = pollfd(fd: master, events: Int16(POLLIN), revents: 0)
+            var poller = pollfd(fd: primary, events: Int16(POLLIN), revents: 0)
             guard poll(&poller, 1, 100) > 0 else { continue }
             var buffer = [UInt8](repeating: 0, count: 4096)
-            let count = Darwin.read(master, &buffer, buffer.count)
+            let count = Darwin.read(primary, &buffer, buffer.count)
             if count <= 0 { break }
             output += String(decoding: buffer[0..<count], as: UTF8.self)
         }
@@ -270,7 +294,9 @@ final class PseudoTerminal: @unchecked Sendable {
     /// The pid a plugin printed as `pid:<n>`. `stop` kills it if it is still running and its command line still
     /// contains `marker` (so never a process that reused the pid).
     func pluginPid(marker: String) -> pid_t? {
-        guard let pid = output.split(separator: "pid:").last.flatMap({ pid_t($0.prefix { $0.isNumber }) }) else { return nil }
+        guard let pid = output.split(separator: "pid:").last.flatMap({ pid_t($0.prefix { $0.isNumber }) }) else {
+            return nil
+        }
         others.append((pid, marker))
         return pid
     }
@@ -281,14 +307,14 @@ final class PseudoTerminal: @unchecked Sendable {
     }
 
     static func commandLine(of pid: pid_t) -> String {
-        let ps = Process()
-        ps.executableURL = URL(fileURLWithPath: "/bin/ps")
-        ps.arguments = ["-o", "command=", "-p", String(pid)]
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/ps")
+        process.arguments = ["-o", "command=", "-p", String(pid)]
         let pipe = Pipe()
-        ps.standardOutput = pipe
-        guard (try? ps.run()) != nil else { return "" }
+        process.standardOutput = pipe
+        guard (try? process.run()) != nil else { return "" }
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        ps.waitUntilExit()
+        process.waitUntilExit()
         return String(decoding: data, as: UTF8.self)
     }
 
@@ -296,22 +322,18 @@ final class PseudoTerminal: @unchecked Sendable {
     func hangUp() {
         guard !hungUp else { return }
         hungUp = true
-        close(master)
+        close(primary)
     }
 
     func write(_ text: String) {
         guard !hungUp else { return }
-        _ = text.utf8CString.withUnsafeBufferPointer { Darwin.write(master, $0.baseAddress, $0.count - 1) }
+        _ = text.utf8CString.withUnsafeBufferPointer { Darwin.write(primary, $0.baseAddress, $0.count - 1) }
     }
 
     /// How the process ended, or nil if it is still running after `timeout`.
     func waitForExit(timeout: Duration = .seconds(30)) -> Exit? {
-        let deadline = ContinuousClock.now + timeout
-        while exit == nil, ContinuousClock.now < deadline {
-            var status: Int32 = 0
-            if waitpid(pid, &status, WNOHANG) == pid {
-                exit = status & 0x7f == 0 ? .exited((status >> 8) & 0xff) : .signalled(status & 0x7f)
-            } else {
+        if exit == nil {
+            exit = .reaping(pid, timeout: timeout) {
                 _ = read(until: "\u{0}", timeout: .milliseconds(100))           // keep the pty drained
             }
         }
@@ -327,61 +349,5 @@ final class PseudoTerminal: @unchecked Sendable {
             _ = waitForExit(timeout: .seconds(5))
         }
         hangUp()
-    }
-}
-
-/// A process with no terminal, started with default signal handling, stdin from /dev/null, and stdout and stderr
-/// on the given descriptors (nil: closed).
-final class Spawned: @unchecked Sendable {
-    let pid: pid_t
-    private var exit: PseudoTerminal.Exit?
-
-    private init(pid: pid_t) { self.pid = pid }
-
-    static func start(_ executable: String, _ arguments: [String], directory: String, environment: [String: String],
-                      stdout: Int32?, stderr: Int32?) throws -> Spawned {
-        var actions: posix_spawn_file_actions_t?
-        posix_spawn_file_actions_init(&actions)
-        defer { posix_spawn_file_actions_destroy(&actions) }
-        if let stdout { posix_spawn_file_actions_adddup2(&actions, stdout, 1) }
-        if let stderr { posix_spawn_file_actions_adddup2(&actions, stderr, 2) }
-        posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
-        posix_spawn_file_actions_addchdir_np(&actions, directory)
-        var attributes: posix_spawnattr_t?
-        posix_spawnattr_init(&attributes)
-        defer { posix_spawnattr_destroy(&attributes) }
-        var all = sigset_t(), none = sigset_t()
-        sigfillset(&all)
-        sigemptyset(&none)
-        posix_spawnattr_setsigdefault(&attributes, &all)
-        posix_spawnattr_setsigmask(&attributes, &none)
-        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK))
-        let argv = ([executable] + arguments).map { strdup($0) } + [nil]
-        let envp = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
-        defer { (argv + envp).forEach { free($0) } }
-        var pid: pid_t = 0
-        let result = posix_spawn(&pid, executable, &actions, &attributes, argv, envp)
-        guard result == 0 else { throw POSIXError(POSIXErrorCode(rawValue: result) ?? .EIO) }
-        return Spawned(pid: pid)
-    }
-
-    func waitForExit(timeout: Duration = .seconds(30)) -> PseudoTerminal.Exit? {
-        let deadline = ContinuousClock.now + timeout
-        while exit == nil, ContinuousClock.now < deadline {
-            var status: Int32 = 0
-            if waitpid(pid, &status, WNOHANG) == pid {
-                exit = status & 0x7f == 0 ? .exited((status >> 8) & 0xff) : .signalled(status & 0x7f)
-            } else {
-                usleep(20_000)
-            }
-        }
-        return exit
-    }
-
-    /// Kills the process if it is still running: it is this test's unreaped child, so its pid is still its own.
-    func stop() {
-        guard exit == nil else { return }
-        kill(pid, SIGKILL)
-        _ = waitForExit(timeout: .seconds(5))
     }
 }

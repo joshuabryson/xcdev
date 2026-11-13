@@ -18,11 +18,13 @@ import XcdevTestSupport
 
     /// `ten` with each line in `edits` rewritten, the lines in `removed` taken out, and `added` put at the end.
     func text(editing edits: [Int] = [], removing removed: [Int] = [], adding added: Int = 0) -> String {
-        let kept = (1...10).filter { !removed.contains($0) }.map { edits.contains($0) ? "let l\($0) = 0\n" : "let l\($0) = \($0)\n" }
+        let kept = (1...10).filter { !removed.contains($0) }
+            .map { edits.contains($0) ? "let l\($0) = 0\n" : "let l\($0) = \($0)\n" }
         return kept.joined() + (0..<added).map { "let n\($0) = 0\n" }.joined()
     }
 
-    func part(_ project: TempProject, _ fork: String, _ path: String = "A.swift", was basePath: String? = nil) async throws -> ChangedPart {
+    func part(_ project: TempProject, _ fork: String, _ path: String = "A.swift",
+              was basePath: String? = nil) async throws -> ChangedPart {
         let file = ScopedFile(path: path, basePath: basePath ?? path)
         return try await ChangedLines(runner: SystemProcessRunner()).part(of: file, in: project.root, since: fork)
     }
@@ -32,7 +34,8 @@ import XcdevTestSupport
         #expect(ChangedLines.range(ofHunk: "@@ -6,0 +6,2 @@ func body() {") == LineRange(6, 7))
         #expect(ChangedLines.range(ofHunk: "@@ -4 +3,0 @@") == nil)
         #expect(ChangedLines.range(ofHunk: "+@@ -1 +1 @@") == nil && ChangedLines.range(ofHunk: "@@ nonsense") == nil)
-        #expect(ChangedLines.parse("diff --git a/A.swift b/A.swift\n@@ -2 +2 @@\n-a\n+b\n@@ -4 +3,0 @@\n-c\n@@ -9,0 +9,3 @@ x\n+d\n+e\n+f\n")
+        #expect(ChangedLines.parse("diff --git a/A.swift b/A.swift\n@@ -2 +2 @@\n-a\n+b\n@@ -4 +3,0 @@\n-c\n"
+                                       + "@@ -9,0 +9,3 @@ x\n+d\n+e\n+f\n")
                 == .lines([LineRange(2, 2), LineRange(9, 11)]))
         #expect(LineRange(40, 47).text == "40-47" && LineRange(120, 120).text == "120")
         #expect(String(decoding: try JSONEncoder().encode([LineRange(40, 47)]), as: UTF8.self) == "[[40,47]]")
@@ -74,7 +77,8 @@ import XcdevTestSupport
         let (project, fork) = try project(["A.swift", "Dropped.swift"])
         defer { project.remove() }
         try project.write(Self.ten, to: "Fresh.swift")
-        let fresh = try await ChangedLines(runner: SystemProcessRunner()).part(of: ScopedFile(path: "Fresh.swift", basePath: nil), in: project.root, since: fork)
+        let fresh = try await ChangedLines(runner: SystemProcessRunner())
+            .part(of: ScopedFile(path: "Fresh.swift", basePath: nil), in: project.root, since: fork)
         #expect(fresh == .whole)
         // A path that was a link at the fork point and is a file now.
         try FileManager.default.createSymbolicLink(atPath: project.root + "/Link.swift", withDestinationPath: "A.swift")
@@ -92,7 +96,8 @@ import XcdevTestSupport
         let (project, fork) = try project(names + ["List1.swift"])
         defer { project.remove() }
         for (index, name) in names.enumerated() { try project.write(text(editing: [index + 3]), to: name) }
-        try project.write(text(editing: [8]), to: "List1.swift")                        // what `List[1].swift` matches as a pattern
+        // what `List[1].swift` matches as a pattern
+        try project.write(text(editing: [8]), to: "List1.swift")
         for (index, name) in names.enumerated() {
             #expect(try await part(project, fork, name) == .lines([LineRange(index + 3, index + 3)]), "\(name)")
         }
@@ -104,11 +109,15 @@ import XcdevTestSupport
         let (project, fork) = try project()
         defer { project.remove() }
         try project.write(text(editing: [2, 4]), to: "A.swift")
-        for setting in [["diff.interHunkContext", "3"], ["color.ui", "always"], ["color.diff", "always"], ["diff.external", "echo"],
-                        ["diff.noprefix", "true"], ["diff.context", "5"], ["diff.renames", "false"], ["diff.counted.textconv", "wc -c"]] {
+        for setting in [
+            ["diff.interHunkContext", "3"], ["color.ui", "always"], ["color.diff", "always"], ["diff.external", "echo"],
+            ["diff.noprefix", "true"], ["diff.context", "5"], ["diff.renames", "false"],
+            ["diff.counted.textconv", "wc -c"],
+        ] {
             try project.git("config", setting[0], setting[1])
         }
-        try project.write("*.swift diff=counted\n", to: ".gitattributes")       // Swift files are compared as their byte counts
+        // Swift files are compared as their byte counts
+        try project.write("*.swift diff=counted\n", to: ".gitattributes")
         #expect(try await part(project, fork) == .lines([LineRange(2, 2), LineRange(4, 4)]))
         try project.git("mv", "A.swift", "B.swift")
         #expect(try await part(project, fork, "B.swift", was: "A.swift") == .lines([LineRange(2, 2), LineRange(4, 4)]))
@@ -122,7 +131,8 @@ import XcdevTestSupport
         let file = ScopedFile(path: "A.swift", basePath: "A.swift")
         for value in ["-u3", "--unified=3", "-u1"] {
             let changed = ChangedLines(runner: UnderlyingEnvironmentRunner(["GIT_DIFF_OPTS": value]))
-            #expect(try await changed.part(of: file, in: project.root, since: fork) == .lines([LineRange(2, 2), LineRange(4, 4)]), "\(value)")
+            #expect(try await changed.part(of: file, in: project.root, since: fork)
+                        == .lines([LineRange(2, 2), LineRange(4, 4)]), "\(value)")
         }
     }
 
@@ -146,7 +156,8 @@ import XcdevTestSupport
         let crlf = Self.ten.replacingOccurrences(of: "\n", with: "\r\n")
         try project.write(crlf, to: "A.swift")
         let base = try project.commit("Windows line endings")
-        try project.write(crlf.replacingOccurrences(of: "= 2\r", with: "= 0\r").replacingOccurrences(of: "= 4\r", with: "= 0\r"), to: "A.swift")
+        try project.write(crlf.replacingOccurrences(of: "= 2\r", with: "= 0\r")
+                              .replacingOccurrences(of: "= 4\r", with: "= 0\r"), to: "A.swift")
         #expect(try await part(project, base) == .lines([LineRange(2, 2), LineRange(4, 4)]))
     }
 
@@ -161,7 +172,10 @@ import XcdevTestSupport
         try project.git("checkout", "-q", "work")
         #expect(throws: XcdError.self) { try project.git("merge", "main") }
         let part = try await part(project, fork)
-        guard case .lines(let ranges) = part else { Issue.record("a conflicted file is still measured line by line"); return }
+        guard case .lines(let ranges) = part else {
+            Issue.record("a conflicted file is still measured line by line")
+            return
+        }
         let lines = try String(contentsOfFile: project.root + "/A.swift", encoding: .utf8).split(separator: "\n")
         let touched = ranges.flatMap { Array($0.first...$0.last) }.map { String(lines[$0 - 1]) }
         #expect(touched.contains { $0.hasPrefix("<<<<<<<") } && touched.contains { $0.hasPrefix(">>>>>>>") })
@@ -170,7 +184,9 @@ import XcdevTestSupport
     @Test func aForkPointGitDoesNotKnowIsAFailureNotAnEmptyAnswer() async throws {
         let (project, _) = try project()
         defer { project.remove() }
-        let error = await #expect(throws: XcdError.self) { _ = try await part(project, "0000000000000000000000000000000000000001") }
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await part(project, "0000000000000000000000000000000000000001")
+        }
         #expect(error?.code == .gitFailed)
     }
 }

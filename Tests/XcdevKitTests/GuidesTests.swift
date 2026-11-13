@@ -9,7 +9,8 @@ import Testing
 
     /// The embedded guides are generated from docs/agents/guides; this fails until `scripts/embed-guides.sh` is re-run.
     @Test func embeddedGuidesMatchTheMarkdownInTheRepo() throws {
-        let files = try FileManager.default.contentsOfDirectory(atPath: Self.guidesDirectory).filter { $0.hasSuffix(".md") }.sorted()
+        let files = try FileManager.default.contentsOfDirectory(atPath: Self.guidesDirectory)
+            .filter { $0.hasSuffix(".md") }.sorted()
         let expectedTopics: [String] = ["start"] + files.map { String($0.dropLast(3)) }.filter { $0 != "start" }
         #expect(Guides.all.map(\.topic) == expectedTopics)
         for file in files {
@@ -23,10 +24,12 @@ import Testing
     @Test func startGuideCoversTheCheckoutTheCommandsAndWhenToAsk() throws {
         let guide = try Guides.guide("start")
         #expect(guide.summary == "Start here: Apple-platform work with xcd")
-        for text in ["The checkout you are in is yours", "`xcd wt create <name>`) only when the user asks", "hook=pending",
-                     "has no `.xcdev.yml`", "uncommitted changes", "\"elsewhere\"", "`xcd doctor --restart-simulators`",
-                     "`xcd guide setup`", "`xcd init --agents`", "## Everyday commands", "## Reading results",
-                     "| Open in Xcode | `xcd xcode` opens this worktree's project"] {
+        for text in [
+            "The checkout you are in is yours", "`xcd wt create <name>`) only when the user asks", "hook=pending",
+            "has no `.xcdev.yml`", "uncommitted changes", "\"elsewhere\"", "`xcd doctor --restart-simulators`",
+            "`xcd guide setup`", "`xcd init --agents`", "## Everyday commands", "## Reading results",
+            "| Open in Xcode | `xcd xcode` opens this worktree's project",
+        ] {
             #expect(guide.markdown.contains(text), "the start guide doesn't say \(text)")
         }
     }
@@ -34,8 +37,10 @@ import Testing
     @Test func setupGuideWalksThroughInitPlanAndExplain() throws {
         let guide = try Guides.guide("setup")
         #expect(guide.summary == "Set up xcd in a project")
-        for step in ["xcd init --plan", "xcd config explain", "xcd init --set", "xcd init --defaults", "xcd config show", "xcd doctor",
-                     "xcd init --agents", "`agents`"] {
+        for step in [
+            "xcd init --plan", "xcd config explain", "xcd init --set", "xcd init --defaults", "xcd config show",
+            "xcd doctor", "xcd init --agents", "`agents`",
+        ] {
             #expect(guide.markdown.contains(step), "setup guide doesn't mention \(step)")
         }
         // The reference covers every top-level section of the config.
@@ -49,13 +54,20 @@ import Testing
     @Test func uiGuideCoversTheCommandsTargetsAndErrors() throws {
         let guide = try Guides.guide("ui")
         #expect(guide.summary == "See and drive the app's UI")
-        for command in ["tree", "tap", "long-press", "type", "swipe", "button", "rotate", "wait", "screenshot", "stop"] {
+        let commands = ["tree", "tap", "long-press", "type", "swipe", "button", "rotate", "wait", "screenshot", "stop"]
+        for command in commands {
             #expect(guide.markdown.contains("`xcd ui \(command)"), "the ui guide doesn't mention xcd ui \(command)")
         }
-        for form in ["`id:<identifier>`", "`label:<text>`", "`label~<text>`", "`ref:e<N>`", "`@x,y`", "--tree", "--system", "--bundle"] {
+        for form in [
+            "`id:<identifier>`", "`label:<text>`", "`label~<text>`", "`ref:e<N>`", "`@x,y`", "--tree", "--system",
+            "--bundle",
+        ] {
             #expect(guide.markdown.contains(form), "the ui guide doesn't mention \(form)")
         }
-        let codes: [ErrorCode] = [.elementNotFound, .elementNotHittable, .elementAmbiguous, .staleRef, .waitTimeout, .appCrashed, .runnerFailed]
+        let codes: [ErrorCode] = [
+            .elementNotFound, .elementNotHittable, .elementAmbiguous, .staleRef, .waitTimeout, .appCrashed,
+            .runnerFailed,
+        ]
         for code in codes {
             #expect(guide.markdown.contains("| `\(code.rawValue)` |"), "the ui guide has no row for \(code.rawValue)")
         }
@@ -66,16 +78,21 @@ import Testing
     @Test func uiGuideKeepsAgentsOffShowOnAMac() throws {
         let guide = try Guides.guide("ui").markdown
         #expect(guide.contains("`--show` takes the person's keyboard focus"))
-        #expect(guide.contains("`xcd ui menu \"File > New Window\"`") && guide.contains("read disabled while the app is in the background"))
-        #expect(!guide.contains("pointing to `xcd ui …` after `xcd run --device mac` and to `xcd launch --device mac --show`"))
+        #expect(guide.contains("`xcd ui menu \"File > New Window\"`")
+                && guide.contains("read disabled while the app is in the background"))
+        #expect(!guide.contains("pointing to `xcd ui …` after `xcd run --device mac` "
+                                + "and to `xcd launch --device mac --show`"))
     }
 
-    /// On a Mac: the two data modes and what refuses them, the container, and the grant commands only the user may ask for.
+    /// On a Mac: the two data modes and what refuses them, the container, and the grant commands only the user may
+    /// ask for.
     @Test func uiGuideCoversMacIsolationTheContainerAndTheGrants() throws {
         let guide = try Guides.guide("ui")
-        for word in ["`isolation: shared`", "`isolation: suffix`", "`app_in_use`", "`.xcd-<worktree>`", "`config_invalid`",
-                     "`xcd sim container --device mac`", "`xcd doctor --grant-accessibility`", "`xcd doctor --grant-screen-recording`",
-                     "| `app_in_use` |"] {
+        for word in [
+            "`isolation: shared`", "`isolation: suffix`", "`app_in_use`", "`.xcd-<worktree>`", "`config_invalid`",
+            "`xcd sim container --device mac`", "`xcd doctor --grant-accessibility`",
+            "`xcd doctor --grant-screen-recording`", "| `app_in_use` |",
+        ] {
             #expect(guide.markdown.contains(word), "the ui guide doesn't mention \(word)")
         }
         // What an agent would otherwise get wrong: running a grant unasked, and expecting Screen Recording at once.
@@ -85,51 +102,70 @@ import Testing
         #expect(try Guides.guide("start").markdown.contains("a sandboxed Mac app's container"))
     }
 
-    /// The guide names each kind of route, every key and flag, the script's variables, and every error `xcd open` gives.
+    /// The guide names each kind of route, every key and flag, the script's variables, and every error `xcd open`
+    /// gives.
     @Test func deeplinksGuideCoversRoutesFlagsAndErrors() throws {
         let guide = try Guides.guide("deeplinks")
         #expect(guide.summary == "Open the app's links and routes")
-        for key in ["`url`", "`launch`", "`run`", "`params`", "`preset`", "`expect`", "`timeout`", "`vars`", "`values`", "`default`",
-                    "`optional`", "raw: true"] {
+        for key in [
+            "`url`", "`launch`", "`run`", "`params`", "`preset`", "`expect`", "`timeout`", "`vars`", "`values`",
+            "`default`", "`optional`", "raw: true",
+        ] {
             #expect(guide.markdown.contains(key), "the deeplinks guide doesn't mention \(key)")
         }
-        for word in ["--cold", "--dry-run", "--device \"$XCD_DEVICE\"", "`XCD_ROUTE`", "`XCD_PARAM_<NAME>`", "`xcd sim open-url`",
-                     "onOpenURL", "CFBundleURLTypes", "applinks:", ".xcdev.local.yml", "`check: inconclusive`", "NSUserActivity"] {
+        for word in [
+            "--cold", "--dry-run", "--device \"$XCD_DEVICE\"", "`XCD_ROUTE`", "`XCD_PARAM_<NAME>`",
+            "`xcd sim open-url`", "onOpenURL", "CFBundleURLTypes", "applinks:", ".xcdev.local.yml",
+            "`check: inconclusive`", "NSUserActivity",
+        ] {
             #expect(guide.markdown.contains(word), "the deeplinks guide doesn't mention \(word)")
         }
         // What an agent would otherwise learn by failing: the first check is slow, how to get past an inconclusive one,
-        // that opening the route again after a runner failure sends the link twice, and that a script must be executable.
-        for advice in ["builds the UI runner once", "For a definite answer", "sends the link a second time", "chmod +x scripts/open-about.sh",
-                       "A script route's check"] {
+        // that opening the route again after a runner failure sends the link twice, and that a script must be
+        // executable.
+        for advice in [
+            "builds the UI runner once", "For a definite answer", "sends the link a second time",
+            "chmod +x scripts/open-about.sh", "A script route's check",
+        ] {
             #expect(guide.markdown.contains(advice), "the deeplinks guide doesn't say: \(advice)")
         }
         for state in [AppArrival.running, .started, .restarted, .startedByLink, .untouched] {
-            #expect(guide.markdown.contains("`\(state.rawValue)`"), "the deeplinks guide doesn't explain app=\(state.rawValue)")
+            #expect(guide.markdown.contains("`\(state.rawValue)`"),
+                    "the deeplinks guide doesn't explain app=\(state.rawValue)")
         }
-        let codes: [ErrorCode] = [.usage, .configInvalid, .appNotBuilt, .platformUnsupported, .appCrashed, .waitTimeout, .arrivalUnproven,
-                                  .routeFailed, .runnerFailed]
+        let codes: [ErrorCode] = [
+            .usage, .configInvalid, .appNotBuilt, .platformUnsupported, .appCrashed, .waitTimeout, .arrivalUnproven,
+            .routeFailed, .runnerFailed,
+        ]
         for code in codes {
-            #expect(guide.markdown.contains("| `\(code.rawValue)` |"), "the deeplinks guide has no row for \(code.rawValue)")
+            #expect(guide.markdown.contains("| `\(code.rawValue)` |"),
+                    "the deeplinks guide has no row for \(code.rawValue)")
         }
     }
 
-    /// The guide names each scope, says which findings to leave alone, and has a row for every way lint can fail to run.
+    /// The guide names each scope, says which findings to leave alone, and has a row for every way lint can fail to
+    /// run.
     @Test func qualityGuideCoversTheScopesTheResultAndTheErrors() throws {
         let guide = try Guides.guide("quality")
         #expect(guide.summary == "Format and lint the code you changed")
-        for word in ["`xcd lint`", "xcd lint --files", "xcd lint --all", "--base <ref>", "tool: swiftlint", #"run: ./scripts/lint.sh "$@""#,
-                     "`.swiftlint.yml`", "`.xcdev.local.yml`", "`xcd doctor --fix`", "`xcd config explain lint`", "(lint.tool is none)",
-                     "older findings"] {
+        for word in [
+            "`xcd lint`", "xcd lint --files", "xcd lint --all", "--base <ref>", "tool: swiftlint",
+            #"run: ./scripts/lint.sh "$@""#, "`.swiftlint.yml`", "`.xcdev.local.yml`", "`xcd doctor --fix`",
+            "`xcd config explain lint`", "(lint.tool is none)", "older findings",
+        ] {
             #expect(guide.markdown.contains(word), "the quality guide doesn't mention \(word)")
         }
         // What an agent would otherwise get wrong: fixing findings that were there before, choosing a linter for the
         // user, installing one, and trusting findings made with the linter's default rules.
-        for advice in ["Leave the older ones alone", "theirs to decide", "Do not install it yourself", "on a line you did not touch",
-                       "its default rules", #"one with no `"$@"` gets no files"#] {
+        for advice in [
+            "Leave the older ones alone", "theirs to decide", "Do not install it yourself",
+            "on a line you did not touch", "its default rules", #"one with no `"$@"` gets no files"#,
+        ] {
             #expect(guide.markdown.contains(advice), "the quality guide doesn't say: \(advice)")
         }
         for code in [ErrorCode.notConfigured, .toolMissing, .lintFailed, .usage, .configInvalid, .subprocessFailed] {
-            #expect(guide.markdown.contains("| `\(code.rawValue)` |"), "the quality guide has no row for \(code.rawValue)")
+            #expect(guide.markdown.contains("| `\(code.rawValue)` |"),
+                    "the quality guide has no row for \(code.rawValue)")
         }
         #expect(try Guides.guide("setup").markdown.contains("`lint.tool`"))
     }
@@ -138,15 +174,21 @@ import Testing
     /// and a row for the way it fails.
     @Test func qualityGuideCoversFormatBesideLint() throws {
         let guide = try Guides.guide("quality")
-        for word in ["`xcd format`", "xcd format --files", "xcd format --all", "xcd format --check", "tool: swiftformat", "swift-format (Apple's, inside Xcode)",
-                     #"run: ./scripts/format.sh "$@""#, #"check: ./scripts/format.sh --dry "$@""#, "`.swiftformat`", "`.swift-format`",
-                     "`xcd config explain format`", "(format.tool is none)", "format: nothing to reformat", "has Windows line endings (CRLF)"] {
+        for word in [
+            "`xcd format`", "xcd format --files", "xcd format --all", "xcd format --check", "tool: swiftformat",
+            "swift-format (Apple's, inside Xcode)", #"run: ./scripts/format.sh "$@""#,
+            #"check: ./scripts/format.sh --dry "$@""#, "`.swiftformat`", "`.swift-format`",
+            "`xcd config explain format`", "(format.tool is none)", "format: nothing to reformat",
+            "has Windows line endings (CRLF)",
+        ] {
             #expect(guide.markdown.contains(word), "the quality guide doesn't mention \(word)")
         }
         // What an agent would otherwise get wrong: linting before formatting, reformatting code the change did not
         // touch, committing a reformat unread, and reformatting a whole file with other line endings unasked.
-        for advice in ["Run `xcd format` first, then `xcd lint`", "Older code that is not in the project's format is left alone",
-                       "Read the diff before you commit it", "ask the user first", "numbered in the file as it is now"] {
+        for advice in [
+            "Run `xcd format` first, then `xcd lint`", "Older code that is not in the project's format is left alone",
+            "Read the diff before you commit it", "ask the user first", "numbered in the file as it is now",
+        ] {
             #expect(guide.markdown.contains(advice), "the quality guide doesn't say: \(advice)")
         }
         #expect(guide.markdown.contains("| `\(ErrorCode.formatFailed.rawValue)` |"))
@@ -154,14 +196,18 @@ import Testing
     }
 
     @Test func theGuidesSayWhenToShutTheCloneDown() throws {
-        let rule = "When your work on the device is finished (the change is done, committed, or the investigation is over), run `xcd sim shutdown --all`."
-        let failsafe = "A clone nobody has used for 10 minutes shuts itself down; the next command boots it again in about 15 seconds, with the app still installed."
+        let rule = "When your work on the device is finished (the change is done, committed, or the investigation is "
+            + "over), run `xcd sim shutdown --all`."
+        let failsafe = "A clone nobody has used for 10 minutes shuts itself down; the next command boots it again in "
+            + "about 15 seconds, with the app still installed."
         for topic in ["start", "ui"] {
             let guide = try Guides.guide(topic)
             #expect(guide.markdown.contains(rule) && guide.markdown.contains(failsafe), "\(topic)")
         }
         #expect(agentSnippet.contains(rule) && agentSnippet.contains(failsafe))
-        #expect(try Guides.guide("ui").markdown.contains("`xcd run --idle 1m` for a run that knows its end; `--idle off` while a person is using the clone by hand."))
+        let idle = "`xcd run --idle 1m` for a run that knows its end; "
+            + "`--idle off` while a person is using the clone by hand."
+        #expect(try Guides.guide("ui").markdown.contains(idle))
     }
 
     @Test func listingAndUnknownTopic() throws {

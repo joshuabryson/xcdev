@@ -20,8 +20,9 @@ public enum MacEntitlements {
     }
 
     /// The keys an ad-hoc copy cannot carry, sorted: every `com.apple.developer.*` key but the team identifier, which
-    /// is dropped with the team signature, `keychain-access-groups`, and app groups (`com.apple.security.application-groups`:
-    /// an ad-hoc copy was found unable to write into the group container, so `groupsAreRefused`).
+    /// is dropped with the team signature, `keychain-access-groups`, and app groups
+    /// (`com.apple.security.application-groups`: an ad-hoc copy was found unable to write into the group container,
+    /// so `groupsAreRefused`).
     public static func refused(_ keys: [String]) -> [String] {
         keys.filter { key in
             (key.hasPrefix("com.apple.developer.") && key != "com.apple.developer.team-identifier")
@@ -38,7 +39,9 @@ public enum MacEntitlements {
             throw XcdError(.internalError, "the built app's entitlements are not a property list xcd can read",
                            next: "run `codesign -d --entitlements - --xml <the built app>` to see them")
         }
-        let kept = entitlements.filter { $0.key.hasPrefix("com.apple.security.") && !(groupsAreRefused && $0.key == groups) }
+        let kept = entitlements.filter {
+            $0.key.hasPrefix("com.apple.security.") && !(groupsAreRefused && $0.key == groups)
+        }
         return try PropertyListSerialization.data(fromPropertyList: kept, format: .xml, options: 0)
     }
 

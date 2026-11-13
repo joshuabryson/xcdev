@@ -23,7 +23,8 @@ public struct WorktreeLocator: Sendable {
     /// One git call, since every command starts here: the checkout's top folder on the first line, the repository's
     /// shared folder (whose parent is the main checkout) on the second.
     public func locate(from directory: String) async throws -> ProjectLocation {
-        let invocation = Invocation.git(["rev-parse", "--show-toplevel", "--path-format=absolute", "--git-common-dir"], in: directory)
+        let invocation = Invocation.git(["rev-parse", "--show-toplevel", "--path-format=absolute", "--git-common-dir"],
+                                        in: directory)
         let out = try await runner.run(invocation)
         let lines = out.stdoutString.split(separator: "\n").map(String.init)
         guard out.succeeded, lines.count == 2 else { throw Self.failure(invocation, out, from: directory) }
@@ -44,7 +45,8 @@ public struct WorktreeLocator: Sendable {
         var error = XcdError.subprocess(invocation, output)
         if let entry, let gone = missingRepository(of: entry) {
             error.message = "this checkout is a git worktree, and its repository is no longer at \(gone)"
-            error.next = "ask the user where the main checkout is now; `git worktree repair` run there reconnects this checkout. "
+            error.next = "ask the user where the main checkout is now; "
+                + "`git worktree repair` run there reconnects this checkout. "
                 + "If it was deleted, this checkout cannot be repaired"
         }
         return error
@@ -65,9 +67,12 @@ public struct WorktreeLocator: Sendable {
     /// The repository a `.git` file names (`gitdir: <path>`), when it is not there. Nil for a `.git` folder, and for
     /// a `.git` file whose repository is there.
     static func missingRepository(of entry: String) -> String? {
-        guard let text = try? String(contentsOfFile: entry, encoding: .utf8), text.hasPrefix("gitdir: ") else { return nil }
+        guard let text = try? String(contentsOfFile: entry, encoding: .utf8), text.hasPrefix("gitdir: ") else {
+            return nil
+        }
         let named = text.dropFirst("gitdir: ".count).trimmingCharacters(in: .whitespacesAndNewlines)
-        let path = named.hasPrefix("/") ? named : ((entry as NSString).deletingLastPathComponent as NSString).appendingPathComponent(named)
+        let folder = (entry as NSString).deletingLastPathComponent as NSString
+        let path = named.hasPrefix("/") ? named : folder.appendingPathComponent(named)
         return Disk.exists(path) ? nil : named
     }
 }

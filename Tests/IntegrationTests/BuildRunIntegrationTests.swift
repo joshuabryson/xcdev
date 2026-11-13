@@ -21,7 +21,8 @@ struct BuildRunIntegrationTests {
         defaultDevice: iphone
         devices:
           iphone: { type: "\(try await iPhoneType())" }
-        """, name: "Sample App \(UUID().uuidString.prefix(6))", fixture: repoRoot + "/Fixtures/SampleApp", parent: testsHome)
+        """, name: "Sample App \(UUID().uuidString.prefix(6))",
+             fixture: repoRoot + "/Fixtures/SampleApp", parent: testsHome)
     }
 
     /// Runs `body` in the main worktree (main can't be removed), then cleans up as `withCleanup` does.
@@ -113,8 +114,11 @@ struct BuildRunIntegrationTests {
             let build = try await svc.builds.build(BuildOptions(), in: &ctx)
             #expect(build.failure?.code == .buildFailed)
             let texts = build.errors.map(\.text)
-            #expect(texts.contains { $0.hasSuffix("SampleApp/BrokenAuth.swift:3:16: error: Cannot find 'authModel' in scope") }, "\(build.text)")
-            #expect(texts.contains { $0.hasSuffix("SampleApp/BrokenMath.swift:2:23: error: Cannot convert value of type 'String' to specified type 'Int'") }, "\(build.text)")
+            let authError = "SampleApp/BrokenAuth.swift:3:16: error: Cannot find 'authModel' in scope"
+            let mathError = "SampleApp/BrokenMath.swift:2:23: error: "
+                + "Cannot convert value of type 'String' to specified type 'Int'"
+            #expect(texts.contains { $0.hasSuffix(authError) }, "\(build.text)")
+            #expect(texts.contains { $0.hasSuffix(mathError) }, "\(build.text)")
         }
     }
 
@@ -136,16 +140,16 @@ struct BuildRunIntegrationTests {
             let main = try await svc.open(worktree: nil)
             var failure: (any Error)?
             do {
-                let a = try await svc.worktrees.create(name: "agent-a", in: main).state
-                let b = try await svc.worktrees.create(name: "agent-b", in: main).state
+                let worktreeA = try await svc.worktrees.create(name: "agent-a", in: main).state
+                let worktreeB = try await svc.worktrees.create(name: "agent-b", in: main).state
 
                 @Sendable func build(_ path: String) async throws -> (BuildReport, WorktreeContext) {
                     var ctx = try await svc.worktrees.open(from: path)
                     let report = try await svc.builds.build(BuildOptions(), in: &ctx)
                     return (report, ctx)
                 }
-                async let first = build(a.path)
-                async let second = build(b.path)
+                async let first = build(worktreeA.path)
+                async let second = build(worktreeB.path)
                 let ((reportA, ctxA), (reportB, ctxB)) = try await (first, second)
                 #expect(reportA.succeeded && reportB.succeeded, "\(reportA.text)\n\(reportB.text)")
                 #expect(reportA.product?.path.hasPrefix(ctxA.paths.derivedData) == true)
@@ -158,8 +162,8 @@ struct BuildRunIntegrationTests {
                     var ctx = try await svc.worktrees.open(from: path)
                     return try await svc.apps.run(BuildOptions(), noBuild: true, launch: LaunchOptions(), in: &ctx)
                 }
-                async let runA = launch(a.path)
-                async let runB = launch(b.path)
+                async let runA = launch(worktreeA.path)
+                async let runB = launch(worktreeB.path)
                 let (launchedA, launchedB) = try await (runA, runB)
                 #expect(launchedA.status == .running && launchedB.status == .running,
                         "\(launchedA.text)\n\(launchedB.text)")
@@ -170,7 +174,9 @@ struct BuildRunIntegrationTests {
             } catch { failure = error }
             // A failed step skips the removals above; remove through xcd anyway (withCleanup then sweeps clones).
             if let failure {
-                for name in ["agent-a", "agent-b"] { _ = try? await svc.worktrees.remove(name: name, force: true, in: main) }
+                for name in ["agent-a", "agent-b"] {
+                    _ = try? await svc.worktrees.remove(name: name, force: true, in: main)
+                }
                 throw failure
             }
         }

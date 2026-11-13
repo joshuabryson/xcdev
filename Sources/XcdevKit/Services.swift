@@ -29,7 +29,8 @@ public struct Services: Sendable {
 
     public init(runner: any ProcessRunning, globalPaths: GlobalPaths, currentDirectory: String,
                 environment: [String: String], progress: @escaping @Sendable (String) -> Void = { _ in },
-                terminal: (@Sendable (String) -> Void)? = nil, output: OutputFormat? = nil, interrupts: Interrupts = .shared,
+                terminal: (@Sendable (String) -> Void)? = nil, output: OutputFormat? = nil,
+                interrupts: Interrupts = .shared,
                 detached: any DetachedProcessLaunching = SystemDetachedProcesses(),
                 runnerTransport: any RunnerTransport = URLSessionRunnerTransport()) {
         self.runner = runner
@@ -42,8 +43,8 @@ public struct Services: Sendable {
         self.interrupts = interrupts
         self.detached = detached
         self.runnerTransport = runnerTransport
-        crashWatcher = CrashWatcher(probe: SystemProcessProbe(), locator: CrashReportLocator(),
-                                    reportWait: TimeoutScale(environment: environment).scaled(CrashWatcher.defaultReportWait))
+        let reportWait = TimeoutScale(environment: environment).scaled(CrashWatcher.defaultReportWait)
+        crashWatcher = CrashWatcher(probe: SystemProcessProbe(), locator: CrashReportLocator(), reportWait: reportWait)
     }
 
     /// Progress stops once Ctrl-C has fired the handler: what follows would only describe the stopped children.
@@ -51,8 +52,10 @@ public struct Services: Sendable {
         let environment = ProcessInfo.processInfo.environment
         let interrupts = Interrupts.shared
         let stderr: @Sendable (String) -> Void = { StandardError.write($0) }
-        let interactive = Activity.animates(stderrIsTerminal: isatty(STDERR_FILENO) == 1, environment: environment, output: .text)
-        return Services(runner: SystemProcessRunner(interrupts: interrupts), globalPaths: .live(environment: environment),
+        let interactive = Activity.animates(stderrIsTerminal: isatty(STDERR_FILENO) == 1, environment: environment,
+                                            output: .text)
+        return Services(runner: SystemProcessRunner(interrupts: interrupts),
+                        globalPaths: .live(environment: environment),
                         currentDirectory: FileManager.default.currentDirectoryPath, environment: environment,
                         progress: { line in interrupts.perform { stderr("xcd: \(line)\n") } },
                         terminal: interactive ? stderr : nil, interrupts: interrupts,
@@ -80,9 +83,12 @@ public struct Services: Sendable {
     }
     public var xcodeOpener: XcodeOpener { XcodeOpener(runner: runner, provisioner: provisioner) }
     public var media: MediaService {
-        MediaService(provisioner: provisioner, detached: detached, currentDirectory: currentDirectory, xcdExecutable: xcdExecutable)
+        MediaService(provisioner: provisioner, detached: detached, currentDirectory: currentDirectory,
+                     xcdExecutable: xcdExecutable)
     }
-    public var runnerBuilder: RunnerBuilder { RunnerBuilder(runner: runner, globalPaths: globalPaths, progress: progress) }
+    public var runnerBuilder: RunnerBuilder {
+        RunnerBuilder(runner: runner, globalPaths: globalPaths, progress: progress)
+    }
     public var runners: RunnerSupervisor {
         RunnerSupervisor(provisioner: provisioner, builder: runnerBuilder, detached: detached,
                          client: RunnerClient(transport: runnerTransport), globalPaths: globalPaths)
@@ -91,7 +97,9 @@ public struct Services: Sendable {
     public var deviceState: DeviceStateService { DeviceStateService(provisioner: provisioner) }
     public var posture: PostureService { PostureService(provisioner: provisioner, globalPaths: globalPaths) }
     public var hooks: HookRunner { HookRunner(runner: runner, output: output, progress: progress) }
-    public var builds: BuildService { BuildService(runner: runner, provisioner: provisioner, progress: progress, hooks: hooks) }
+    public var builds: BuildService {
+        BuildService(runner: runner, provisioner: provisioner, progress: progress, hooks: hooks)
+    }
     public var tests: TestService { TestService(builds: builds, detached: detached) }
     public var apps: RunService {
         RunService(builds: builds, watcher: crashWatcher, isolation: MacIsolationService(runner: runner))
@@ -119,9 +127,10 @@ public struct Services: Sendable {
     public var help: HelpService { HelpService(services: self) }
     public var logs: LogService { LogService(runner: runner, provisioner: provisioner) }
 
-    /// Opens the worktree; `xcode` is a one-off `--xcode` override that is never pinned. A command that only looks passes
-    /// `runsPendingHook: false`; inside a hook (`XCD_HOOK`), no pending hook runs either. Every lease of the worktree's
-    /// clones is held until the process exits, and renewed unless `renewsLeases` is false (commands that end a session).
+    /// Opens the worktree; `xcode` is a one-off `--xcode` override that is never pinned. A command that only looks
+    /// passes `runsPendingHook: false`; inside a hook (`XCD_HOOK`), no pending hook runs either. Every lease of the
+    /// worktree's clones is held until the process exits, and renewed unless `renewsLeases` is false (commands that end
+    /// a session).
     public func open(worktree: String?, xcode: String? = nil, idle: Int? = nil, runsPendingHook: Bool = true,
                      renewsLeases: Bool = true) async throws -> WorktreeContext {
         var ctx = try await worktrees.open(from: currentDirectory, worktreeName: worktree,

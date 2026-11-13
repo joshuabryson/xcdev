@@ -39,7 +39,8 @@ import XcdevTestSupport
     /// leaves a file) when it gets to its own end, 30 seconds on; that it never did shows what ended it.
     @Test func timeoutTerminatesAndThrows() async throws {
         let error = await #expect(throws: XcdError.self) {
-            try await runner.run(Invocation("/bin/sh", ["-c", "sleep 30; echo finished >&2"], timeout: .milliseconds(100)))
+            try await runner.run(Invocation("/bin/sh", ["-c", "sleep 30; echo finished >&2"],
+                                            timeout: .milliseconds(100)))
         }
         #expect(error?.code == .timeout)
         #expect(error?.details.contains("finished") == false)
@@ -83,7 +84,8 @@ import XcdevTestSupport
     }
 
     @Test func cancellationThrowsCancellationError() async throws {
-        let finished = FileManager.default.temporaryDirectory.appendingPathComponent("xcd finished \(UUID().uuidString)").path
+        let finished = FileManager.default.temporaryDirectory
+            .appendingPathComponent("xcd finished \(UUID().uuidString)").path
         defer { try? FileManager.default.removeItem(atPath: finished) }
         let runner = self.runner
         let task = Task { try await runner.run(Invocation("/bin/sh", ["-c", "sleep 30; touch '\(finished)'"])) }
@@ -97,7 +99,8 @@ import XcdevTestSupport
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("xcd-out-\(UUID().uuidString)").path
         defer { try? FileManager.default.removeItem(atPath: dir) }
         let file = dir + "/logs dir/out.log"
-        let first = try await runner.run(Invocation("/bin/sh", ["-c", "echo one; echo two >&2; exit 5"], outputFile: file))
+        let first = try await runner.run(Invocation("/bin/sh", ["-c", "echo one; echo two >&2; exit 5"],
+                                                    outputFile: file))
         #expect(first.exitCode == 5)
         #expect(first.stdout.isEmpty && first.stderr.isEmpty)
         _ = try await runner.run(Invocation("/bin/echo", ["three"], outputFile: file))
@@ -110,13 +113,14 @@ import XcdevTestSupport
         let out = try await runner.run(Invocation("/bin/sh", ["-c", "echo started; exec sleep 30"],
                                                   timeout: .milliseconds(500), stopAtTimeout: true))
         #expect(out.stdoutString == "started\n")
-        #expect(out.stoppedAtDeadline && out.exitCode == 143)                // 128 + SIGTERM; a sleep that ended by itself gives 0
+        #expect(out.stoppedAtDeadline && out.exitCode == 143)  // 128 + SIGTERM; a sleep that ended by itself gives 0
     }
 
     /// `XCD_TIMEOUT_SCALE` stretches a limit: a 0.4 s sleep under a 0.2 s limit, five times as long, finishes.
     @Test func theTimeoutScaleStretchesALimit() async throws {
         let scaled = SystemProcessRunner(inheritedEnvironment: ["XCD_TIMEOUT_SCALE": "5"])
-        let out = try await scaled.run(Invocation("/bin/sh", ["-c", "sleep 0.4; echo done"], timeout: .milliseconds(200)))
+        let out = try await scaled.run(Invocation("/bin/sh", ["-c", "sleep 0.4; echo done"],
+                                                  timeout: .milliseconds(200)))
         #expect(out.exitCode == 0 && out.stdoutString == "done\n")
     }
 
@@ -124,13 +128,15 @@ import XcdevTestSupport
     /// end by itself at 3 s, long before the 10 s the scale would make of it.
     @Test func theTimeoutScaleLeavesAStopAtTimeoutAlone() async throws {
         let scaled = SystemProcessRunner(inheritedEnvironment: ["XCD_TIMEOUT_SCALE": "50"])
-        let out = try await scaled.run(Invocation("/bin/sh", ["-c", "sleep 3; echo ended"], timeout: .milliseconds(200), stopAtTimeout: true))
+        let out = try await scaled.run(Invocation("/bin/sh", ["-c", "sleep 3; echo ended"], timeout: .milliseconds(200),
+                                                  stopAtTimeout: true))
         #expect(out.stoppedAtDeadline)
         #expect(!out.stdoutString.contains("ended"))
     }
 
     @Test func aProcessThatEndsBeforeItsDeadlineWasNotStopped() async throws {
-        let out = try await runner.run(Invocation("/bin/sh", ["-c", "exit 3"], timeout: .seconds(5), stopAtTimeout: true))
+        let out = try await runner.run(Invocation("/bin/sh", ["-c", "exit 3"], timeout: .seconds(5),
+                                                  stopAtTimeout: true))
         #expect(out.exitCode == 3 && !out.stoppedAtDeadline)
     }
 
@@ -143,7 +149,8 @@ import XcdevTestSupport
             output.stoppedAtDeadline = true
             return output
         }
-        let out = try await fake.run(Invocation("/usr/bin/log", ["stream"], outputFile: dir + "/s.log", stopAtTimeout: true))
+        let out = try await fake.run(Invocation("/usr/bin/log", ["stream"], outputFile: dir + "/s.log",
+                                                stopAtTimeout: true))
         #expect(out.stoppedAtDeadline && out.exitCode == 15 && out.stdout.isEmpty)
     }
 
@@ -152,9 +159,9 @@ import XcdevTestSupport
         let out = try await runner.run(Invocation("/bin/sh", ["-c", "(sleep 30; echo finished) & echo $!; wait"],
                                                   timeout: .milliseconds(500), stopAtTimeout: true))
         #expect(out.stoppedAtDeadline)
-        #expect(!out.stdoutString.contains("finished"))                       // a job left running would say so, into the pipe
+        #expect(!out.stdoutString.contains("finished"))     // a job left running would say so, into the pipe
         let sleeper = try #require(pid_t(out.stdoutString.trimmingCharacters(in: .whitespacesAndNewlines)))
-        let deadline = ContinuousClock.now + .seconds(10)                     // launchd reaps it soon after
+        let deadline = ContinuousClock.now + .seconds(10)   // launchd reaps it soon after
         while kill(sleeper, 0) == 0, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
         #expect(kill(sleeper, 0) != 0)
     }
@@ -170,7 +177,8 @@ import XcdevTestSupport
     @Test func aPassthroughChildGetsDevNullForAClosedDescriptor() {
         #expect(ChildProcess.fileActions(for: .shared, isOpen: { $0 != 0 && $0 != 2 })
                 == [.openNull(0, flags: O_RDONLY), .inherit(1), .openNull(2, flags: O_WRONLY)])
-        #expect(ChildProcess.fileActions(for: .shared, isOpen: { _ in true }) == [.inherit(0), .inherit(1), .inherit(2)])
+        #expect(ChildProcess.fileActions(for: .shared, isOpen: { _ in true })
+                == [.inherit(0), .inherit(1), .inherit(2)])
     }
 
     @Test func aMissingWorkingDirectoryIsALaunchFailure() async throws {
@@ -184,13 +192,16 @@ import XcdevTestSupport
     /// A nested xcd (inside a project command, plugin, or hook) inherits its parent's context; a variable that
     /// doesn't apply to this child must be unset, not the parent's stale value.
     @Test func inheritedContextVariablesDoNotLeakIntoAChild() async throws {
-        let inherited = ["PATH": "/usr/bin:/bin", "XCD_UDID": "STALE-UDID", "XCD_APP_PATH": "/stale/App.app",
-                         "XCD_WORKTREE_NAME": "parent", "XCD_OUTPUT": "json", "DEVELOPER_DIR": "/Inherited.app",
-                         "XCD_UNRELATED": "kept"]
-        let state = WorktreeState(id: "id", name: "feat", project: "App", projectRoot: "/p", path: "/p/wt", branch: "feat",
-                                  xcode: nil, devices: [:], status: .ready, createdAt: Date())
+        let inherited = [
+            "PATH": "/usr/bin:/bin", "XCD_UDID": "STALE-UDID", "XCD_APP_PATH": "/stale/App.app",
+            "XCD_WORKTREE_NAME": "parent", "XCD_OUTPUT": "json", "DEVELOPER_DIR": "/Inherited.app",
+            "XCD_UNRELATED": "kept",
+        ]
+        let state = WorktreeState(id: "id", name: "feat", project: "App", projectRoot: "/p", path: "/p/wt",
+                                  branch: "feat", xcode: nil, devices: [:], status: .ready, createdAt: Date())
         let context = ContextInfo.worktree(state, config: nil).environment
-        let script = #"for v in XCD_UDID XCD_APP_PATH XCD_OUTPUT XCD_WORKTREE_NAME DEVELOPER_DIR XCD_UNRELATED; do eval "printf '%s=%s\n' $v \"\${$v-unset}\""; done"#
+        let script = #"for v in XCD_UDID XCD_APP_PATH XCD_OUTPUT XCD_WORKTREE_NAME DEVELOPER_DIR XCD_UNRELATED; "#
+            + #"do eval "printf '%s=%s\n' $v \"\${$v-unset}\""; done"#
         let out = try await SystemProcessRunner(inheritedEnvironment: inherited)
             .run(Invocation("/bin/sh", ["-c", script], environment: context))
         #expect(out.stdoutString == """

@@ -64,7 +64,8 @@ import XcdevTestSupport
         try project.write("let a = 2\n", to: "Sources/App/A.swift")
         try project.write("generated\n", to: "Generated/G.swift")
         try FileManager.default.removeItem(atPath: project.root + "/Sources/App/B.swift")
-        #expect(try await finder.touched(in: project.root, since: fork) == ["Docs/notes.txt", "Sources/App/A.swift", "Sources/Obj/include/Obj.h"])
+        #expect(try await finder.touched(in: project.root, since: fork)
+                == ["Docs/notes.txt", "Sources/App/A.swift", "Sources/Obj/include/Obj.h"])
     }
 
     @Test func aRenamedFileCountsUnderItsNewPathAndRemembersItsOldOne() async throws {
@@ -83,7 +84,8 @@ import XcdevTestSupport
         defer { project.remove() }
         try FileManager.default.createSymbolicLink(atPath: project.root + "/Sources/App/Linked.swift",
                                                    withDestinationPath: project.root + "/Sources/App/A.swift")
-        try FileManager.default.createDirectory(atPath: project.root + "/Sources/Folder.swift", withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: project.root + "/Sources/Folder.swift",
+                                                withIntermediateDirectories: true)
         try project.write("x\n", to: "Sources/Folder.swift/readme.txt")
         #expect(try await files(project, since: fork).isEmpty)
         #expect(try await finder.everyFile(in: project.root).map(\.path)
@@ -100,7 +102,8 @@ import XcdevTestSupport
         try project.commit("Main")
         try project.git("checkout", "-q", "work")
         #expect(throws: XcdError.self) { try project.git("merge", "main") }           // stops on the conflict
-        #expect(try await files(project, since: fork) == [ScopedFile(path: "Sources/App/A.swift", basePath: "Sources/App/A.swift")])
+        #expect(try await files(project, since: fork)
+                == [ScopedFile(path: "Sources/App/A.swift", basePath: "Sources/App/A.swift")])
     }
 
     /// `--all`: tracked files and untracked ones that are not ignored. A tracked file deleted from disk is left out.
@@ -109,7 +112,8 @@ import XcdevTestSupport
         defer { project.remove() }
         try project.write("let d = 1\n", to: "Sources/App/D.swift")
         try project.write("let g = 1\n", to: "Generated/G.swift")
-        try project.write("*\n", to: ".xcdev/.gitignore")                             // as xcd writes it: the folder ignores itself
+        // as xcd writes it: the folder ignores itself
+        try project.write("*\n", to: ".xcdev/.gitignore")
         try project.write("let x = 1\n", to: ".xcdev/SourcePackages/checkouts/Dep/X.swift")
         try FileManager.default.removeItem(atPath: project.root + "/Sources/App/B.swift")
         let files = try await finder.everyFile(in: project.root)
@@ -136,8 +140,10 @@ import XcdevTestSupport
         defer { try? FileManager.default.removeItem(atPath: root) }
         let scope = try ScopePaths(["Sources/App", "Tests/"], from: root, in: root)
         #expect(scope.prefixes == ["Sources/App", "Tests"])
-        #expect(scope.narrow(Self.files).map(\.path) == ["Sources/App/A.swift", "Sources/App/Views/V.swift", "Tests/T.swift"])
-        #expect(try ScopePaths(["Sources/App/A.swift"], from: root, in: root).narrow(Self.files).map(\.path) == ["Sources/App/A.swift"])
+        #expect(scope.narrow(Self.files).map(\.path)
+                == ["Sources/App/A.swift", "Sources/App/Views/V.swift", "Tests/T.swift"])
+        #expect(try ScopePaths(["Sources/App/A.swift"], from: root, in: root).narrow(Self.files).map(\.path)
+                == ["Sources/App/A.swift"])
     }
 
     @Test func noPathsAndTheRootItselfKeepEverything() throws {
@@ -152,7 +158,8 @@ import XcdevTestSupport
     @Test func aPathIsReadFromTheCurrentDirectory() throws {
         let root = try tree()
         defer { try? FileManager.default.removeItem(atPath: root) }
-        #expect(try ScopePaths(["App", "../Tests"], from: root + "/Sources", in: root).prefixes == ["Sources/App", "Tests"])
+        #expect(try ScopePaths(["App", "../Tests"], from: root + "/Sources", in: root).prefixes
+                == ["Sources/App", "Tests"])
         #expect(try ScopePaths([root + "/Tests"], from: root + "/Sources", in: root).prefixes == ["Tests"])
     }
 

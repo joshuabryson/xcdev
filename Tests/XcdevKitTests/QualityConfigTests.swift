@@ -22,7 +22,8 @@ import Testing
     func issues(_ lines: String) -> [String] { Self.issues(lines, section: "lint") }
 
     @Test func aNamedToolLoadsWithItsPathAndArguments() throws {
-        let config = try ConfigLoader.parse(main: Self.config("  tool: swiftlint\n  path: tools/swiftlint\n  args: [\"--strict\"]"))
+        let config = try ConfigLoader.parse(
+            main: Self.config("  tool: swiftlint\n  path: tools/swiftlint\n  args: [\"--strict\"]"))
         #expect(config.lint == LintConfig(tool: .swiftlint, path: "tools/swiftlint", args: ["--strict"]))
         #expect(config.lintSetup == .swiftlint(path: "tools/swiftlint", args: ["--strict"]))
     }
@@ -36,18 +37,23 @@ import Testing
         let absent = try ConfigLoader.parse(main: "version: 1\nproject: App.xcodeproj\n")
         #expect(absent.lintSetup == .absent)
         #expect(try ConfigLoader.parse(main: Self.config("  tool: none")).lintSetup == .off)
-        #expect(try ConfigLoader.parse(main: Self.config("  tool: swiftlint")).lintSetup == .swiftlint(path: nil, args: []))
+        #expect(try ConfigLoader.parse(main: Self.config("  tool: swiftlint")).lintSetup
+                == .swiftlint(path: nil, args: []))
     }
 
     @Test func aSectionHasExactlyOneOfToolAndRun() {
-        #expect(issues("  tool: swiftlint\n  run: ./lint.sh") == ["lint: has tool and run; a section has exactly one of them"])
-        #expect(issues("  args: [\"--strict\"]") == ["lint: needs one of tool or run",
-                                                   "lint.args: is only read with a tool other than none"])
+        #expect(issues("  tool: swiftlint\n  run: ./lint.sh")
+                == ["lint: has tool and run; a section has exactly one of them"])
+        #expect(issues("  args: [\"--strict\"]") == [
+            "lint: needs one of tool or run",
+            "lint.args: is only read with a tool other than none",
+        ])
         #expect(issues("  {}") == ["lint: needs one of tool or run"])
     }
 
     @Test func pathAndArgsGoWithAToolThatRuns() {
-        #expect(issues("  tool: none\n  path: tools/swiftlint") == ["lint.path: is only read with a tool other than none"])
+        #expect(issues("  tool: none\n  path: tools/swiftlint")
+                == ["lint.path: is only read with a tool other than none"])
         #expect(issues("  run: ./lint.sh\n  args: [\"-x\"]") == ["lint.args: is only read with a tool other than none"])
     }
 
@@ -57,9 +63,11 @@ import Testing
     }
 
     @Test func argumentsXcdSetsItselfAreRefused() {
-        #expect(issues("  tool: swiftlint\n  args: [\"--strict\", \"--reporter\", \"xcode\", \"--no-cache\", \"--baseline=old.json\"]")
+        #expect(issues("  tool: swiftlint\n  args: "
+                       + "[\"--strict\", \"--reporter\", \"xcode\", \"--no-cache\", \"--baseline=old.json\"]")
                 == ["lint.args: xcd sets these itself, so they can't be given: --reporter, --no-cache, --baseline"])
-        #expect(issues("  tool: swiftlint\n  args: [\"--strict\", \"--config\", \"ci/.swiftlint.yml\", \"--lenient\"]").isEmpty)
+        #expect(issues("  tool: swiftlint\n  args: [\"--strict\", \"--config\", \"ci/.swiftlint.yml\", \"--lenient\"]")
+                    .isEmpty)
     }
 
     @Test func anUnknownToolIsRefused() {
@@ -67,17 +75,20 @@ import Testing
     }
 
     @Test func theLocalFileSetsAPathForThisMac() throws {
-        let config = try ConfigLoader.parse(main: Self.config("  tool: swiftlint"), local: "lint:\n  path: /opt/tools/swiftlint\n")
+        let config = try ConfigLoader.parse(main: Self.config("  tool: swiftlint"),
+                                            local: "lint:\n  path: /opt/tools/swiftlint\n")
         #expect(config.lintSetup == .swiftlint(path: "/opt/tools/swiftlint", args: []))
     }
 
     @Test func lintAndFormatAreSections() {
-        #expect(!ConfigSchema.reservedTopLevelKeys.contains("lint") && !ConfigSchema.reservedTopLevelKeys.contains("format"))
+        #expect(!ConfigSchema.reservedTopLevelKeys.contains("lint")
+                && !ConfigSchema.reservedTopLevelKeys.contains("format"))
         #expect(BuiltinCommands.sectionNames == ["lint", "format"])
     }
 
     @Test func aProjectCommandNamedLikeASectionIsSentToTheSection() {
-        let commands = "  lint: { run: ./scripts/lint.sh }\n  build: { run: make }\n  format: { run: ./scripts/format.sh }"
+        let commands = "  lint: { run: ./scripts/lint.sh }\n  build: { run: make }\n"
+            + "  format: { run: ./scripts/format.sh }"
         #expect(Self.issues(commands, section: "commands") == [
             "commands.build: 'build' is a built-in xcd command, so `xcd build` would never run this; rename it",
             "commands.format: 'format' is a built-in xcd command; move this script to `format: { run: … }`",
@@ -96,7 +107,9 @@ import Testing
         """)
         #expect(try ConfigExplainReport(key: "lint.run").text == """
         lint.run (string)
-        The project's own lint command, in place of tool. A shell command run from the worktree root with the XCD_* context variables. The Swift files in scope are its arguments, and it names "$@" where they go: xcd adds nothing to the command, so one with no "$@" gets no files. Exit 0 means it passed.
+        The project's own lint command, in place of tool. A shell command run from the worktree root with the \
+        XCD_* context variables. The Swift files in scope are its arguments, and it names "$@" where they go: \
+        xcd adds nothing to the command, so one with no "$@" gets no files. Exit 0 means it passed.
         example:
           lint:
             run: ./scripts/lint.sh "$@"

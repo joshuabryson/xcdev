@@ -25,8 +25,10 @@ import Testing
         try touch("App.xcworkspace", directory: true)
         try touch("App.xcodeproj", directory: true)
         try touch("Pkg/Package.swift")
-        #expect(try ProjectContainer.resolve(config: config("App.xcworkspace"), worktreeRoot: root) == .workspace(root + "/App.xcworkspace"))
-        #expect(try ProjectContainer.resolve(config: config("App.xcodeproj"), worktreeRoot: root) == .project(root + "/App.xcodeproj"))
+        #expect(try ProjectContainer.resolve(config: config("App.xcworkspace"), worktreeRoot: root)
+                == .workspace(root + "/App.xcworkspace"))
+        #expect(try ProjectContainer.resolve(config: config("App.xcodeproj"), worktreeRoot: root)
+                == .project(root + "/App.xcodeproj"))
         let package = try ProjectContainer.resolve(config: config("Pkg/Package.swift"), worktreeRoot: root)
         #expect(package == .package(directory: root + "/Pkg"))
         #expect(package.arguments.isEmpty && package.isPackage && package.workingDirectory == root + "/Pkg")
@@ -105,10 +107,13 @@ import Testing
         #expect(Schemes.parseList(Data(Fixture.string("xcodebuild-list-project.json").utf8)) == ["SampleApp"])
         #expect(Schemes.parseList(Data(Fixture.string("xcodebuild-list-package.json").utf8)) == ["SamplePackage"])
         #expect(Schemes.parseList(Data("not json".utf8)).isEmpty)
-        let list = Schemes.listInvocation(.project("/p/A.xcodeproj"), paths: WorktreePaths(root: "/p"), developerDir: nil)
+        let list = Schemes.listInvocation(.project("/p/A.xcodeproj"), paths: WorktreePaths(root: "/p"),
+                                          developerDir: nil)
         // Xcode 27 rejects -list with -derivedDataPath ("-scheme … is required"), so only packages are redirected.
-        #expect(list.arguments == ["xcodebuild", "-list", "-json", "-project", "/p/A.xcodeproj",
-                              "-clonedSourcePackagesDirPath", "/p/.xcdev/SourcePackages"])
+        #expect(list.arguments == [
+            "xcodebuild", "-list", "-json", "-project", "/p/A.xcodeproj",
+            "-clonedSourcePackagesDirPath", "/p/.xcdev/SourcePackages",
+        ])
     }
 
     @Test func missingSchemeListsWhatExists() {

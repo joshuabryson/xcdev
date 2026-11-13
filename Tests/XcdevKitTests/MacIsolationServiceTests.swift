@@ -9,7 +9,8 @@ import XcdevTestSupport
     let worktree = FakeWorktree(prefix: "xcd isolation")
     var fake: FakeProcessRunner { worktree.runner }
     let apps = FakeRunningApps()
-    static let betaCopy = "/Users/u/App.worktrees/beta/.xcdev/DerivedData/Build/Products/Debug/Mac.app/Contents/MacOS/Mac"
+    static let betaCopy = "/Users/u/App.worktrees/beta/.xcdev/DerivedData/Build/Products/Debug/Mac.app/"
+        + "Contents/MacOS/Mac"
 
     /// A config whose `mac` device has `isolation` set to this, or no `isolation` key.
     static func yaml(_ isolation: String? = nil) -> String {
@@ -34,8 +35,8 @@ import XcdevTestSupport
     @discardableResult
     static func recordBuild(_ ctx: WorktreeContext) throws -> AppProduct {
         let built = macBuild(ctx)
-        try AppStateStore.save(AppState(builds: ["mac": BuildRecord(scheme: "App", configuration: nil, product: built,
-                                                                     finishedAt: Date())]), ctx.paths)
+        let build = BuildRecord(scheme: "App", configuration: nil, product: built, finishedAt: Date())
+        try AppStateStore.save(AppState(builds: ["mac": build]), ctx.paths)
         return built
     }
 
@@ -59,7 +60,8 @@ import XcdevTestSupport
         let reader = FakeBundleReader()
         reader.set(try sandboxed(), for: app)
         fake.stub(["codesign"])
-        return MacIsolationService(runner: RoutingRunner(fake: fake, realExecutables: ["ditto"]), reader: reader, runningApps: apps)
+        return MacIsolationService(runner: RoutingRunner(fake: fake, realExecutables: ["ditto"]), reader: reader,
+                                   runningApps: apps)
     }
 
     /// Isolation that copies nothing and sees nothing running: what a test of something else needs.
@@ -88,10 +90,12 @@ import XcdevTestSupport
     @Test func aSimulatorProductIsNeverMapped() async throws {
         defer { worktree.remove() }
         let ctx = try worktree.context(Self.yaml("suffix"))
-        let phone = AppProduct(path: "/dd/App.app", bundleId: "dev.x.App", executableName: "App", platform: "iphonesimulator")
+        let phone = AppProduct(path: "/dd/App.app", bundleId: "dev.x.App", executableName: "App",
+                               platform: "iphonesimulator")
         #expect(MacIsolationService.product(phone, device: "iphone", in: ctx) == phone)
         #expect(MacIsolationService.product(phone, device: "mac", in: ctx) == phone)
-        #expect(MacIsolationService.mode(of: "iphone", in: ctx) == .sharedData && MacIsolationService.mode(of: "nope", in: ctx) == .sharedData)
+        #expect(MacIsolationService.mode(of: "iphone", in: ctx) == .sharedData
+                && MacIsolationService.mode(of: "nope", in: ctx) == .sharedData)
         let service = MacIsolationService(runner: fake, reader: FakeBundleReader(), runningApps: apps)
         #expect(try await service.prepareLaunch(built: phone, device: "mac", in: ctx) == phone)
         #expect(apps.queries.isEmpty && fake.calls.isEmpty)
@@ -100,9 +104,11 @@ import XcdevTestSupport
     @Test func theNoteNamesTheIsolationUnderSuffixAndSharedDataUnderShared() throws {
         defer { worktree.remove() }
         let suffix = try worktree.context(Self.yaml("suffix"))
-        #expect(MacIsolationService.note(for: Self.macBuild(suffix), device: "mac", in: suffix) == "isolation: dev.x.Mac.xcd-feat")
+        #expect(MacIsolationService.note(for: Self.macBuild(suffix), device: "mac", in: suffix)
+                == "isolation: dev.x.Mac.xcd-feat")
         let shared = try worktree.context(Self.yaml())
-        #expect(MacIsolationService.note(for: Self.macBuild(shared), device: "mac", in: shared) == RunReport.sharedData(of: "dev.x.Mac"))
+        #expect(MacIsolationService.note(for: Self.macBuild(shared), device: "mac", in: shared)
+                == RunReport.sharedData(of: "dev.x.Mac"))
     }
 
     @Test func prepareLaunchRefreshesTheCopyUnderSuffix() async throws {
@@ -113,11 +119,13 @@ import XcdevTestSupport
         let product = try await service.prepareLaunch(built: built, device: "mac", in: ctx)
         #expect(product == MacIsolationService.product(built, device: "mac", in: ctx))
         let info = try Data(contentsOf: URL(fileURLWithPath: product.path + "/Contents/Info.plist"))
-        let id = (try PropertyListSerialization.propertyList(from: info, format: nil) as? [String: Any])?["CFBundleIdentifier"] as? String
+        let plist = try PropertyListSerialization.propertyList(from: info, format: nil) as? [String: Any]
+        let id = plist?["CFBundleIdentifier"] as? String
         #expect(id == "dev.x.Mac.xcd-feat")
         // The copy is signed beside its final path, at `<copy>.partial`, and only then moved into place.
         #expect(fake.calls.filter { $0.argv[0] == "codesign" }.map { $0.arguments.last } == [product.path + ".partial"])
-        _ = try await service.prepareLaunch(built: built, device: "mac", in: ctx)       // nothing rebuilt: the copy stands
+        // Nothing rebuilt: the copy stands.
+        _ = try await service.prepareLaunch(built: built, device: "mac", in: ctx)
         #expect(fake.calls.filter { $0.argv[0] == "codesign" }.count == 1)
     }
 
@@ -127,8 +135,11 @@ import XcdevTestSupport
         let built = Self.macBuild(ctx)
         let service = MacIsolationService(runner: fake, reader: FakeBundleReader(), runningApps: apps)
         apps.set([MacRunningCopy(pid: 300, executablePath: Self.betaCopy)], for: "dev.x.Mac")
-        let error = await #expect(throws: XcdError.self) { try await service.prepareLaunch(built: built, device: "mac", in: ctx) }
-        #expect(error?.code == .appInUse && error?.message.contains("from the worktree at /Users/u/App.worktrees/beta (pid 300)") == true)
+        let error = await #expect(throws: XcdError.self) {
+            try await service.prepareLaunch(built: built, device: "mac", in: ctx)
+        }
+        #expect(error?.code == .appInUse
+                && error?.message.contains("from the worktree at /Users/u/App.worktrees/beta (pid 300)") == true)
         #expect(apps.queries == ["dev.x.Mac"] && fake.calls.isEmpty)
         apps.set([], for: "dev.x.Mac")
         #expect(try await service.prepareLaunch(built: built, device: "mac", in: ctx) == built)
@@ -157,11 +168,15 @@ import XcdevTestSupport
         let service = try Self.copying(built.path, on: fake, apps: apps)
         let other = "/Users/u/App.worktrees/feature_login/.xcdev/mac/Mac.app/Contents/MacOS/Mac"
         apps.set([MacRunningCopy(pid: 310, executablePath: other)], for: "dev.x.Mac.xcd-feature-login")
-        let error = await #expect(throws: XcdError.self) { try await service.prepareLaunch(built: built, device: "mac", in: ctx) }
+        let error = await #expect(throws: XcdError.self) {
+            try await service.prepareLaunch(built: built, device: "mac", in: ctx)
+        }
         #expect(error?.code == .appInUse && apps.queries == ["dev.x.Mac.xcd-feature-login"])
         #expect(error?.message.hasPrefix("dev.x.Mac.xcd-feature-login is already running from the worktree at "
-                                         + "/Users/u/App.worktrees/feature_login (pid 310); both worktrees slug to `.xcd-feature-login`") == true)
-        #expect(error?.next == "rename one worktree so its slug differs, or run `xcd terminate --device mac` in that worktree")
+                                         + "/Users/u/App.worktrees/feature_login (pid 310); "
+                                         + "both worktrees slug to `.xcd-feature-login`") == true)
+        #expect(error?.next == "rename one worktree so its slug differs, "
+                + "or run `xcd terminate --device mac` in that worktree")
         #expect(fake.calls.contains { $0.argv[0] == "codesign" })
     }
 

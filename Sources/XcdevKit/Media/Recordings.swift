@@ -51,8 +51,9 @@ public struct RecordingStop: Codable, Sendable, Equatable {
 
     public var note: String {
         if outcome == .notRunning { return "the \(device) recording had already ended: \(path)" }
-        return "stopped the \(device) recording after \(DurationText.format(.milliseconds(Int64(seconds * 1000)))): \(path)"
-            + (outcome == .killed ? " (\(Recordings.name(of: recorder)) was killed, so the video may be incomplete)" : "")
+        let duration = DurationText.format(.milliseconds(Int64(seconds * 1000)))
+        let killed = " (\(Recordings.name(of: recorder)) was killed, so the video may be incomplete)"
+        return "stopped the \(device) recording after \(duration): \(path)" + (outcome == .killed ? killed : "")
     }
 }
 
@@ -69,19 +70,25 @@ public enum Recordings {
     }
 
     public static func save(_ record: RecordingRecord, to file: String) throws {
-        try FileManager.default.createDirectory(atPath: (file as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: (file as NSString).deletingLastPathComponent,
+                                                withIntermediateDirectories: true)
         try JSONCoding.encoder(pretty: true).encode(record).write(to: URL(fileURLWithPath: file), options: .atomic)
     }
 
-    /// Stops `record` with SIGINT so its recorder finishes the file (SIGKILL after `MediaService.stopTimeout`), then deletes
-    /// the record file, unless another xcd has saved a different recording's record there meanwhile.
+    /// Stops `record` with SIGINT so its recorder finishes the file (SIGKILL after `MediaService.stopTimeout`), then
+    /// deletes the record file, unless another xcd has saved a different recording's record there meanwhile.
     public static func stop(_ record: RecordingRecord, file: String, detached: any DetachedProcessLaunching,
                             now: Date) async -> RecordingStop {
-        let outcome = await detached.stop(record.process, marker: record.marker, signal: SIGINT, timeout: MediaService.stopTimeout)
+        let outcome = await detached.stop(record.process, marker: record.marker, signal: SIGINT,
+                                          timeout: MediaService.stopTimeout)
         // A record that no longer decodes can't be acted on, so it goes too; one naming another process stays.
-        if load(file).map({ $0.process == record.process }) ?? true { try? FileManager.default.removeItem(atPath: file) }
-        let bytes = ((try? FileManager.default.attributesOfItem(atPath: record.path))?[.size] as? NSNumber)?.int64Value ?? 0
-        return RecordingStop(device: record.device, path: record.path, seconds: now.timeIntervalSince(record.startedAt).rounded(),
+        if load(file).map({ $0.process == record.process }) ?? true {
+            try? FileManager.default.removeItem(atPath: file)
+        }
+        let attributes = try? FileManager.default.attributesOfItem(atPath: record.path)
+        let bytes = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
+        return RecordingStop(device: record.device, path: record.path,
+                             seconds: now.timeIntervalSince(record.startedAt).rounded(),
                              bytes: bytes, outcome: outcome, recorder: record.recorder)
     }
 
@@ -91,7 +98,8 @@ public enum Recordings {
                                detached: any DetachedProcessLaunching, now: Date) async -> [RecordingStop] {
         var stops: [RecordingStop] = []
         for file in paths.recordingFiles {
-            guard let record = load(file), device == nil || record.device == device, udid == nil || record.udid == udid else { continue }
+            guard let record = load(file), device == nil || record.device == device,
+                  udid == nil || record.udid == udid else { continue }
             stops.append(await stop(record, file: file, detached: detached, now: now))
         }
         return stops

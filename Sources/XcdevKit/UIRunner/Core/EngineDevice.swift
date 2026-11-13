@@ -3,7 +3,8 @@ import Foundation
 /// Actions on the device itself: hardware buttons, rotation, and the pasteboard.
 extension RunnerEngine {
     func unknownName(_ request: DeviceRequest, _ kind: String, _ names: [String]) -> RunnerFailure {
-        RunnerFailure(code: RunnerFailure.Code.badRequest, message: "'\(request.name)' is not \(kind); use one of: \(names.joined(separator: ", "))")
+        RunnerFailure(code: RunnerFailure.Code.badRequest,
+                      message: "'\(request.name)' is not \(kind); use one of: \(names.joined(separator: ", "))")
     }
 
     public func button(_ request: DeviceRequest) -> Result<ActionResult, RunnerFailure> {
@@ -14,7 +15,8 @@ extension RunnerEngine {
         // A button the device lacks ends the action here: nothing was pressed, so no tree is read afterwards.
         return direct(request.scope, what: "button press") {
             guard try self.device.pressButton(button) else {
-                throw RunnerFailure(code: RunnerFailure.Code.unsupported, message: "this device has no \(button.rawValue) button")
+                throw RunnerFailure(code: RunnerFailure.Code.unsupported,
+                                    message: "this device has no \(button.rawValue) button")
             }
             if button == .home { self.waitForAppToLeave(request.scope) }
             return ActionResult(element: nil, x: nil, y: nil, ms: 0)

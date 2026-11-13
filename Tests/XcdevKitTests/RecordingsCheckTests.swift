@@ -8,8 +8,9 @@ import XcdevTestSupport
 
     func recording(_ device: String, pid: Int32, startedAt: Date, in ctx: WorktreeContext) throws -> ProcessIdentity {
         let id = ProcessIdentity(pid: pid, startTime: 1, arguments: ["simctl", "io", "recordVideo"])
-        try Recordings.save(RecordingRecord(device: device, udid: "U", path: ctx.paths.root + "/\(device).mp4", log: "/l",
-                                            process: id, startedAt: startedAt), to: ctx.paths.recordingFile(device: device))
+        let record = RecordingRecord(device: device, udid: "U", path: ctx.paths.root + "/\(device).mp4", log: "/l",
+                                     process: id, startedAt: startedAt)
+        try Recordings.save(record, to: ctx.paths.recordingFile(device: device))
         return id
     }
 
@@ -22,7 +23,8 @@ import XcdevTestSupport
         detached.adopt(try recording("overdue", pid: 2, startedAt: now.addingTimeInterval(-3600), in: ctx))
         detached.adopt(try recording("fresh", pid: 3, startedAt: now, in: ctx))
         let service = DoctorService(runner: RoutingRunner(fake: fake), globalPaths: GlobalPaths(base: project.home),
-                                    discovery: XcodeDiscovery(runner: fake, applicationsDirectories: []), detached: detached)
+                                    discovery: XcodeDiscovery(runner: fake, applicationsDirectories: []),
+                                    detached: detached)
 
         let report = await service.run(fix: false, from: nil)
         let check = try #require(report.checks.first { $0.id == "recordings" })
@@ -45,7 +47,8 @@ import XcdevTestSupport
         let now = Date()
         detached.adopt(try recording("ui", pid: 2, startedAt: now.addingTimeInterval(-3600), in: ctx))
         let service = DoctorService(runner: RoutingRunner(fake: fake), globalPaths: GlobalPaths(base: project.home),
-                                    discovery: XcodeDiscovery(runner: fake, applicationsDirectories: []), detached: detached)
+                                    discovery: XcodeDiscovery(runner: fake, applicationsDirectories: []),
+                                    detached: detached)
         let env = await service.environment(from: nil, fixing: true)
         let problem = try #require(await RecordingsCheck().detect(env).first)
         #expect(problem.action == .stopRecording)
@@ -65,13 +68,17 @@ import XcdevTestSupport
         let (project, ctx) = try await fake.doctorProject()
         defer { project.remove() }
         let detached = FakeDetachedProcesses()
-        let recorder = ProcessIdentity(pid: 4, startTime: 1, arguments: ["/usr/local/bin/xcd", MacWindowRecorder.marker, "--window", "15610"])
-        try Recordings.save(RecordingRecord(device: "mac", udid: "mac", path: ctx.paths.root + "/mac.mp4", log: "/l", process: recorder,
-                                            startedAt: Date(), recorder: MacWindowRecorder.marker), to: ctx.paths.recordingFile(device: "mac"))
+        let recorder = ProcessIdentity(pid: 4, startTime: 1,
+                                       arguments: ["/usr/local/bin/xcd", MacWindowRecorder.marker, "--window", "15610"])
+        let record = RecordingRecord(device: "mac", udid: "mac", path: ctx.paths.root + "/mac.mp4", log: "/l",
+                                     process: recorder, startedAt: Date(), recorder: MacWindowRecorder.marker)
+        try Recordings.save(record, to: ctx.paths.recordingFile(device: "mac"))
         detached.adopt(recorder)
         let service = DoctorService(runner: RoutingRunner(fake: fake), globalPaths: GlobalPaths(base: project.home),
-                                    discovery: XcodeDiscovery(runner: fake, applicationsDirectories: []), detached: detached)
+                                    discovery: XcodeDiscovery(runner: fake, applicationsDirectories: []),
+                                    detached: detached)
         let check = try #require(await service.run(fix: false, from: nil).checks.first { $0.id == "recordings" })
-        #expect(check.problems.isEmpty && check.inProgress.count == 1 && check.inProgress[0].contains("is recording mac to "))
+        #expect(check.problems.isEmpty && check.inProgress.count == 1
+                && check.inProgress[0].contains("is recording mac to "))
     }
 }

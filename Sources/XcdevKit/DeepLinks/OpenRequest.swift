@@ -6,7 +6,8 @@ public enum OpenRequest: Sendable, Equatable {
     /// A link no route describes, sent as given.
     case url(String)
 
-    static let forms = "open a route with `xcd open <route> [name=value …]` or a link with `xcd open <scheme>://…`; `xcd open` alone lists the routes"
+    static let forms = "open a route with `xcd open <route> [name=value …]` or a link with `xcd open <scheme>://…`; "
+        + "`xcd open` alone lists the routes"
 
     /// The first argument is a URL when it contains `:`, and a route name otherwise. What follows a route name is
     /// its parameters, each `name=value`, split at the first `=`.
@@ -29,7 +30,8 @@ public enum OpenRequest: Sendable, Equatable {
         for pair in pairs {
             guard let equals = pair.firstIndex(of: "="), equals != pair.startIndex else {
                 throw XcdError(.usage, "'\(pair)' is not name=value",
-                               next: "give each parameter as name=value, e.g. `xcd open item id=42`; quote one whose value has spaces")
+                               next: "give each parameter as name=value, e.g. `xcd open item id=42`; "
+                                   + "quote one whose value has spaces")
             }
             let name = String(pair[..<equals])
             guard values[name] == nil else {

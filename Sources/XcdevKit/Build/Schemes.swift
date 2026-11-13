@@ -40,7 +40,9 @@ public enum Schemes {
     public static func missing(role: SchemeRole, available: [String]) -> XcdError {
         XcdError(.usage, "no \(role.rawValue) scheme is configured",
                  next: available.isEmpty
-                     ? "set schemes.\(role.rawValue) in .xcdev.yml (or pass --scheme); `xcodebuild -list` shows the schemes"
-                     : "set schemes.\(role.rawValue) in .xcdev.yml to one of: \(available.joined(separator: ", ")) (or pass --scheme)")
+                     ? "set schemes.\(role.rawValue) in .xcdev.yml (or pass --scheme); "
+                         + "`xcodebuild -list` shows the schemes"
+                     : "set schemes.\(role.rawValue) in .xcdev.yml to one of: \(available.joined(separator: ", ")) "
+                         + "(or pass --scheme)")
     }
 }

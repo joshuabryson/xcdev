@@ -31,7 +31,8 @@ import XcdevTestSupport
         try await SimctlClient(runner: fake, developerDir: nil)
             .show(udid: "ABCD-12", in: .deviceHub("/X.app/Contents/Applications/DeviceHub.app"))
         #expect(fake.calls.map(\.executable) == ["/usr/bin/open"])
-        #expect(fake.calls.last?.arguments == ["-a", "/X.app/Contents/Applications/DeviceHub.app", "devices://manage/select?id=ABCD-12"])
+        #expect(fake.calls.last?.arguments
+                == ["-a", "/X.app/Contents/Applications/DeviceHub.app", "devices://manage/select?id=ABCD-12"])
     }
 
     @Test func simulatorAppIsToldByALaunchArgument() async throws {
@@ -44,7 +45,8 @@ import XcdevTestSupport
 
     /// An Xcode whose Device Hub is missing: `open` exits 1 and says why, in these words.
     @Test func anAppThatCannotBeOpenedIsAnError() async throws {
-        let said = "The application /X.app/Contents/Applications/DeviceHub.app cannot be opened for an unexpected reason"
+        let said = "The application /X.app/Contents/Applications/DeviceHub.app "
+            + "cannot be opened for an unexpected reason"
         let fake = FakeProcessRunner()
         fake.stub(["open"], exitCode: 1, stderr: said)
         let error = await #expect(throws: XcdError.self) {
@@ -56,7 +58,8 @@ import XcdevTestSupport
 
     @Test func onlyDeviceHubIsKnownToShutSimulatorsDownWhenItQuits() {
         #expect(SimulatorViewer.simulatorApp.notes.isEmpty)
-        #expect(SimulatorViewer.deviceHub("/X.app/Contents/Applications/DeviceHub.app").notes
-                == ["quitting Device Hub shuts down every booted simulator on this Mac, other worktrees' clones included"])
+        #expect(SimulatorViewer.deviceHub("/X.app/Contents/Applications/DeviceHub.app").notes == [
+            "quitting Device Hub shuts down every booted simulator on this Mac, other worktrees' clones included",
+        ])
     }
 }

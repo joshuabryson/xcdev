@@ -14,20 +14,28 @@ import XcdevTestSupport
     @Test func simulatorLaunchCapturesOutputAndPassesEnvironment() async throws {
         fake.stub(["xcrun", "simctl", "launch"], stdout: "dev.xcdev.SampleApp: 46156\n")
         let pid = try await SimulatorAppHost(simctl: simctl, udid: "U1")
-            .launch(product, arguments: ["-resetOnboarding", "YES"], environment: ["GREETING": "hi"], logFile: "/w/My App/app.log")
+            .launch(product, arguments: ["-resetOnboarding", "YES"], environment: ["GREETING": "hi"],
+                    logFile: "/w/My App/app.log")
         #expect(pid == 46156)
         let call = try #require(fake.calls.first)
-        #expect(call.arguments == ["simctl", "launch", "--terminate-running-process", "--stdout=/w/My App/app.log",
-                                   "--stderr=/w/My App/app.log", "U1", "dev.xcdev.SampleApp", "-resetOnboarding", "YES"])
-        #expect(call.environment == ["DEVELOPER_DIR": "/X.app/Contents/Developer", "SIMCTL_CHILD_GREETING": "hi",
-                                     "SIMCTL_CHILD_NSUnbufferedIO": "YES", "SIMCTL_CHILD_OS_ACTIVITY_DT_MODE": "YES"])
+        #expect(call.arguments == [
+            "simctl", "launch", "--terminate-running-process", "--stdout=/w/My App/app.log",
+            "--stderr=/w/My App/app.log", "U1", "dev.xcdev.SampleApp", "-resetOnboarding", "YES",
+        ])
+        #expect(call.environment == [
+            "DEVELOPER_DIR": "/X.app/Contents/Developer", "SIMCTL_CHILD_GREETING": "hi",
+            "SIMCTL_CHILD_NSUnbufferedIO": "YES", "SIMCTL_CHILD_OS_ACTIVITY_DT_MODE": "YES",
+        ])
     }
 
     @Test func simulatorLaunchOfAMissingAppExplainsWhatToDo() async throws {
         fake.stub(["xcrun", "simctl", "launch"], exitCode: 4,
-                  stderr: "An error was encountered processing the command (domain=FBSOpenApplicationServiceErrorDomain, code=4):\nSimulator device failed to launch dev.xcdev.SampleApp.")
+                  stderr: "An error was encountered processing the command "
+                      + "(domain=FBSOpenApplicationServiceErrorDomain, code=4):\n"
+                      + "Simulator device failed to launch dev.xcdev.SampleApp.")
         let error = await #expect(throws: XcdError.self) {
-            try await SimulatorAppHost(simctl: simctl, udid: "U1").launch(product, arguments: [], environment: [:], logFile: "/l")
+            try await SimulatorAppHost(simctl: simctl, udid: "U1")
+                .launch(product, arguments: [], environment: [:], logFile: "/l")
         }
         #expect(error?.code == .simulatorFailed)
         #expect(error?.next == "install the app with `xcd install` (or use `xcd run`), then retry")
@@ -40,7 +48,8 @@ import XcdevTestSupport
         fake.stub(["xcrun", "simctl", "terminate"], exitCode: 3,
                   stderr: "Simulator device failed to terminate dev.xcdev.SampleApp.\nfound nothing to terminate")
         #expect(try await host.terminate(product) == false)
-        fake.stub(["xcrun", "simctl", "terminate"], exitCode: 149, stderr: "Unable to lookup in current state: Shutdown")
+        fake.stub(["xcrun", "simctl", "terminate"], exitCode: 149,
+                  stderr: "Unable to lookup in current state: Shutdown")
         #expect(try await host.terminate(product) == false)
         fake.stub(["xcrun", "simctl", "terminate"], exitCode: 148, stderr: "Invalid device: U1")
         await #expect(throws: XcdError.self) { try await host.terminate(product) }
@@ -52,17 +61,19 @@ import XcdevTestSupport
         let host = SimulatorAppHost(simctl: simctl, udid: "U1")
         try await host.install(product)
         try await host.uninstall(product)
-        #expect(fake.calls.map(\.arguments) == [["simctl", "install", "U1", product.path],
-                                                ["simctl", "uninstall", "U1", "dev.xcdev.SampleApp"]])
+        #expect(fake.calls.map(\.arguments) == [
+            ["simctl", "install", "U1", product.path],
+            ["simctl", "uninstall", "U1", "dev.xcdev.SampleApp"],
+        ])
     }
 
     @Test func macLaunchFindsTheNewProcessOfThisBuild() async throws {
         let exe = macProduct.executablePath
         let polls = Counter()
         fake.stub(["ps"]) { _ in
-            let n = polls.increment()
+            let poll = polls.increment()
             var out = "  100 \(exe)\n  200 /Applications/Other.app/Contents/MacOS/Other\n"
-            if n >= 3 { out += "  300 \(exe)\n" }
+            if poll >= 3 { out += "  300 \(exe)\n" }
             return ProcessOutput(stdout: out)
         }
         fake.stub(["open"])
@@ -70,9 +81,11 @@ import XcdevTestSupport
             .launch(macProduct, arguments: ["-flag"], environment: ["GREETING": "hi"], logFile: "/w/app.log")
         #expect(pid == 300)
         let open = try #require(fake.calls.first { $0.argv[0] == "open" })
-        #expect(open.arguments == ["-n", "-g", "-j", "--stdout", "/w/app.log", "--stderr", "/w/app.log",
-                                   "--env", "GREETING=hi", "--env", "NSUnbufferedIO=YES", "--env", "OS_ACTIVITY_DT_MODE=YES",
-                                   macProduct.path, "--args", "-NSAppSleepDisabled", "YES", "-flag"])
+        #expect(open.arguments == [
+            "-n", "-g", "-j", "--stdout", "/w/app.log", "--stderr", "/w/app.log",
+            "--env", "GREETING=hi", "--env", "NSUnbufferedIO=YES", "--env", "OS_ACTIVITY_DT_MODE=YES",
+            macProduct.path, "--args", "-NSAppSleepDisabled", "YES", "-flag",
+        ])
     }
 
     @Test func macLaunchThatIsNeverSeenRunningHasNoPid() async throws {
@@ -93,7 +106,9 @@ import XcdevTestSupport
         let error = await #expect(throws: XcdError.self) {
             try await MacAppHost(runner: fake, sleep: Instant.sleep).open("myapp://x", in: macProduct)
         }
-        #expect(error?.code == .subprocessFailed && error?.next == "check that the app is still at \(macProduct.path) (`xcd build` puts it there), then retry")
+        #expect(error?.code == .subprocessFailed
+                && error?.next == "check that the app is still at \(macProduct.path) "
+                    + "(`xcd build` puts it there), then retry")
     }
 
     /// A cold start on a Mac: xcd starts the app itself with the link attached, so its output is captured and
@@ -107,8 +122,11 @@ import XcdevTestSupport
         #expect(try await host.launch(macProduct, arguments: ["-flag"], environment: [:], logFile: "/w/app.log") == 300)
         let open = try #require(fake.calls.first { $0.argv[0] == "open" })
         // As a plain launch up to the app, which `-a` now names, with the link after it and before the arguments.
-        #expect(open.arguments.starts(with: ["-n", "-g", "-j", "--stdout", "/w/app.log", "--stderr", "/w/app.log", "--env"]))
-        #expect(open.arguments.suffix(7) == ["-a", macProduct.path, "myapp://item?id=1", "--args", "-NSAppSleepDisabled", "YES", "-flag"])
+        #expect(open.arguments.starts(with: [
+            "-n", "-g", "-j", "--stdout", "/w/app.log", "--stderr", "/w/app.log", "--env",
+        ]))
+        #expect(open.arguments.suffix(7)
+                == ["-a", macProduct.path, "myapp://item?id=1", "--args", "-NSAppSleepDisabled", "YES", "-flag"])
     }
 
     /// Only the system can start a simulator's app for a link.

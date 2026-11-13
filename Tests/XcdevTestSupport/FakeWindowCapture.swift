@@ -3,7 +3,8 @@ import Synchronization
 import XcdevKit
 
 /// ScreenCaptureKit for one app with at most one window. The window is found when it is at the place asked for or has
-/// the title asked for, as the real capture finds a lone window; a screenshot writes a PNG signature and returns `info`.
+/// the title asked for, as the real capture finds a lone window; a screenshot writes a PNG signature and returns
+/// `info`.
 public final class FakeWindowCapture: WindowCapturing, Sendable {
     let window: CapturedWindow?
     let info: ScreenshotInfo

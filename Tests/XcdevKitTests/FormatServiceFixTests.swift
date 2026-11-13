@@ -4,8 +4,11 @@ import XcdevTestSupport
 @testable import XcdevKit
 
 extension FormatProject {
-    /// A folder that `XcodeDiscovery.readInstall` takes for an Xcode, named `name` under the project's temporary folder.
-    func standInXcode(_ name: String, version: String) throws -> String { try project.standInXcode(name, version: version) }
+    /// A folder that `XcodeDiscovery.readInstall` takes for an Xcode, named `name` under the project's temporary
+    /// folder.
+    func standInXcode(_ name: String, version: String) throws -> String {
+        try project.standInXcode(name, version: version)
+    }
 
     /// The project's config with `xcode:` set, which a worktree opened afterwards reads.
     func nameXcode(_ spec: String, formatter: String = FormatProject.appleSwiftFormat) throws {
@@ -37,7 +40,8 @@ extension FormatProject {
 
         #expect(report.failed.map(\.file) == ["Sources/App/A.swift"])
         let message = try #require(report.failed.first?.message)
-        #expect(message.hasPrefix("Sources/App/A.swift: git could not say which of its lines changed, so it was left as it was: "))
+        #expect(message.hasPrefix("Sources/App/A.swift: git could not say which of its lines changed, "
+                                  + "so it was left as it was: "))
         #expect(message.contains("\n") == false && message.contains("fatal"))
         #expect(report.failure?.code == .formatFailed && report.failure?.code.exitCode == 1)
         #expect(report.changed.map(\.file) == ["Sources/App/C.swift"])
@@ -79,7 +83,9 @@ extension FormatProject {
         try project.change()
         try project.nameXcode("99.0")
         let ctx = try await project.context()
-        let error = await #expect(throws: XcdError.self) { _ = try await project.service(formatters).format(FormatOptions(), in: ctx) }
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await project.service(formatters).format(FormatOptions(), in: ctx)
+        }
         #expect(error?.code == .xcodeMissing && error?.message == "Xcode 99.0 is not installed")
         #expect(try project.read("Sources/App/C.swift") == "struct C {\n\tlet c = 1\n}" && formatters.runs.isEmpty)
     }
@@ -97,7 +103,8 @@ extension FormatProject {
         try own.change()
         try own.nameXcode("99.0", formatter: FormatProject.appleSwiftFormat + "  path: tools/swift-format\n")
         try own.project.write("#!/bin/sh\n", to: "tools/swift-format")
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: own.root + "/tools/swift-format")
+        try FileManager.default.setAttributes([.posixPermissions: 0o755],
+                                              ofItemAtPath: own.root + "/tools/swift-format")
         _ = try await own.service(FakeFormatters()).format(FormatOptions(), in: try await own.context())
         #expect(!own.lookedForAnXcode && own.xcrunCall == nil)
     }
@@ -105,7 +112,8 @@ extension FormatProject {
     @Test func noLogIsWrittenWhenNoFormatterRan() async throws {
         let project = try FormatProject()
         defer { project.project.remove() }
-        try project.project.git("mv", "Sources/App/A.swift", "Sources/App/Renamed.swift")        // only renamed: nothing to format
+        // Only renamed: nothing to format.
+        try project.project.git("mv", "Sources/App/A.swift", "Sources/App/Renamed.swift")
         let ctx = try await project.context()
         let report = try await project.service(formatters).format(FormatOptions(), in: ctx)
         #expect(report.files == 1 && formatters.runs.isEmpty)

@@ -14,23 +14,27 @@ enum QualityValidation {
 
     /// What xcd sets itself for each formatter: the range, where the text comes from and goes, and how much is said.
     static let formatterOwned: [FormatterKind: [String]] = [
-        .appleSwiftFormat: ["--lines", "--offsets", "-i", "--in-place", "-r", "--recursive", "-p", "--parallel", "--assume-filename"],
+        .appleSwiftFormat: [
+            "--lines", "--offsets", "-i", "--in-place", "-r", "--recursive", "-p", "--parallel", "--assume-filename",
+        ],
         .swiftFormat: [
-            "--line-range", "--stdin-path", "--output", "--filelist", "--lint", "--dry-run", "--report", "--reporter", "--cache",
-            "--quiet", "--verbose", "--script-input", "--linerange", "--stdinpath", "--dryrun", "--scriptinput",
+            "--line-range", "--stdin-path", "--output", "--filelist", "--lint", "--dry-run", "--report", "--reporter",
+            "--cache", "--quiet", "--verbose", "--script-input", "--linerange", "--stdinpath", "--dryrun",
+            "--scriptinput",
         ],
     ]
 
     /// Arguments with which a formatter exits 0 and prints something that is not the file (its version, its help, a
     /// list of its rules), which xcd would write over the file, and SwiftFormat's `--strict`, with which it fails on
-    /// every file it reformats. `--rules` with nothing after it lists the rules, so the rules are named in .swiftformat.
+    /// every file it reformats. `--rules` with nothing after it lists the rules, so the rules are named in
+    /// .swiftformat.
     static let formatterMisused: [FormatterKind: [String]] = [
         .appleSwiftFormat: [
             "--version", "--help", "-h", "--help-hidden", "--experimental-dump-help", "--generate-completion-script",
         ],
         .swiftFormat: [
-            "--version", "--help", "--options", "--rules", "--ruleinfo", "--rule-info", "--inferoptions", "--infer-options",
-            "--strict", "--output-tokens",
+            "--version", "--help", "--options", "--rules", "--ruleinfo", "--rule-info", "--inferoptions",
+            "--infer-options", "--strict", "--output-tokens",
         ],
     ]
 
@@ -49,8 +53,9 @@ enum QualityValidation {
     static func formatIssues(_ format: FormatConfig?) -> [ConfigIssue] {
         guard let format else { return [] }
         let kind = format.tool?.kind
-        var section = ToolSectionCheck(section: "format", hasTool: format.tool != nil, toolRuns: kind != nil, path: format.path,
-                                       args: format.args, run: format.run, owned: kind.flatMap { formatterOwned[$0] } ?? [])
+        var section = ToolSectionCheck(section: "format", hasTool: format.tool != nil, toolRuns: kind != nil,
+                                       path: format.path, args: format.args, run: format.run,
+                                       owned: kind.flatMap { formatterOwned[$0] } ?? [])
         section.misused = kind.flatMap { formatterMisused[$0] } ?? []
         section.formatter = kind
         var issues = section.issues()
@@ -103,11 +108,14 @@ struct ToolSectionCheck {
     /// give something else, ones with one dash (a formatter picks the option itself), and, for swift-format, bare words
     /// (it formats them as more files). Each is written alone or as `--name=value`.
     func argumentIssues(_ args: [String]) -> [ConfigIssue] {
-        let names = args.map { String($0.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).first ?? "") }
+        let names = args.map {
+            String($0.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
+        }
         let listed = names.filter { isListed($0, owned) || isListed($0, misused) }
         let refusals = [
             (names.filter { isListed($0, owned) }, "xcd sets these itself, so they can't be given"),
-            (names.filter { isListed($0, misused) }, "these make the tool give xcd something other than the formatted file, so they can't be given"),
+            (names.filter { isListed($0, misused) },
+             "these make the tool give xcd something other than the formatted file, so they can't be given"),
             (formatter == nil ? [] : names.filter { $0.hasPrefix("-") && !$0.hasPrefix("--") && !listed.contains($0) },
              "with one dash a formatter picks the option itself, so write an option's full name after two dashes"),
             (formatter == .appleSwiftFormat ? moreFiles(args) : [],

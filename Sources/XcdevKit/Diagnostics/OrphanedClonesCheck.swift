@@ -41,24 +41,30 @@ public struct OrphanedClonesCheck: DoctorCheck {
 
     func problem(for device: SimDevice, known: [RegistryEntry], _ env: DoctorEnvironment) -> DoctorProblem? {
         let label = "\(device.name) (\(device.udid)) is orphaned"
-        let projects = Set(known.filter { device.name.hasPrefix(SimNaming.clonePrefix + $0.project + " · ") }.map(\.projectRoot)).sorted()
+        let sameName = known.filter { device.name.hasPrefix(SimNaming.clonePrefix + $0.project + " · ") }
+        let projects = Set(sameName.map(\.projectRoot)).sorted()
         guard let project = projects.first else {
             return DoctorProblem(check: id, message: "\(label): no worktree in this registry is from its project",
-                                 next: "it may belong to another xcd state folder (XCDEV_HOME); " + Self.deleteByHand(device),
+                                 next: "it may belong to another xcd state folder (XCDEV_HOME); "
+                                     + Self.deleteByHand(device),
                                  subject: device.udid)
         }
-        let entries = known.filter { device.name.hasPrefix(SimNaming.clone(project: $0.project, worktree: $0.name, device: "")) }
+        let entries = known.filter {
+            device.name.hasPrefix(SimNaming.clone(project: $0.project, worktree: $0.name, device: ""))
+        }
         switch owner(of: device, among: entries, env) {
         case .leaveAlone:
             return nil
         case .worktree(let owner):
             return unrecorded(device, label: label, by: owner)
         case .gone where projects.count > 1:
-            return DoctorProblem(check: id, message: "\(label): projects at \(Self.listed(projects)) share its project's name, so xcd cannot tell whose it is",
+            return DoctorProblem(check: id, message: "\(label): projects at \(Self.listed(projects)) share its "
+                                     + "project's name, so xcd cannot tell whose it is",
                                  next: Self.deleteByHand(device), subject: device.udid)
         case .gone:
             return DoctorProblem(check: id, message: "\(label): its worktree no longer exists",
-                                 action: .deleteSimulator, fix: "shut it down and delete it", subject: device.udid, projectRoot: project)
+                                 action: .deleteSimulator, fix: "shut it down and delete it", subject: device.udid,
+                                 projectRoot: project)
         }
     }
 
@@ -71,7 +77,8 @@ public struct OrphanedClonesCheck: DoctorCheck {
             case .unreachable: return .leaveAlone                              // it may be fine where we can't see
             case .present: break
             }
-            guard env.states[entry.id] != nil else { return .leaveAlone }      // its worktree.json is unreadable, or it was dropped
+            // its worktree.json is unreadable, or it was dropped
+            guard env.states[entry.id] != nil else { return .leaveAlone }
             guard let age = env.age(of: device), age >= graceSeconds else { return .leaveAlone }
             owner = owner ?? entry
         }
@@ -83,11 +90,11 @@ public struct OrphanedClonesCheck: DoctorCheck {
     func unrecorded(_ device: SimDevice, label: String, by owner: RegistryEntry) -> DoctorProblem {
         let why = "\(owner.project)/\(owner.name) doesn't record it"
         guard device.state == "Shutdown" else {
-            return DoctorProblem(check: id, message: "\(label): \(why), and it is \(device.state)", next: Self.deleteByHand(device),
-                                 subject: device.udid, projectRoot: owner.projectRoot)
+            return DoctorProblem(check: id, message: "\(label): \(why), and it is \(device.state)",
+                                 next: Self.deleteByHand(device), subject: device.udid, projectRoot: owner.projectRoot)
         }
-        return DoctorProblem(check: id, message: "\(label): \(why)", action: .deleteSimulator, fix: "delete it", subject: device.udid,
-                             projectRoot: owner.projectRoot)
+        return DoctorProblem(check: id, message: "\(label): \(why)", action: .deleteSimulator, fix: "delete it",
+                             subject: device.udid, projectRoot: owner.projectRoot)
     }
 
     static func deleteByHand(_ device: SimDevice) -> String {

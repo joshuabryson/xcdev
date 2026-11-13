@@ -38,13 +38,16 @@ public struct BaseResolver: Sendable {
             let refs = try await candidates(for: name, git)
             if !refs.isEmpty { return try await fork(from: refs, named: name, git) }
         }
-        throw XcdError(.usage, "no base to measure the change against: this repository has no main or master branch, and origin/HEAD is not set",
+        throw XcdError(.usage, "no base to measure the change against: this repository has no main or master branch, "
+                                   + "and origin/HEAD is not set",
                        next: "pass --base <ref>, or --all to cover the whole project")
     }
 
     /// The branch `origin/HEAD` points to, without its remote: `main` for `origin/main`.
     func originHead(_ git: GitQuery) async throws -> String? {
-        guard let head = try await git.line(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]) else { return nil }
+        guard let head = try await git.line(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]) else {
+            return nil
+        }
         return head.hasPrefix("origin/") ? String(head.dropFirst("origin/".count)) : head
     }
 
@@ -66,9 +69,10 @@ public struct BaseResolver: Sendable {
     func fork(from refs: [String], named name: String, _ git: GitQuery) async throws -> ResolvedBase {
         guard let commit = try await git.line(["merge-base", "HEAD"] + refs) else {
             guard try await !git.isShallow() else {
-                throw XcdError(.usage, "HEAD and \(name) have no commit in common in this shallow clone; its cut-off history may hide the one they share",
-                               next: "deepen the clone with `git fetch --unshallow` (or `git fetch --deepen=<n>`) and run the command again, "
-                                   + "or pass --all to cover the whole project")
+                throw XcdError(.usage, "HEAD and \(name) have no commit in common in this shallow clone; its cut-off "
+                                   + "history may hide the one they share",
+                               next: "deepen the clone with `git fetch --unshallow` (or `git fetch --deepen=<n>`) and "
+                                   + "run the command again, or pass --all to cover the whole project")
             }
             throw XcdError(.usage, "HEAD and \(name) have no commit in common",
                            next: "pass --base a ref this work was made from, or --all to cover the whole project")

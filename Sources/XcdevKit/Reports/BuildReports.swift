@@ -41,7 +41,8 @@ public struct BuildReport: Reportable, ShowsWarnings {
     }
 
     public var headline: String {
-        "build \(succeeded ? "succeeded" : "failed")  scheme=\(scheme) device=\(targetSummary)  \(DurationText.format(.seconds(seconds)))"
+        "build \(succeeded ? "succeeded" : "failed")  scheme=\(scheme) device=\(targetSummary)  "
+            + "\(DurationText.format(.seconds(seconds)))"
     }
 
     /// The warning lines, after the errors, and under the build line of `xcd run`.

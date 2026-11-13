@@ -8,8 +8,9 @@ public struct SimulatorSDKs: Codable, Sendable, Equatable {
 
     public init(versions: [String: String]) { self.versions = versions }
 
-    static let platforms = ["iphonesimulator": "iOS", "watchsimulator": "watchOS",
-                            "appletvsimulator": "tvOS", "xrsimulator": "xrOS"]
+    static let platforms = [
+        "iphonesimulator": "iOS", "watchsimulator": "watchOS", "appletvsimulator": "tvOS", "xrsimulator": "xrOS",
+    ]
 
     public static func parse(_ data: Data) throws -> SimulatorSDKs {
         struct SDK: Decodable {
@@ -26,7 +27,8 @@ public struct SimulatorSDKs: Codable, Sendable, Equatable {
         }
         var versions: [String: String] = [:]
         for sdk in sdks {
-            guard let platform = platforms[sdk.platform], let version = sdk.sdkVersion ?? sdk.platformVersion else { continue }
+            guard let platform = platforms[sdk.platform],
+                  let version = sdk.sdkVersion ?? sdk.platformVersion else { continue }
             if let current = versions[platform], (Version(current) ?? .zero) >= (Version(version) ?? .zero) { continue }
             versions[platform] = version
         }
@@ -59,8 +61,8 @@ public struct SDKStore: Sendable {
            let cached = try? JSONCoding.decoder.decode(SimulatorSDKs.self, from: data) {
             return cached
         }
-        let out = try await runner.runChecked(.xcrun(["xcodebuild", "-showsdks", "-json"], developerDir: xcode.developerDir,
-                                                     timeout: .seconds(60)),
+        let out = try await runner.runChecked(.xcrun(["xcodebuild", "-showsdks", "-json"],
+                                                     developerDir: xcode.developerDir, timeout: .seconds(60)),
                                               next: "run `xcodebuild -showsdks` to check the Xcode install")
         let sdks = try SimulatorSDKs.parse(out.stdout)
         try? FileManager.default.createDirectory(atPath: cacheDirectory, withIntermediateDirectories: true)
@@ -92,15 +94,20 @@ public struct RuntimeCompatibility: Sendable {
                          deviceType: SimDeviceType? = nil) -> XcdError {
         let platform = runtime.platform ?? "?"
         let compatible = installed
-            .filter { $0.isAvailable && $0.platform == runtime.platform && sdks.supports($0) && deviceType.map($0.supports) ?? true }
+            .filter {
+                $0.isAvailable && $0.platform == runtime.platform && sdks.supports($0)
+                    && deviceType.map($0.supports) ?? true
+            }
             .sorted { (Version($0.version) ?? .zero) < (Version($1.version) ?? .zero) }
             .map(\.name)
         return XcdError(
             .xcodeRuntimeMismatch,
-            "\(runtime.name) (devices.\(device)) is newer than Xcode \(xcode.version) (\(xcode.build)) supports; its newest \(platform) simulator SDK is \(sdks.versions[platform] ?? "?")",
+            "\(runtime.name) (devices.\(device)) is newer than Xcode \(xcode.version) (\(xcode.build)) supports; "
+                + "its newest \(platform) simulator SDK is \(sdks.versions[platform] ?? "?")",
             next: compatible.isEmpty
                 ? "set `xcode:` in .xcdev.yml (or pass --xcode) to an Xcode that supports \(runtime.name)"
-                : "set devices.\(device).runtime to one of: \(compatible.joined(separator: ", ")), or use a newer Xcode via `xcode:` or --xcode",
+                : "set devices.\(device).runtime to one of: \(compatible.joined(separator: ", ")), "
+                    + "or use a newer Xcode via `xcode:` or --xcode",
             details: compatible.map { "compatible with Xcode \(xcode.version): \($0)" })
     }
 }

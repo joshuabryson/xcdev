@@ -8,7 +8,8 @@ import XcdevTestSupport
 @Suite struct EngineKeyboardReturnTests {
     let typing = EngineTypingTests()
 
-    static func node(_ type: Int, id: String = "", label: String = "", _ frame: ScreenRect, _ children: [SnapshotNode] = []) -> SnapshotNode {
+    static func node(_ type: Int, id: String = "", label: String = "", _ frame: ScreenRect,
+                     _ children: [SnapshotNode] = []) -> SnapshotNode {
         EngineActionsTests.node(type, id: id, label: label, frame, children)
     }
 
@@ -16,17 +17,24 @@ import XcdevTestSupport
     /// and the keys sit below the 874 pt screen.
     static let minimizedWindows = [
         node(4, EngineActionsTests.screen, [node(1, EngineActionsTests.screen, [node(1, EngineActionsTests.screen)])]),
-        node(4, EngineActionsTests.screen, [node(1, EngineActionsTests.screen, [node(1, ScreenRect(x: 0, y: 874, w: 402, h: 270), [
-            node(1, id: "SystemInputAssistantView", ScreenRect(x: 0, y: 874, w: 402, h: 44), [node(9, ScreenRect(x: 0, y: 874, w: 134, h: 44))]),
-            node(1, ScreenRect(x: 0, y: 918, w: 402, h: 226), [
-                node(19, ScreenRect(x: 0, y: 918, w: 402, h: 226), [node(20, label: "Q", ScreenRect(x: 4.7, y: 925, w: 39.3, h: 54))]),
+        node(4, EngineActionsTests.screen, [
+            node(1, EngineActionsTests.screen, [
+                node(1, ScreenRect(x: 0, y: 874, w: 402, h: 270), [
+                    node(1, id: "SystemInputAssistantView", ScreenRect(x: 0, y: 874, w: 402, h: 44),
+                         [node(9, ScreenRect(x: 0, y: 874, w: 134, h: 44))]),
+                    node(1, ScreenRect(x: 0, y: 918, w: 402, h: 226), [
+                        node(19, ScreenRect(x: 0, y: 918, w: 402, h: 226),
+                             [node(20, label: "Q", ScreenRect(x: 4.7, y: 925, w: 39.3, h: 54))]),
+                    ]),
+                ]),
             ]),
-        ])])]),
+        ]),
     ]
 
     /// The app with the keyboard up and with it minimized, from a device that can't say what has keyboard focus.
     static let shownUnknown = EngineActionsTests.appWithKeyboard
-    static let minimizedUnknown = node(2, label: "SampleApp", EngineActionsTests.screen, [EngineActionsTests.form] + minimizedWindows)
+    static let minimizedUnknown = node(2, label: "SampleApp", EngineActionsTests.screen,
+                                       [EngineActionsTests.form] + minimizedWindows)
 
     /// The same from a device that can: the field keeps keyboard focus in both (seen on iOS 27.0).
     static let shown = EngineTypingTests.reportingFocus(on: "email", shownUnknown)
@@ -56,7 +64,8 @@ import XcdevTestSupport
         let (engine, device) = make(keyboardBackAfter: 2.45)
         let result = try engine.enterText(typing.type("hi", into: nil, tree: true)).get()
         #expect(result.method == "keyboard" && device.events == ["type \"hi\""])
-        #expect(result.tree?.keyboard == true && result.tree?.elements.map(\.identifier) == ["email", "signIn", "low"])
+        #expect(result.tree?.keyboard == true
+                && result.tree?.elements.map(\.identifier) == ["email", "signIn", "low"])
         #expect((2400...2600).contains(result.ms), "the wait is part of how long the typing took: \(result.ms) ms")
         // Without --tree as well, so the next command doesn't meet a screen whose keyboard is still away.
         _ = try engine.enterText(typing.type("more", into: nil)).get()
@@ -82,15 +91,20 @@ import XcdevTestSupport
         let (engine, device) = typing.base.make(Self.shown)
         device.onGesture = { $0.app = EngineTypingTests.reportingFocus(on: nil, EngineActionsTests.app) }
         let result = try engine.enterText(typing.type("hi", into: nil, submit: true, tree: true)).get()
-        #expect(result.method == "keyboard" && device.events == ["type " + "hi\n".debugDescription] && result.tree?.keyboard == false)
-        #expect(result.ms == 0 && device.pauses == 1, "\(result.ms) ms, \(device.pauses) pauses; the tree alone takes one")
+        #expect(result.method == "keyboard" && device.events == ["type " + "hi\n".debugDescription]
+                && result.tree?.keyboard == false)
+        #expect(result.ms == 0 && device.pauses == 1,
+                "\(result.ms) ms, \(device.pauses) pauses; the tree alone takes one")
     }
 
     @Test func typingThatEndsTheAppIsACrashAndWaitsForNoKeyboard() {
         let (engine, device) = typing.base.make(Self.shown)
         device.onGesture = { $0.state = .notRunning }
-        guard case .failure(let crash) = engine.enterText(typing.type("hi", into: nil, tree: true)) else { Issue.record("typed"); return }
-        #expect(crash.code == RunnerFailure.Code.appCrashed && crash.message == "the app is no longer running after the typing")
+        guard case .failure(let crash) = engine.enterText(typing.type("hi", into: nil, tree: true)) else {
+            Issue.record("typed"); return
+        }
+        #expect(crash.code == RunnerFailure.Code.appCrashed
+                && crash.message == "the app is no longer running after the typing")
         #expect(device.pauses == 0, "\(device.pauses) pauses")
     }
 
@@ -98,12 +112,12 @@ import XcdevTestSupport
     /// keyboard is attached. A key press brings the keyboard up `seconds` later, or never.
     func makeMinimized(keyboardUpAfter seconds: Double?) -> (RunnerEngine, FakeDevice) {
         let (engine, device) = typing.base.make(Self.minimized)
-        var up: Double?
-        device.onGesture = { device in up = seconds.map { device.clock + $0 } }
+        var upAt: Double?
+        device.onGesture = { device in upAt = seconds.map { device.clock + $0 } }
         device.onPause = { device in
-            guard let due = up, device.clock >= due else { return }
+            guard let due = upAt, device.clock >= due else { return }
             device.app = Self.shown
-            up = nil
+            upAt = nil
         }
         return (engine, device)
     }
@@ -117,10 +131,12 @@ import XcdevTestSupport
         #expect(result.method == "keyboard" && device.events == ["type \"hi\""] && device.pasteboardText == nil)
         // The next command must not meet a screen that the keyboard is about to change.
         #expect(try engine.tree(Self.treeRequest).get().keyboard)
-        #expect((2400...2700).contains(result.ms), "1.5 s looking for a keyboard, then the wait for this one: \(result.ms) ms")
+        #expect((2400...2700).contains(result.ms),
+                "1.5 s looking for a keyboard, then the wait for this one: \(result.ms) ms")
     }
 
-    /// A field with an input view of its own has no keyboard to come. The wait ends as it does when a keyboard stays away.
+    /// A field with an input view of its own has no keyboard to come. The wait ends as it does when a keyboard stays
+    /// away.
     @Test func typingIntoAFieldThatNeverGetsAKeyboardIsGivenUpOnAfterThreeSeconds() throws {
         let (engine, device) = typing.base.make(EngineTypingTests.reportingFocus(on: "email", EngineActionsTests.app))
         let result = try engine.enterText(typing.type("hi", into: nil, tree: true)).get()
@@ -132,20 +148,22 @@ import XcdevTestSupport
     /// just the same. With no word on focus the wait can't end early.
     @Test func aPasteIsWaitedAfterAsTypingIs() throws {
         let (engine, device) = typing.base.make(Self.minimizedUnknown)
-        var up: Double?
-        device.onGesture = { device in up = device.clock + 1.05 }
+        var upAt: Double?
+        device.onGesture = { device in upAt = device.clock + 1.05 }
         device.onPause = { device in
-            guard let due = up, device.clock >= due else { return }
+            guard let due = upAt, device.clock >= due else { return }
             device.app = Self.shownUnknown
-            up = nil
+            upAt = nil
         }
         let result = try engine.enterText(typing.type("hi", into: nil)).get()
         #expect(result.method == "paste" && device.events == ["pasteboard \"hi\"", "key cmd-\"v\""])
-        #expect(try engine.tree(Self.treeRequest).get().keyboard && (2400...2700).contains(result.ms), "\(result.ms) ms")
+        #expect(try engine.tree(Self.treeRequest).get().keyboard && (2400...2700).contains(result.ms),
+                "\(result.ms) ms")
         // And when no keyboard follows, for the wait's three seconds.
         let (pasting, plain) = typing.base.make()
         let given = try pasting.enterText(typing.type("hi", into: nil, tree: true)).get()
-        #expect(given.method == "paste" && plain.events == ["pasteboard \"hi\"", "key cmd-\"v\""] && given.tree?.keyboard == false)
+        #expect(given.method == "paste" && plain.events == ["pasteboard \"hi\"", "key cmd-\"v\""]
+                && given.tree?.keyboard == false)
         #expect((4200...4600).contains(given.ms), "1.5 s before the paste and 3 s after it: \(given.ms) ms")
     }
 

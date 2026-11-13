@@ -20,18 +20,19 @@ public struct PluginFinder: Sendable {
         directories = (environment["PATH"] ?? "").split(separator: ":").map(String.init).filter { !$0.isEmpty }
     }
 
-    /// Every plugin, sorted by name. When two PATH directories have the same plugin, the earlier one wins, as in a shell.
+    /// Every plugin, sorted by name. When two PATH directories have the same plugin, the earlier one wins, as in a
+    /// shell.
     public func plugins() -> [Plugin] {
-        let fm = FileManager.default
+        let fileManager = FileManager.default
         var found: [String: Plugin] = [:]
         for directory in directories {
-            let entries = (try? fm.contentsOfDirectory(atPath: directory)) ?? []
+            let entries = (try? fileManager.contentsOfDirectory(atPath: directory)) ?? []
             for entry in entries.sorted() where entry.hasPrefix(Self.prefix) && entry.count > Self.prefix.count {
                 let name = String(entry.dropFirst(Self.prefix.count))
                 let path = directory + "/" + entry
                 var isDirectory: ObjCBool = false
-                guard found[name] == nil, fm.fileExists(atPath: path, isDirectory: &isDirectory), !isDirectory.boolValue,
-                      fm.isExecutableFile(atPath: path) else { continue }
+                guard found[name] == nil, fileManager.fileExists(atPath: path, isDirectory: &isDirectory),
+                      !isDirectory.boolValue, fileManager.isExecutableFile(atPath: path) else { continue }
                 found[name] = Plugin(name: name, path: path)
             }
         }
@@ -48,7 +49,8 @@ public struct PluginRunner: Sendable {
     public let describeTimeout: Duration
     public let timeout: Duration
 
-    public init(runner: any ProcessRunning, describeTimeout: Duration = .seconds(3), timeout: Duration = .seconds(1800)) {
+    public init(runner: any ProcessRunning, describeTimeout: Duration = .seconds(3),
+                timeout: Duration = .seconds(1800)) {
         self.runner = runner
         self.describeTimeout = describeTimeout
         self.timeout = timeout
@@ -82,12 +84,14 @@ public struct PluginRunner: Sendable {
         fflush(stdout)    // anything xcd printed before the plugin must not land after the plugin's output
         do {
             return try await runner.run(Invocation(plugin.path, arguments, environment: environment,
-                                                   workingDirectory: workingDirectory, timeout: timeout, passthrough: true)).exitCode
+                                                   workingDirectory: workingDirectory, timeout: timeout,
+                                                   passthrough: true)).exitCode
         } catch var error as XcdError where error.code == .timeout {
             // Arguments pass through to the plugin, so xcd has no `--timeout` to offer here.
             let limit = DurationText.format(timeout)
             error.message = "`xcd \(plugin.name)` ran longer than \(limit) and was stopped"
-            error.next = "xcd stops a plugin after \(limit); its options, such as how to make it finish sooner, are in its own documentation (\(plugin.path))"
+            error.next = "xcd stops a plugin after \(limit); its options, such as how to make it finish sooner, "
+                + "are in its own documentation (\(plugin.path))"
             throw error
         }
     }

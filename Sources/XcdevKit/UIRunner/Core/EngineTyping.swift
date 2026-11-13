@@ -11,7 +11,8 @@ extension RunnerEngine {
     static let keyboardWait = 1.5
     /// Never sent to xcd: what a look for the keyboard says while there is none.
     static let noKeyboard = RunnerFailure(code: "no_keyboard", message: "no keyboard is on screen")
-    static let nothingFocused = RunnerFailure(code: RunnerFailure.Code.nothingFocused, message: "nothing has keyboard focus")
+    static let nothingFocused = RunnerFailure(code: RunnerFailure.Code.nothingFocused,
+                                              message: "nothing has keyboard focus")
 
     /// How text can be entered: as keys, by pasting, or not at all.
     enum TextEntry {
@@ -36,7 +37,8 @@ extension RunnerEngine {
             return .failure(Self.nothingFocused)
         case .success(let entry):
             let keys = entry == .keys
-            return performed("typing", { Int((self.device.now() - start) * 1000) }, { try self.entered(request, keys: keys, into: focused) })
+            return performed("typing", { Int((self.device.now() - start) * 1000) },
+                             { try self.entered(request, keys: keys, into: focused) })
                 .flatMap { finished($0, scope, what: "typing", appWasRunning: true) }
         }
     }
@@ -47,7 +49,8 @@ extension RunnerEngine {
         scope.tree = false
         return onElement(query, scope, what: "tap") { node, scene in
             try self.device.focus(node: node)
-            return ActionResult(element: TreeBuilder.element(node, ref: nil, screen: scene.screen), x: node.frame.midX, y: node.frame.midY, ms: 0)
+            return ActionResult(element: TreeBuilder.element(node, ref: nil, screen: scene.screen), x: node.frame.midX,
+                                y: node.frame.midY, ms: 0)
         }
     }
 
@@ -101,7 +104,9 @@ extension RunnerEngine {
     /// The Continue button of the tip card ("Speed up your typing…") a new simulator shows over its keyboard once.
     func tipCardButton(in scene: Scene) -> FlatNode? {
         guard scene.nodes.contains(where: { $0.label.hasPrefix("Speed up your typing") }) else { return nil }
-        return scene.nodes.first { $0.role == "button" && $0.label == "Continue" && TreeBuilder.isOnScreen($0, screen: scene.screen) }
+        return scene.nodes.first {
+            $0.role == "button" && $0.label == "Continue" && TreeBuilder.isOnScreen($0, screen: scene.screen)
+        }
     }
 
     /// Enters the text: as keys in one `typeText` call, or by pasting, which never calls `typeText`. `--clear` selects
@@ -115,7 +120,9 @@ extension RunnerEngine {
         } else {
             try paste(request)
         }
-        if device.keyboardAppears, request.clear || request.submit || !request.text.isEmpty { awaitKeyboard(request.scope) }
+        if device.keyboardAppears, request.clear || request.submit || !request.text.isEmpty {
+            awaitKeyboard(request.scope)
+        }
         var result = focused
         result.method = keys ? "keyboard" : "paste"
         return result

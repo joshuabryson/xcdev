@@ -29,16 +29,19 @@ import XcdevTestSupport
 
     func services(_ project: TempProject, bin: String, in directory: String? = nil) -> Services {
         Services(runner: RoutingRunner(fake: fake), globalPaths: GlobalPaths(base: project.home),
-                 currentDirectory: directory ?? project.root, environment: ["PATH": bin], output: .text, detached: detached)
+                 currentDirectory: directory ?? project.root, environment: ["PATH": bin], output: .text,
+                 detached: detached)
     }
 
     @Test func routesHelpBuiltinsAndEverythingElse() {
         let names: Set<String> = ["build", "wt", "worktree", "help"]
         #expect(CommandRoute.route([], builtins: names) == .help(topic: [], json: false))
-        #expect(CommandRoute.route(["help", "wt", "create", "--json"], builtins: names) == .help(topic: ["wt", "create"], json: true))
+        #expect(CommandRoute.route(["help", "wt", "create", "--json"], builtins: names)
+                == .help(topic: ["wt", "create"], json: true))
         #expect(CommandRoute.route(["--version"], builtins: names) == .builtin)
         #expect(CommandRoute.route(["wt", "list"], builtins: names) == .builtin)
-        #expect(CommandRoute.route(["seed", "--json", "a b"], builtins: names) == .external(name: "seed", arguments: ["--json", "a b"]))
+        #expect(CommandRoute.route(["seed", "--json", "a b"], builtins: names)
+                == .external(name: "seed", arguments: ["--json", "a b"]))
     }
 
     @Test func aProjectCommandWinsOverAPluginWithTheSameName() async throws {
@@ -46,7 +49,8 @@ import XcdevTestSupport
         defer { project.remove() }
         _ = try FakeSimulators(runner: fake, catalogJSON: Fixture.string("simctl-list.json"))
         fake.stub(["sh"], exitCode: 6)
-        let code = try await services(project, bin: bin).externalCommands.run("seed", arguments: ["x"], builtins: builtins)
+        let commands = services(project, bin: bin).externalCommands
+        let code = try await commands.run("seed", arguments: ["x"], builtins: builtins)
         #expect(code == 6)
         #expect(fake.calls.contains { $0.argv.first == "sh" && $0.arguments.last == "x" })
         #expect(!fake.calls.contains { $0.argv.first == "xcd-seed" })
@@ -60,7 +64,8 @@ import XcdevTestSupport
         let (project, bin) = try setup(plugins: ["lint"])
         defer { project.remove() }
         fake.stub(["xcd-lint"], exitCode: 0)
-        let code = try await services(project, bin: bin).externalCommands.run("lint", arguments: ["--fix"], builtins: builtins)
+        let commands = services(project, bin: bin).externalCommands
+        let code = try await commands.run("lint", arguments: ["--fix"], builtins: builtins)
         #expect(code == 0)
         let call = try #require(fake.calls.first { $0.argv.first == "xcd-lint" })
         #expect(call.executable == bin + "/xcd-lint" && call.arguments == ["--fix"] && call.passthrough)
@@ -74,7 +79,8 @@ import XcdevTestSupport
         let outside = project.base + "/elsewhere"
         try FileManager.default.createDirectory(atPath: outside, withIntermediateDirectories: true)
         fake.stub(["xcd-lint"], exitCode: 0)
-        _ = try await services(project, bin: bin, in: outside).externalCommands.run("lint", arguments: [], builtins: builtins)
+        let commands = services(project, bin: bin, in: outside).externalCommands
+        _ = try await commands.run("lint", arguments: [], builtins: builtins)
         let call = try #require(fake.calls.first { $0.argv.first == "xcd-lint" })
         #expect(call.environment == ["XCD_OUTPUT": "text"] && call.workingDirectory == outside)
     }
@@ -93,7 +99,8 @@ import XcdevTestSupport
     @Test func anInvalidConfigIsReportedRatherThanGuessed() async throws {
         let (project, bin) = try setup(plugins: ["seed"])
         defer { project.remove() }
-        try project.write("version: 1\nproject: App.xcodeproj\ncommands:\n  seed: { needs: [device] }\n", to: ".xcdev.yml")
+        try project.write("version: 1\nproject: App.xcodeproj\ncommands:\n  seed: { needs: [device] }\n",
+                          to: ".xcdev.yml")
         let error = await #expect(throws: XcdError.self) {
             try await services(project, bin: bin).externalCommands.run("seed", arguments: [], builtins: builtins)
         }
@@ -104,8 +111,10 @@ import XcdevTestSupport
         let (project, bin) = try setup(plugins: ["lint", "build", "seed"])
         defer { project.remove() }
         fake.stub(["xcd-lint", "--xcd-describe"], stdout: "Lint the project\n")
-        let info = [BuiltinCommandInfo(name: "build", aliases: [], summary: "Build the app."),
-                    BuiltinCommandInfo(name: "worktree", aliases: ["wt"], summary: "Manage worktrees.")]
+        let info = [
+            BuiltinCommandInfo(name: "build", aliases: [], summary: "Build the app."),
+            BuiltinCommandInfo(name: "worktree", aliases: ["wt"], summary: "Manage worktrees."),
+        ]
         let report = await services(project, bin: bin).help.overview(builtins: info)
         #expect(report.projectCommands.map(\.name) == ["fmt", "seed"])
         #expect(report.plugins.map(\.name) == ["lint"])          // xcd-build and xcd-seed are shadowed
@@ -148,7 +157,8 @@ import XcdevTestSupport
         let (project, bin) = try setup(plugins: [])
         defer { project.remove() }
         let marker = project.base + "/ran"
-        FileManager.default.createFile(atPath: bin + "/xcd-mark", contents: Data("#!/bin/sh\ntouch '\(marker)'\necho Marks\n".utf8),
+        let script = Data("#!/bin/sh\ntouch '\(marker)'\necho Marks\n".utf8)
+        FileManager.default.createFile(atPath: bin + "/xcd-mark", contents: script,
                                        attributes: [.posixPermissions: 0o755])
         let services = Services(runner: RoutingRunner(fake: fake, realExecutables: ["git", "xcd-mark"]),
                                 globalPaths: GlobalPaths(base: project.home), currentDirectory: project.root,

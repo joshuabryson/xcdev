@@ -104,7 +104,8 @@ public struct TestReport: Reportable, ShowsWarnings {
             }
             let rerun = ids.isEmpty
                 ? "fix the failing tests and re-run `xcd test`"
-                : "fix the failing tests, then re-run them with `xcd test " + ids.map { "--only " + Shell.quote($0) }.joined(separator: " ") + "`"
+                : "fix the failing tests, then re-run them with `xcd test "
+                    + ids.map { "--only " + Shell.quote($0) }.joined(separator: " ") + "`"
             return XcdError(.testFailed, "\(failed) test\(failed == 1 ? "" : "s") failed", next: rerun)
         case .buildFailed:
             return XcdError(.buildFailed,
@@ -114,7 +115,8 @@ public struct TestReport: Reportable, ShowsWarnings {
             let example = (exampleFilter ?? "Target/testName").replacingOccurrences(of: "()", with: "") + "()"
             return XcdError(.testFailed, "no tests ran",
                             next: filtered
-                                ? "check the --only/--skip identifiers; Swift Testing names need parentheses, e.g. `\(example)`"
+                                ? "check the --only/--skip identifiers; Swift Testing names need parentheses, "
+                                    + "e.g. `\(example)`"
                                 : "check that the \(scheme) scheme's test action includes test targets")
         }
     }

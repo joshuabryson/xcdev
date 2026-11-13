@@ -26,6 +26,7 @@ import XcdevTestSupport
 
         #expect(report.failure == nil && report.changed.map(\.file) == ["Sources/App/Accents.swift"])
         #expect(report.changed.first?.lines == [LineRange(4, 4)])
-        #expect(try Data(contentsOf: url) == mark + Data(base.replacingOccurrences(of: "let b = 2\n", with: "let b = 20\n").utf8))
+        #expect(try Data(contentsOf: url)
+                == mark + Data(base.replacingOccurrences(of: "let b = 2\n", with: "let b = 20\n").utf8))
     }
 }

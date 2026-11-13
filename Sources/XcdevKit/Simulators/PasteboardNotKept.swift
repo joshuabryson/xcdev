@@ -12,10 +12,12 @@ extension SimctlClient {
         let pgrep = Invocation("/usr/bin/pgrep", ["-x", Self.deviceHubProcess], timeout: .seconds(10))
         let deviceHubIsOpen = (try? await runner.run(pgrep))?.succeeded == true
         let next = deviceHubIsOpen
-            ? "Device Hub is open, and while it is, a simulator shares its pasteboard with the Mac's clipboard and drops text "
-                + "that simctl sends. To put text into a field, use `xcd ui type`. `xcrun devicectl device pasteboard copy --device \(udid) "
-                + "--file <file>` does set the pasteboard, and it replaces the Mac's clipboard with the same text, so ask the person at the Mac first"
+            ? "Device Hub is open, and while it is, a simulator shares its pasteboard with the Mac's clipboard "
+                + "and drops text that simctl sends. To put text into a field, use `xcd ui type`. "
+                + "`xcrun devicectl device pasteboard copy --device \(udid) --file <file>` does set the pasteboard, "
+                + "and it replaces the Mac's clipboard with the same text, so ask the person at the Mac first"
             : "run `xcd doctor`"
-        return XcdError(.simulatorFailed, "simctl reported success, but \(device)'s pasteboard does not hold the text", next: next)
+        return XcdError(.simulatorFailed, "simctl reported success, but \(device)'s pasteboard does not hold the text",
+                        next: next)
     }
 }

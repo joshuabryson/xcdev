@@ -72,18 +72,23 @@ public struct FoldOptions: Sendable, Equatable {
     }
 
     /// Parses the command line's words; every bad value is a `usage` error.
-    public static func parse(posture word: String?, angle: Double?, route: String?, device: String?) throws -> FoldOptions {
+    public static func parse(posture word: String?, angle: Double?, route: String?,
+                             device: String?) throws -> FoldOptions {
         var options = FoldOptions(device: device)
         if let word {
             guard let posture = Posture(rawValue: word) else {
-                throw XcdError(.usage, "'\(word)' is not a posture", next: "use one of: closed, half, open, or --angle <degrees>")
+                throw XcdError(.usage, "'\(word)' is not a posture",
+                               next: "use one of: closed, half, open, or --angle <degrees>")
             }
             options.posture = posture
         }
         if let angle {
-            guard word == nil else { throw XcdError(.usage, "a posture and --angle can't be combined", next: "pass one of them") }
+            guard word == nil else {
+                throw XcdError(.usage, "a posture and --angle can't be combined", next: "pass one of them")
+            }
             guard (0...180).contains(angle) else {
-                throw XcdError(.usage, "--angle \(angle) is outside 0 to 180", next: "0 is closed, 90 half open, 180 open flat")
+                throw XcdError(.usage, "--angle \(angle) is outside 0 to 180",
+                               next: "0 is closed, 90 half open, 180 open flat")
             }
             options.degrees = angle
         }
@@ -106,7 +111,8 @@ public struct PostureState: Sendable, Equatable {
     public var posture: Posture?
     public var orientation: DeviceOrientation?
 
-    public init(innerActive: Bool, degrees: Double? = nil, posture: Posture? = nil, orientation: DeviceOrientation? = nil) {
+    public init(innerActive: Bool, degrees: Double? = nil, posture: Posture? = nil,
+                orientation: DeviceOrientation? = nil) {
         self.innerActive = innerActive
         self.degrees = degrees
         self.posture = posture

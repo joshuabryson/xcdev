@@ -56,8 +56,8 @@ import Testing
     }
 
     static func next(_ folder: String) -> String {
-        "check that \(folder) and its files belong to you and are writable (a `sudo xcd` can leave them owned by root): "
-            + "`ls -l \(Shell.quote(folder))`"
+        "check that \(folder) and its files belong to you and are writable "
+            + "(a `sudo xcd` can leave them owned by root): `ls -l \(Shell.quote(folder))`"
     }
 
     @Test func aLockFileThatCannotBeMadeNamesItsFolder() async throws {
@@ -70,8 +70,8 @@ import Testing
         #expect(error?.next == Self.next(folder))
     }
 
-    /// The folder `devices/` itself is read-only, so the clone's folder cannot be made: `next:` names the folder that is
-    /// there, which is the one to look at.
+    /// The folder `devices/` itself is read-only, so the clone's folder cannot be made: `next:` names the folder that
+    /// is there, which is the one to look at.
     @Test func aLockFolderThatCannotBeMadeNamesTheFolderAboveIt() async throws {
         let base = NSTemporaryDirectory() + "hold space-\(UUID().uuidString)", devices = base + "/devices"
         try Self.readOnly(devices)

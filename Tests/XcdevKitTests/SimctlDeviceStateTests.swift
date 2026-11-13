@@ -14,8 +14,9 @@ import XcdevTestSupport
         try await client.push(udid: "U", bundleId: "b.id", payloadFile: "/p/push.json")
         try await client.privacy(udid: "U", action: .grant, service: "photos", bundleId: "b.id")
         try await client.privacy(udid: "U", action: .reset, service: "all", bundleId: nil)
-        try await client.overrideStatusBar(udid: "U", StatusBarOverrides(time: "9:41", batteryLevel: 100, batteryState: "charged",
-                                                                        wifiBars: 3, cellularBars: 4, network: "5g", operatorName: ""))
+        let overrides = StatusBarOverrides(time: "9:41", batteryLevel: 100, batteryState: "charged", wifiBars: 3,
+                                           cellularBars: 4, network: "5g", operatorName: "")
+        try await client.overrideStatusBar(udid: "U", overrides)
         try await client.clearStatusBar(udid: "U")
         try await client.setAppearance(udid: "U", .dark)
         try await client.setLocation(udid: "U", Coordinate(latitude: 37.33, longitude: -122.03))
@@ -29,7 +30,8 @@ import XcdevTestSupport
             "xcrun simctl push U b.id /p/push.json",
             "xcrun simctl privacy U grant photos b.id",
             "xcrun simctl privacy U reset all",
-            "xcrun simctl status_bar U override --time 9:41 --batteryLevel 100 --batteryState charged --wifiBars 3 --cellularBars 4 --dataNetwork 5g --operatorName ''",
+            "xcrun simctl status_bar U override --time 9:41 --batteryLevel 100 --batteryState charged --wifiBars 3 "
+                + "--cellularBars 4 --dataNetwork 5g --operatorName ''",
             "xcrun simctl status_bar U clear",
             "xcrun simctl ui U appearance dark",
             "xcrun simctl location U set 37.33,-122.03",
@@ -50,7 +52,8 @@ import XcdevTestSupport
         fake.stub(["xcrun", "simctl", "get_app_container"], stdout: "/Sims/U/data/Containers/Data/Application/A1\n")
         try await client.setTextSize(udid: "U", "accessibility-large")
         #expect(try await client.textSize(udid: "U") == "large")
-        #expect(try await client.container(udid: "U", bundleId: "b.id", "data") == "/Sims/U/data/Containers/Data/Application/A1")
+        #expect(try await client.container(udid: "U", bundleId: "b.id", "data")
+                == "/Sims/U/data/Containers/Data/Application/A1")
         #expect(fake.commandLines == [
             "xcrun simctl ui U content_size accessibility-large",
             "xcrun simctl ui U content_size",
@@ -65,9 +68,12 @@ import XcdevTestSupport
 
     @Test func aContainerSimctlCannotFindSaysWhatToCheck() async throws {
         fake.stub(["xcrun", "simctl", "get_app_container"], exitCode: 2, stderr: LinkDeliveryTests.notInstalled)
-        let error = await #expect(throws: XcdError.self) { _ = try await client.container(udid: "U", bundleId: "b.id", "data") }
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await client.container(udid: "U", bundleId: "b.id", "data")
+        }
         #expect(error?.code == .simulatorFailed && error?.message == "the simulator has no data container for b.id")
-        #expect(error?.next == "install the app on this clone first (`xcd install` or `xcd run`), or name another app with --bundle <id>")
+        #expect(error?.next == "install the app on this clone first (`xcd install` or `xcd run`), "
+                + "or name another app with --bundle <id>")
         // Seen on Xcode 27.0: for an app group the installed app does not have, simctl prints its usage and exits 117.
         fake.stub(["xcrun", "simctl", "get_app_container"], exitCode: 117, stderr: """
         Print the path of the installed app's container
@@ -77,8 +83,8 @@ import XcdevTestSupport
             _ = try await client.container(udid: "U", bundleId: "b.id", "group.b.shared")
         }
         #expect(group?.message == "the simulator has no group.b.shared container for b.id")
-        #expect(group?.next == "the app must be installed on this clone (`xcd install` or `xcd run`) and have that app group; "
-                + "`xcd sim container groups` lists the groups it has")
+        #expect(group?.next == "the app must be installed on this clone (`xcd install` or `xcd run`) "
+                + "and have that app group; `xcd sim container groups` lists the groups it has")
     }
 
     /// Seen on a freshly booted clone: Safari was slow to launch, so simctl gave up with exit 60.
@@ -91,7 +97,8 @@ import XcdevTestSupport
     \tOperation timed out
     """
 
-    /// simctl gives up after about 10 s; on GitHub's runners Safari's first start on a clone took longer than two tries.
+    /// simctl gives up after about 10 s; on GitHub's runners Safari's first start on a clone took longer than
+    /// two tries.
     @Test func openURLRetriesATimeoutUntilItOpens() async throws {
         let attempts = Counter()
         fake.stub(["xcrun", "simctl", "openurl"]) { _ in
@@ -105,9 +112,13 @@ import XcdevTestSupport
 
     @Test func openURLThatTimesOutSixTimesSaysTheSimulatorIsSlow() async throws {
         fake.stub(["xcrun", "simctl", "openurl"], exitCode: 60, stderr: Self.timedOut)
-        let error = await #expect(throws: XcdError.self) { try await client.openURL(udid: "U", url: "https://example.com") }
-        #expect(error?.code == .simulatorFailed && error?.message == "the simulator took too long to open https://example.com")
-        #expect(error?.next == "the simulator may still be starting up; wait a few seconds and retry, or run `xcd doctor`")
+        let error = await #expect(throws: XcdError.self) {
+            try await client.openURL(udid: "U", url: "https://example.com")
+        }
+        #expect(error?.code == .simulatorFailed
+                && error?.message == "the simulator took too long to open https://example.com")
+        #expect(error?.next
+                == "the simulator may still be starting up; wait a few seconds and retry, or run `xcd doctor`")
         #expect(fake.calls.count == 6)
     }
 
@@ -117,7 +128,8 @@ import XcdevTestSupport
         fake.stub(["xcrun", "simctl", "openurl"]) { _ in
             attempts.increment() == 1
                 ? ProcessOutput(exitCode: 60, stdout: "", stderr: Self.timedOut)
-                : ProcessOutput(exitCode: 115, stdout: "", stderr: "(domain=LSApplicationWorkspaceErrorDomain, code=115)")
+                : ProcessOutput(exitCode: 115, stdout: "",
+                                stderr: "(domain=LSApplicationWorkspaceErrorDomain, code=115)")
         }
         let error = await #expect(throws: XcdError.self) { try await client.openURL(udid: "U", url: "xcdsample://x") }
         #expect(error?.message == "the simulator could not open xcdsample://x" && attempts.value == 2)
@@ -127,7 +139,8 @@ import XcdevTestSupport
         fake.stub(["xcrun", "simctl", "openurl"], exitCode: 206, stderr: "Simulator device failed to open notaurl.")
         _ = await #expect(throws: XcdError.self) { try await client.openURL(udid: "U", url: "notaurl") }
         #expect(fake.calls.count == 1)
-        fake.stub(["xcrun", "simctl", "openurl"], exitCode: 115, stderr: "(domain=LSApplicationWorkspaceErrorDomain, code=115)")
+        fake.stub(["xcrun", "simctl", "openurl"], exitCode: 115,
+                  stderr: "(domain=LSApplicationWorkspaceErrorDomain, code=115)")
         _ = await #expect(throws: XcdError.self) { try await client.openURL(udid: "U", url: "xcdsample://x") }
         #expect(fake.calls.count == 2)
     }
@@ -156,10 +169,16 @@ import XcdevTestSupport
         let badURL = await #expect(throws: XcdError.self) { try await client.openURL(udid: "U", url: "notaurl") }
         #expect(badURL?.code == .simulatorFailed && badURL?.message == "the simulator could not open notaurl")
         #expect(badURL?.next == "pass a full URL with a scheme, e.g. https://example.com or myapp://path")
-        let unhandled = await #expect(throws: XcdError.self) { try await client.openURL(udid: "U", url: "xcdsample://x") }
-        #expect(unhandled?.next == "no app on this simulator opens xcdsample: URLs; install the app that registers it (`xcd install`), or check the URL")
-        let push = await #expect(throws: XcdError.self) { try await client.push(udid: "U", bundleId: "b", payloadFile: "/p") }
-        #expect(push?.next?.contains("Source is not authorized") == true && push?.next?.contains("`xcd install`") == true)
+        let unhandled = await #expect(throws: XcdError.self) {
+            try await client.openURL(udid: "U", url: "xcdsample://x")
+        }
+        #expect(unhandled?.next == "no app on this simulator opens xcdsample: URLs; "
+                + "install the app that registers it (`xcd install`), or check the URL")
+        let push = await #expect(throws: XcdError.self) {
+            try await client.push(udid: "U", bundleId: "b", payloadFile: "/p")
+        }
+        #expect(push?.next?.contains("Source is not authorized") == true
+                && push?.next?.contains("`xcd install`") == true)
         let privacy = await #expect(throws: XcdError.self) {
             try await client.privacy(udid: "U", action: .grant, service: "bogus", bundleId: "b")
         }
@@ -177,7 +196,8 @@ import XcdevTestSupport
         #expect(network?.next == "use one of: hide, wifi, 3g, 4g, lte, lte-a, lte+, 5g, 5g+, 5g-uwb, 5g-uc")
         #expect(throws: XcdError.self) { _ = try StatusBarOverrides(batteryState: "full").arguments() }
         let empty = #expect(throws: XcdError.self) { _ = try StatusBarOverrides().arguments() }
-        #expect(empty?.next == "pass at least one of --time, --battery, --battery-state, --wifi, --cellular, --network, --operator, or --clear")
+        #expect(empty?.next == "pass at least one of --time, --battery, --battery-state, --wifi, --cellular, "
+                + "--network, --operator, or --clear")
         #expect(StatusBarOverrides(time: "9:41", batteryLevel: 100).summary == "time=9:41 battery=100")
     }
 
@@ -195,8 +215,8 @@ import XcdevTestSupport
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("xcd type \(UUID().uuidString)").path
         defer { try? FileManager.default.removeItem(atPath: dir) }
         try FileManager.default.createDirectory(atPath: dir + "/Contents/Resources", withIntermediateDirectories: true)
-        let plist: [String: Any] = ["capabilities": ["ScreenDimensionsCapability": [
-            "main-screen-scale": 3, "main-screen-width": 1206, "main-screen-height": 2622]]]
+        let screen = ["main-screen-scale": 3, "main-screen-width": 1206, "main-screen-height": 2622]
+        let plist: [String: Any] = ["capabilities": ["ScreenDimensionsCapability": screen]]
         try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
             .write(to: URL(fileURLWithPath: dir + "/Contents/Resources/capabilities.plist"))
         #expect(DeviceTypeProfile.scale(bundlePath: dir) == 3)
@@ -216,7 +236,9 @@ import XcdevTestSupport
     }
 
     @Test func deviceTypesCarryTheirBundlePath() throws {
-        let json = #"{"devicetypes":[{"name":"iPhone 18 Pro","identifier":"t","productFamily":"iPhone","bundlePath":"/L/iPhone 18 Pro.simdevicetype"}],"runtimes":[],"devices":{}}"#
-        #expect(try SimCatalog.decode(Data(json.utf8)).deviceTypes.first?.bundlePath == "/L/iPhone 18 Pro.simdevicetype")
+        let json = #"{"devicetypes":[{"name":"iPhone 18 Pro","identifier":"t","productFamily":"iPhone","#
+            + #""bundlePath":"/L/iPhone 18 Pro.simdevicetype"}],"runtimes":[],"devices":{}}"#
+        #expect(try SimCatalog.decode(Data(json.utf8)).deviceTypes.first?.bundlePath
+                == "/L/iPhone 18 Pro.simdevicetype")
     }
 }

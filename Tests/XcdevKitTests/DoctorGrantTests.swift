@@ -15,7 +15,8 @@ import XcdevTestSupport
     /// Seconds after the start at which `open` was run.
     let opens = Shared<[Double]>([])
 
-    /// Both grants as given; with `afterReads`, they come on at that read after a prompt, as when the person turns the switch.
+    /// Both grants as given; with `afterReads`, they come on at that read after a prompt, as when the person turns the
+    /// switch.
     func api(afterReads: Int? = nil, trusted: Bool = false, capture: Bool = false) -> FakeAccessibility {
         let api = FakeAccessibility(app: FakeApp(windows: []))
         api.setTrusted(trusted, capture: capture)
@@ -23,7 +24,8 @@ import XcdevTestSupport
         return api
     }
 
-    /// The flow on `api` for the host app "iTerm", with the fake clock, `open` stubbed, and a session unless told otherwise.
+    /// The flow on `api` for the host app "iTerm", with the fake clock, `open` stubbed, and a session unless told
+    /// otherwise.
     func grant(_ api: FakeAccessibility, session: Bool = true) -> MacGrant {
         let clock = clock, lines = lines, sleeps = sleeps, opens = opens
         fake.stub(["open"]) { _ in
@@ -40,13 +42,13 @@ import XcdevTestSupport
 
     /// When the switch is already on, nothing is asked and nothing waits.
     @Test func anExistingGrantShowsNoPrompt() async throws {
-        let on = api(trusted: true, capture: true)
-        let report = try await grant(on).run(.accessibility)
+        let allowed = api(trusted: true, capture: true)
+        let report = try await grant(allowed).run(.accessibility)
         #expect(report.alreadyGranted && report.granted && report.failure == nil && report.waited == 0)
         #expect(report.text == "Accessibility is already granted to iTerm")
-        let screen = try await grant(on).run(.screenRecording)
+        let screen = try await grant(allowed).run(.screenRecording)
         #expect(screen.text == "Screen Recording is already granted to iTerm")
-        #expect(on.requests.isEmpty && sleeps.value == 0 && fake.calls.isEmpty && lines.value.isEmpty)
+        #expect(allowed.requests.isEmpty && sleeps.value == 0 && fake.calls.isEmpty && lines.value.isEmpty)
     }
 
     @Test func aGrantGivenAfterThreeReadsIsReportedWithTheWait() async throws {
@@ -67,37 +69,45 @@ import XcdevTestSupport
         #expect(failure.message == "iTerm still has no Accessibility permission after 60 s")
         #expect(failure.next == MacPermissions.accessibilityNext("iTerm"))
         #expect(Renderer.report(report, command: "doctor", format: .text, notes: [])
-            == "iTerm still has no Accessibility permission after 60 s\nnext: \(MacPermissions.accessibilityNext("iTerm"))")
+            == "iTerm still has no Accessibility permission after 60 s\n"
+            + "next: \(MacPermissions.accessibilityNext("iTerm"))")
         let json = Renderer.report(report, command: "doctor", format: .json, notes: [])
-        #expect(json.contains(#""ok":false"#) && json.contains(#""code":"permission_missing""#) && json.contains(#""paneOpened":true"#))
+        #expect(json.contains(#""ok":false"#) && json.contains(#""code":"permission_missing""#)
+            && json.contains(#""paneOpened":true"#))
     }
 
     @Test func screenRecordingUsesItsOwnPaneRequestAndReopenAdvice() async throws {
         let given = api(afterReads: 2, trusted: true)
         let report = try await grant(given).run(.screenRecording)
         #expect(given.requests == ["screen"] && report.granted && report.waited == 2)
-        #expect(report.text == "Screen Recording granted to iTerm; run the command again after quitting and reopening iTerm: "
-            + "macOS applies that grant at launch")
+        #expect(report.text == "Screen Recording granted to iTerm; run the command again after quitting and "
+            + "reopening iTerm: macOS applies that grant at launch")
         let never = try await grant(api(trusted: true)).run(.screenRecording)
-        #expect(never.failure?.message == "iTerm still has no Screen Recording permission after 60 s; if you turned it on, "
-            + "quit and reopen iTerm: macOS applies that grant at launch")
+        #expect(never.failure?.message == "iTerm still has no Screen Recording permission after 60 s; "
+            + "if you turned it on, quit and reopen iTerm: macOS applies that grant at launch")
         #expect(never.failure?.next == MacPermissions.screenRecordingNext("iTerm"))
-        #expect(fake.calls.map(\.arguments) == [["x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"]])
+        #expect(fake.calls.map(\.arguments)
+            == [["x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"]])
     }
 
     /// Over ssh there is nowhere to show the prompt: refused before any read, prompt, or wait.
     @Test func noWindowServerSessionIsRefusedBeforeAnyPrompt() async throws {
         let off = api()
-        let error = await #expect(throws: XcdError.self) { _ = try await grant(off, session: false).run(.accessibility) }
-        #expect(error?.code == .permissionMissing && error?.message == "there is no window server session to show the Accessibility prompt in")
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await grant(off, session: false).run(.accessibility)
+        }
+        #expect(error?.code == .permissionMissing
+            && error?.message == "there is no window server session to show the Accessibility prompt in")
         #expect(error?.next == "at the Mac, " + MacPermissions.accessibilityNext("iTerm"))
         #expect(off.requests.isEmpty && sleeps.value == 0 && fake.calls.isEmpty && lines.value.isEmpty)
     }
 
     @Test func progressNamesTheSwitchAndTheReach() async throws {
         _ = try await grant(api()).run(.accessibility)
-        #expect(lines.value == ["waiting for the Accessibility switch for iTerm (every program started from it gets the grant)",
-                                "opened System Settings > Privacy & Security > Accessibility"])
+        #expect(lines.value == [
+            "waiting for the Accessibility switch for iTerm (every program started from it gets the grant)",
+            "opened System Settings > Privacy & Security > Accessibility",
+        ])
     }
 
     /// A pane that will not open is a note; the wait goes on, and `open` is not tried again every second.
@@ -116,13 +126,15 @@ import XcdevTestSupport
         let given = api(afterReads: 1)
         let clock = clock, lines = lines
         let service = DoctorService(runner: fake, globalPaths: GlobalPaths(base: "/nonexistent/xcdev"),
-                                    discovery: XcodeDiscovery(runner: fake, applicationsDirectories: []), now: { clock.value },
+                                    discovery: XcodeDiscovery(runner: fake, applicationsDirectories: []),
+                                    now: { clock.value },
                                     accessibility: { given }, hostApp: { "iTerm" },
                                     sleep: { duration in clock.change { $0 += DurationText.seconds(duration) } },
                                     progress: { line in lines.change { $0.append(line) } })
         let report = try await service.grant(.accessibility, hasSession: { true })
         #expect(report.granted && report.waited == 1 && given.requests == ["trust"])
         #expect(report.text == "Accessibility granted to iTerm; run the command again")
-        #expect(lines.value == ["waiting for the Accessibility switch for iTerm (every program started from it gets the grant)"])
+        #expect(lines.value
+            == ["waiting for the Accessibility switch for iTerm (every program started from it gets the grant)"])
     }
 }

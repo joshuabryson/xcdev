@@ -6,24 +6,28 @@ import Testing
     static func node(_ type: Int, id: String = "", label: String = "", value: String? = nil, placeholder: String? = nil,
                      frame: ScreenRect = ScreenRect(x: 0, y: 0, w: 100, h: 40), enabled: Bool = true,
                      _ children: [SnapshotNode] = []) -> SnapshotNode {
-        SnapshotNode(elementType: type, identifier: id, label: label, value: value, placeholder: placeholder, frame: frame,
-                     enabled: enabled, selected: false, children: children)
+        SnapshotNode(elementType: type, identifier: id, label: label, value: value, placeholder: placeholder,
+                     frame: frame, enabled: enabled, selected: false, children: children)
     }
     static let screen = ScreenRect(x: 0, y: 0, w: 402, h: 874)
 
-    /// application > window > [other > [button "Sign In" > text "Sign In"], textField, text, button offscreen, keyboard > key]
+    /// application > window > [other > [button "Sign In" > text "Sign In"], textField, text, button offscreen,
+    /// keyboard > key]
     static let app = node(2, label: "SampleApp", frame: screen, [
         node(4, frame: screen, [
             node(1, frame: screen, [
                 node(9, id: "signIn", label: "Sign In", frame: ScreenRect(x: 24, y: 700, w: 354, h: 50), [
                     node(48, label: "Sign In", frame: ScreenRect(x: 150, y: 715, w: 100, h: 20)),
                 ]),
-                node(49, id: "email", label: "", value: "Email", placeholder: "Email", frame: ScreenRect(x: 24, y: 300, w: 354, h: 44)),
+                node(49, id: "email", label: "", value: "Email", placeholder: "Email",
+                     frame: ScreenRect(x: 24, y: 300, w: 354, h: 44)),
                 node(48, label: "Welcome back", frame: ScreenRect(x: 24, y: 120, w: 200, h: 40)),
                 node(9, id: "far", label: "Far away", frame: ScreenRect(x: 24, y: 3574, w: 100, h: 44)),
                 node(9, label: "", frame: ScreenRect(x: 350, y: 60, w: 44, h: 44)),
             ]),
-            node(19, frame: ScreenRect(x: 0, y: 600, w: 402, h: 274), [node(20, label: "q", frame: ScreenRect(x: 4, y: 610, w: 36, h: 42))]),
+            node(19, frame: ScreenRect(x: 0, y: 600, w: 402, h: 274), [
+                node(20, label: "q", frame: ScreenRect(x: 4, y: 610, w: 36, h: 42)),
+            ]),
         ]),
     ])
 
@@ -45,11 +49,16 @@ import Testing
 
     @Test func flatteningKeepsOrderDepthParentsAndSignatures() {
         let nodes = flat()
-        #expect(nodes.map(\.role) == ["application", "window", "other", "button", "text", "textField", "text", "button", "button",
-                                      "keyboard", "key"])
+        #expect(nodes.map(\.role) == [
+            "application", "window", "other", "button", "text", "textField", "text", "button", "button", "keyboard",
+            "key",
+        ])
         #expect(nodes[3].depth == 3 && nodes[3].parent == 2 && nodes[4].parent == 3)
-        #expect(nodes[3].signature == RefSignature(role: "button", identifier: "signIn", label: "Sign In", path: [2, 0, 4, 0, 1, 0, 9, 0], source: .app))
-        #expect(nodes[7].signature.path == [2, 0, 4, 0, 1, 0, 9, 1] && nodes[8].signature.path == [2, 0, 4, 0, 1, 0, 9, 2])   // 2nd and 3rd buttons
+        #expect(nodes[3].signature == RefSignature(role: "button", identifier: "signIn", label: "Sign In",
+                                                   path: [2, 0, 4, 0, 1, 0, 9, 0], source: .app))
+        // The 2nd and 3rd buttons.
+        #expect(nodes[7].signature.path == [2, 0, 4, 0, 1, 0, 9, 1]
+                && nodes[8].signature.path == [2, 0, 4, 0, 1, 0, 9, 2])
         #expect(nodes[10].inKeyboard && !nodes[3].inKeyboard)
         #expect(nodes.allSatisfy { $0.window == 0 })
     }
@@ -117,7 +126,10 @@ import Testing
     }
 
     @Test func aSecondWindowGetsTheNextWindowNumber() {
-        let two = Self.node(2, frame: Self.screen, [Self.node(4, [Self.node(9, label: "A")]), Self.node(4, [Self.node(9, label: "B")])])
+        let two = Self.node(2, frame: Self.screen, [
+            Self.node(4, [Self.node(9, label: "A")]),
+            Self.node(4, [Self.node(9, label: "B")]),
+        ])
         #expect(flat(two).filter { $0.role == "button" }.map(\.window) == [0, 1])
     }
 

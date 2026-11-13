@@ -35,16 +35,18 @@ public struct XcdevConfig: Codable, Sendable, Equatable {
 
     /// `ui:`: screenshots, recordings, and (later) UI driving.
     public struct UISettings: Codable, Sendable, Equatable {
-        public var media: Media?
-        public var record: Record?
+        public var media: UIMedia?
+        public var record: UIRecord?
+    }
 
-        public struct Media: Codable, Sendable, Equatable {
-            public var dir: String?
-        }
+    /// `ui.media:`.
+    public struct UIMedia: Codable, Sendable, Equatable {
+        public var dir: String?
+    }
 
-        public struct Record: Codable, Sendable, Equatable {
-            public var maxDuration: String?
-        }
+    /// `ui.record:`.
+    public struct UIRecord: Codable, Sendable, Equatable {
+        public var maxDuration: String?
     }
 
     /// Where captures go when `ui.media.dir` is absent (see `MediaFolder`).
@@ -67,7 +69,8 @@ public struct XcdevConfig: Codable, Sendable, Equatable {
 
     public var mediaDirTemplate: String { ui?.media?.dir ?? Self.defaultMediaDir }
 
-    /// Longest a recording may run before the next `sim`, `ui`, `run`, `launch`, or `test` command stops it. Default 10m.
+    /// Longest a recording may run before the next `sim`, `ui`, `run`, `launch`, or `test` command stops it.
+    /// Default 10m.
     public var maxRecording: Duration { ui?.record?.maxDuration.flatMap(DurationText.parse) ?? .seconds(600) }
 }
 

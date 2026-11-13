@@ -5,7 +5,8 @@ import XcdevTestSupport
 
 /// Running Apple's swift-format on one file and reading what it gives. The formatter is a stub.
 @Suite struct AppleSwiftFormatToolTests {
-    static let executable = "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-format"
+    static let executable = "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain"
+        + "/usr/bin/swift-format"
     let runner = FakeProcessRunner()
 
     func tool(args: [String] = []) -> AppleSwiftFormatTool {
@@ -24,17 +25,22 @@ import XcdevTestSupport
         #expect(call.executable == Self.executable)
         #expect(call.arguments == ["format", "--configuration", "ci/format.json", "/work/My App/Sources/App/A.swift"])
         #expect(call.workingDirectory == "/work/My App" && call.timeout == .seconds(120) && call.inputFile == nil)
-        #expect(answer.transcript == "$ swift-format format --configuration ci/format.json '/work/My App/Sources/App/A.swift'\nexit 0\n")
+        #expect(answer.transcript
+                == "$ swift-format format --configuration ci/format.json '/work/My App/Sources/App/A.swift'\nexit 0\n")
     }
 
     /// Each range as UTF-8 offsets, which every swift-format takes: the one in Xcode 26 has no `--lines`.
     @Test func everyRangeGoesIntoTheOneCallAsOffsets() async throws {
         runner.stub(["swift-format"], stdout: "let a = 1\n")
-        let nine = "struct A {\n    let a=1\n    let b=2\n    let c=3\n    let d=4\n    let e=5\n    let f=6\n    let g=7\n    let h=8\n}\n"
-        _ = try await tool(args: ["--configuration", "ci/format.json"]).format(job([LineRange(3, 5), LineRange(9, 9)], text: nine))
+        let nine = "struct A {\n    let a=1\n    let b=2\n    let c=3\n    let d=4\n"
+            + "    let e=5\n    let f=6\n    let g=7\n    let h=8\n}\n"
+        _ = try await tool(args: ["--configuration", "ci/format.json"])
+            .format(job([LineRange(3, 5), LineRange(9, 9)], text: nine))
         #expect(runner.calls.count == 1)
-        #expect(runner.calls.first?.arguments
-                == ["format", "--offsets", "23:58", "--offsets", "95:106", "--configuration", "ci/format.json", "/work/My App/Sources/App/A.swift"])
+        #expect(runner.calls.first?.arguments == [
+            "format", "--offsets", "23:58", "--offsets", "95:106", "--configuration", "ci/format.json",
+            "/work/My App/Sources/App/A.swift",
+        ])
     }
 
     /// The offsets swift-format 6.4 works out for its own `--lines`: from the first byte of the first line to the byte
@@ -59,21 +65,26 @@ import XcdevTestSupport
 
     /// A file that does not parse: exit 1, nothing on stdout, and the reason on stderr with the file's full path.
     @Test func aFailedRunGivesNoTextAndTheFormattersOwnLines() async throws {
-        let said = "/work/My App/Sources/App/A.swift:2:10: error: expected ')' to end parameter clause\n\n/work/My App/Sources/App/A.swift:3:2: error: expected '}' to end struct\n"
+        let said = "/work/My App/Sources/App/A.swift:2:10: error: expected ')' to end parameter clause\n\n"
+            + "/work/My App/Sources/App/A.swift:3:2: error: expected '}' to end struct\n"
         runner.stub(["swift-format"], exitCode: 1, stdout: "let a=1\n", stderr: said)
         let answer = try await tool().format(job())
         #expect(answer.text == nil)
-        #expect(answer.said == ["/work/My App/Sources/App/A.swift:2:10: error: expected ')' to end parameter clause",
-                                "/work/My App/Sources/App/A.swift:3:2: error: expected '}' to end struct"])
+        #expect(answer.said == [
+            "/work/My App/Sources/App/A.swift:2:10: error: expected ')' to end parameter clause",
+            "/work/My App/Sources/App/A.swift:3:2: error: expected '}' to end struct",
+        ])
         #expect(answer.transcript.contains("\nexit 1\n/work/My App/Sources/App/A.swift:2:10: error:"))
         runner.stub(["swift-format"], exitCode: 64)
         #expect(try await tool().format(job()).said == ["exited with code 64 and said nothing"])
     }
 
     @Test func whatAFormatterSaysWhileItWorksIsKept() async throws {
-        runner.stub(["swift-format"], stdout: "let a = 1\n", stderr: "<unknown>: warning: Configuration contains an unrecognized rule: NoSuchRule\n")
+        runner.stub(["swift-format"], stdout: "let a = 1\n",
+                    stderr: "<unknown>: warning: Configuration contains an unrecognized rule: NoSuchRule\n")
         let answer = try await tool().format(job())
-        #expect(answer.text == "let a = 1\n" && answer.said == ["<unknown>: warning: Configuration contains an unrecognized rule: NoSuchRule"])
+        #expect(answer.text == "let a = 1\n"
+                && answer.said == ["<unknown>: warning: Configuration contains an unrecognized rule: NoSuchRule"])
     }
 
     /// swift-format exits 0 and prints nothing for a file its `.swift-format-ignore` names. That is not an empty file.
@@ -91,7 +102,9 @@ import XcdevTestSupport
     }
 
     @Test func outputThatIsNotTextIsNotUsed() async throws {
-        runner.stub(["swift-format"]) { _ in ProcessOutput(exitCode: 0, stdoutData: Data([0x6C, 0x65, 0x74, 0xE9, 0x0A]), stderrData: Data()) }
+        runner.stub(["swift-format"]) { _ in
+            ProcessOutput(exitCode: 0, stdoutData: Data([0x6C, 0x65, 0x74, 0xE9, 0x0A]), stderrData: Data())
+        }
         let answer = try await tool().format(job())
         #expect(answer.text == nil && answer.said == ["printed text that is not UTF-8"])
     }

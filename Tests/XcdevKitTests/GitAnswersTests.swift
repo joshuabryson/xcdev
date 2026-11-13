@@ -47,14 +47,17 @@ struct OwnedByAnotherUser: ProcessRunning {
         let refused = await #expect(throws: XcdError.self) {
             try await GitQuery(runner: OwnedByAnotherUser(), directory: project.root).commit("HEAD")
         }
-        #expect(refused?.code == .gitFailed && refused?.message == "git refuses this repository because another user owns it")
+        #expect(refused?.code == .gitFailed
+                && refused?.message == "git refuses this repository because another user owns it")
     }
 
     /// Only an exit 1 with nothing on stderr is git's "no": a git that exits 1 and says why has failed.
     @Test func anExit1WithAMessageIsAFailure() async {
         let fake = FakeProcessRunner()
         fake.stub(["git"], exitCode: 1, stderr: "error: could not read the index\n")
-        let error = await #expect(throws: XcdError.self) { try await GitQuery(runner: fake, directory: "/r").commit("HEAD") }
+        let error = await #expect(throws: XcdError.self) {
+            try await GitQuery(runner: fake, directory: "/r").commit("HEAD")
+        }
         #expect(error?.code == .gitFailed && error?.message == "git failed: could not read the index")
     }
 
@@ -83,9 +86,10 @@ struct OwnedByAnotherUser: ProcessRunning {
             try await BaseResolver(runner: SystemProcessRunner()).resolve(in: clone, flag: nil, recorded: nil)
         }
         #expect(error?.code == .usage)
-        #expect(error?.message == "HEAD and main have no commit in common in this shallow clone; its cut-off history may hide the one they share")
-        #expect(error?.next == "deepen the clone with `git fetch --unshallow` (or `git fetch --deepen=<n>`) and run the command again, "
-                    + "or pass --all to cover the whole project")
+        #expect(error?.message == "HEAD and main have no commit in common in this shallow clone; "
+                    + "its cut-off history may hide the one they share")
+        #expect(error?.next == "deepen the clone with `git fetch --unshallow` (or `git fetch --deepen=<n>`) "
+                    + "and run the command again, or pass --all to cover the whole project")
     }
 
     /// `wt create` reads the base before it makes anything, so a git that fails there leaves nothing behind.
@@ -96,7 +100,8 @@ struct OwnedByAnotherUser: ProcessRunning {
         let main = try await WorktreeService(runner: SystemProcessRunner(), globalPaths: home).open(from: project.root)
         let refused = OwnedByAnotherUser()
         let error = await #expect(throws: XcdError.self) {
-            _ = try await WorktreeService(runner: refused, globalPaths: home).createRecordingBase(name: "login", in: main)
+            _ = try await WorktreeService(runner: refused, globalPaths: home)
+                .createRecordingBase(name: "login", in: main)
         }
         #expect(error?.code == .gitFailed)
         #expect(!refused.calls.value.contains { $0.contains("worktree") })              // git was never asked to add it
@@ -113,8 +118,9 @@ struct OwnedByAnotherUser: ProcessRunning {
         let fake = FakeProcessRunner()
         let swiftlint = FakeSwiftLint()
         swiftlint.install(on: fake)
-        let linter = SwiftLintLinter(tool: SwiftLintTool(runner: RoutingRunner(fake: fake, realExecutables: ["git"]), executable: "/bin/swiftlint", args: []),
-                                     worktreeRoot: project.root, interrupts: Interrupts())
+        let tool = SwiftLintTool(runner: RoutingRunner(fake: fake, realExecutables: ["git"]),
+                                 executable: "/bin/swiftlint", args: [])
+        let linter = SwiftLintLinter(tool: tool, worktreeRoot: project.root, interrupts: Interrupts())
         let added = ScopedFile(path: "Sources/App/A.swift", basePath: "Sources/App/A.swift")   // not in the fork point
         let fork = try project.rev("main")
         #expect(try await linter.lint([added], against: fork).findings.count == 1)

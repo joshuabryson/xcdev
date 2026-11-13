@@ -22,28 +22,32 @@ struct AgentsInit: Sendable {
     var decision: InitDecision? {
         guard agents == nil, claude == nil else { return nil }
         return InitDecision(key: Self.key,
-                            ask: "Which files should tell agents to use xcd? Codex, Cursor, and most other agent tools read AGENTS.md. "
-                                + "Claude Code reads CLAUDE.md, and reads AGENTS.md only when there is no CLAUDE.md or CLAUDE.local.md "
-                                + "in the folder or above it.",
+                            ask: "Which files should tell agents to use xcd? Codex, Cursor, and most other agent tools "
+                                + "read AGENTS.md. Claude Code reads CLAUDE.md, and reads AGENTS.md only when there is "
+                                + "no CLAUDE.md or CLAUDE.local.md in the folder or above it.",
                             options: Self.options, recommended: "both",
-                            reason: "`both` puts the block in AGENTS.md and a CLAUDE.md that imports it, so every tool reads it once")
+                            reason: "`both` puts the block in AGENTS.md and a CLAUDE.md that imports it, so every tool "
+                                + "reads it once")
     }
 
     /// The option `answer` names, in any case, or the recommendation when there is none.
     static func chosen(_ answer: String?) throws -> String {
         let value = (answer ?? "both").trimmingCharacters(in: .whitespaces)
         guard let option = options.first(where: { $0.lowercased() == value.lowercased() }) else {
-            throw XcdError(.configInvalid, "'\(value)' is not an option for \(key)", next: "use one of: " + options.joined(separator: ", "))
+            throw XcdError(.configInvalid, "'\(value)' is not an option for \(key)",
+                           next: "use one of: " + options.joined(separator: ", "))
         }
         return option
     }
 
-    /// The option `answer` names, refused when it does not apply: only `none` applies to a project that has one of the files.
+    /// The option `answer` names, refused when it does not apply: only `none` applies to a project that has one of
+    /// the files.
     @discardableResult
     func check(answer: String?) throws -> String {
         let choice = try Self.chosen(answer)
         if answer != nil, choice != "none", let have = agents ?? claude {
-            throw XcdError(.usage, "agents=\(choice) applies only to a project with neither AGENTS.md nor CLAUDE.md, and this one has \(have)",
+            throw XcdError(.usage, "agents=\(choice) applies only to a project with neither AGENTS.md nor CLAUDE.md, "
+                                       + "and this one has \(have)",
                            next: "leave out agents to put xcd's block in the files it has, or use agents=none for none")
         }
         return choice
@@ -59,9 +63,13 @@ struct AgentsInit: Sendable {
             writeExisting(into: &result)
             return result
         }
-        if choice != "CLAUDE.md" { create(Self.agentsFile, AgentBlock.text + "\n", "created with xcd's block", into: &result) }
+        if choice != "CLAUDE.md" {
+            create(Self.agentsFile, AgentBlock.text + "\n", "created with xcd's block", into: &result)
+        }
         if choice == "both" { create("CLAUDE.md", "@AGENTS.md\n", "created, importing AGENTS.md", into: &result) }
-        if choice == "CLAUDE.md" { create("CLAUDE.md", AgentBlock.text + "\n", "created with xcd's block", into: &result) }
+        if choice == "CLAUDE.md" {
+            create("CLAUDE.md", AgentBlock.text + "\n", "created with xcd's block", into: &result)
+        }
         return result
     }
 
@@ -86,28 +94,31 @@ struct AgentsInit: Sendable {
         result.changed.append(file)
     }
 
-    /// Puts this xcd's block in `file`. A file it cannot read or write, a link out of the checkout, or a file whose begin
-    /// marker has no end, is left alone with a warning; one that mentions xcd outside the block gets a warning too.
+    /// Puts this xcd's block in `file`. A file it cannot read or write, a link out of the checkout, or a file whose
+    /// begin marker has no end, is left alone with a warning; one that mentions xcd outside the block gets a warning
+    /// too.
     func write(_ file: String, into result: inout AgentsInstall) {
         guard let source = AgentFile.read(root + "/" + file) else {
             return result.warnings.append("xcd could not read \(file) as UTF-8 text, so it left it alone")
         }
         guard let name = source.name(in: root) else {
-            return result.warnings.append("\(file) is a link to \(source.path), outside this checkout, so xcd left it alone: "
-                + "ask the user whether xcd's block belongs there")
+            return result.warnings.append("\(file) is a link to \(source.path), outside this checkout, so xcd left it "
+                + "alone: ask the user whether xcd's block belongs there")
         }
         guard let written = AgentBlock.written(into: source.text) else {
-            return result.warnings.append("\(name) has an xcd begin marker with no end marker after it, so xcd left it alone: fix the markers by hand")
+            return result.warnings.append("\(name) has an xcd begin marker with no end marker after it, "
+                + "so xcd left it alone: fix the markers by hand")
         }
         if AgentBlock.mentionsXcdOutside(source.text) {
-            result.warnings.append("\(name) also mentions xcd outside xcd's block: show the user those lines, and ask which to keep; "
-                + "the block now says what xcd needs agents to know")
+            result.warnings.append("\(name) also mentions xcd outside xcd's block: show the user those lines, "
+                + "and ask which to keep; the block now says what xcd needs agents to know")
         }
         guard written != source.text else { return result.lines.append("\(name): xcd's block is current") }
         guard (try? source.write(written)) != nil else {
             return result.warnings.append("xcd could not write \(name), so it left it as it was")
         }
-        result.lines.append("\(name): " + (AgentBlock.find(in: source.text) == .none ? "added xcd's block" : "updated xcd's block"))
+        let verb = AgentBlock.find(in: source.text) == .none ? "added xcd's block" : "updated xcd's block"
+        result.lines.append("\(name): " + verb)
         result.changed.append(name)
     }
 }
@@ -126,8 +137,10 @@ public struct AgentsReport: Reportable {
     public let agents: AgentsInstall
 
     public var text: String {
-        let lines = (agents.lines.isEmpty ? ["no file was given xcd's block"] : agents.lines) + agents.warnings.map { "warning: " + $0 }
-        return (lines + (agents.changed.isEmpty ? [] : ["commit " + Self.listed(agents.changed)])).joined(separator: "\n")
+        let lines = (agents.lines.isEmpty ? ["no file was given xcd's block"] : agents.lines)
+            + agents.warnings.map { "warning: " + $0 }
+        return (lines + (agents.changed.isEmpty ? [] : ["commit " + Self.listed(agents.changed)]))
+            .joined(separator: "\n")
     }
 
     /// "A", "A and B", or "A, B, and C".
@@ -167,6 +180,7 @@ struct AgentFile {
     /// written (the atomic rename would replace it all the same) throws.
     func write(_ text: String) throws {
         guard access(path, W_OK) == 0 else { throw CocoaError(.fileWriteNoPermission) }
-        try (byteOrderMark ? Self.mark + Data(text.utf8) : Data(text.utf8)).write(to: URL(fileURLWithPath: path), options: .atomic)
+        let data = byteOrderMark ? Self.mark + Data(text.utf8) : Data(text.utf8)
+        try data.write(to: URL(fileURLWithPath: path), options: .atomic)
     }
 }

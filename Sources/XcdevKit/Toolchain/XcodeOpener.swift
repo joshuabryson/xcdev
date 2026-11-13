@@ -21,7 +21,8 @@ public struct XcodeOpener: Sendable {
         let invocation = Invocation("/usr/bin/open", ["-a", xcode.path, container.fileToOpen],
                                     environment: ["DEVELOPER_DIR": xcode.developerDir])
         _ = try await runner.runChecked(invocation, next: "run \(invocation.commandLine) yourself")
-        return XcodeOpenReport(project: ctx.config.project, path: container.fileToOpen, xcode: xcode, worktree: ctx.state.name)
+        return XcodeOpenReport(project: ctx.config.project, path: container.fileToOpen, xcode: xcode,
+                               worktree: ctx.state.name)
     }
 }
 

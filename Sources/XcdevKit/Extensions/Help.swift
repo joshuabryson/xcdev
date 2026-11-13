@@ -43,16 +43,22 @@ public struct HelpReport: Reportable {
             let width = max(12, (items.map(\.0.count).max() ?? 0) + 2)
             return items.map { "  " + $0.0.padding(toLength: width, withPad: " ", startingAt: 0) + $0.1 }
         }
-        var lines = ["xcd \(version): one entry point for agents doing Apple-platform development.",
-                     "Details: `xcd help <command>`. Error codes: `xcd help errors`. Guides: `xcd guide <topic>`.",
-                     "", "commands:"]
+        var lines = [
+            "xcd \(version): one entry point for agents doing Apple-platform development.",
+            "Details: `xcd help <command>`. Error codes: `xcd help errors`. Guides: `xcd guide <topic>`.",
+            "", "commands:",
+        ]
         lines += rows(builtins.map { builtin in
-            (builtin.name, (builtin.aliases.isEmpty ? "" : "(alias: \(builtin.aliases.joined(separator: ", "))) ") + builtin.summary)
+            let alias = builtin.aliases.isEmpty ? "" : "(alias: \(builtin.aliases.joined(separator: ", "))) "
+            return (builtin.name, alias + builtin.summary)
         })
         lines.append("project commands (.xcdev.yml commands:):")
         lines += projectCommands.isEmpty
             ? ["  none" + (note == nil ? "; add them under `commands:` (see `xcd config explain commands`)" : "")]
-            : rows(projectCommands.map { ($0.name, ($0.summary ?? $0.run) + ($0.needs.isEmpty ? "" : "  needs=\($0.needs.joined(separator: ","))")) })
+            : rows(projectCommands.map { command in
+                let needs = command.needs.isEmpty ? "" : "  needs=\(command.needs.joined(separator: ","))"
+                return (command.name, (command.summary ?? command.run) + needs)
+            })
         lines.append(pluginsDescribed ? "plugins (xcd-<name> on PATH):"
                                       : "plugins (xcd-<name> on PATH; `xcd help` shows what each does):")
         lines += plugins.isEmpty ? ["  none"] : rows(plugins.map { plugin in
@@ -94,13 +100,16 @@ public struct HelpService: Sendable {
         do {
             if let config = try await ExternalCommands(services: services).projectConfig() {
                 commands = (config.commands ?? [:]).sorted { $0.key < $1.key }.map { name, spec in
-                    HelpReport.ProjectCommand(name: name, summary: spec.description, run: spec.run, needs: spec.needs ?? [])
+                    HelpReport.ProjectCommand(name: name, summary: spec.description, run: spec.run,
+                                              needs: spec.needs ?? [])
                 }
             } else {
-                note = "not inside a project with a .xcdev.yml, so no project commands are listed (set one up: `xcd guide setup`)"
+                note = "not inside a project with a .xcdev.yml, so no project commands are listed "
+                    + "(set one up: `xcd guide setup`)"
             }
         } catch let error as XcdError {
-            note = "project commands are unavailable: \(error.message) (\(error.code.rawValue)); \(error.next ?? "fix .xcdev.yml")"
+            note = "project commands are unavailable: \(error.message) (\(error.code.rawValue)); "
+                + "\(error.next ?? "fix .xcdev.yml")"
         } catch {
             note = "project commands are unavailable: \(error)"
         }
@@ -108,9 +117,12 @@ public struct HelpService: Sendable {
         let reserved = Set(builtins.flatMap { [$0.name] + $0.aliases }).union(commands.map(\.name))
         let reachable = found.filter { !reserved.contains($0.name) }
         let descriptions = describePlugins ? await PluginRunner(runner: services.runner).describe(reachable) : [:]
+        let entries = reachable.map {
+            HelpReport.PluginEntry(name: $0.name, path: $0.path, summary: descriptions[$0.name])
+        }
         return HelpReport(version: XcdevVersion.current, builtins: builtins, projectCommands: commands,
-                          plugins: reachable.map { HelpReport.PluginEntry(name: $0.name, path: $0.path, summary: descriptions[$0.name]) },
-                          guides: Guides.all.map(\.topic), note: note, pluginsDescribed: describePlugins)
+                          plugins: entries, guides: Guides.all.map(\.topic), note: note,
+                          pluginsDescribed: describePlugins)
     }
 
     /// Details of a project command or plugin named `name` (built-ins are the CLI's). Writes nothing.
@@ -119,22 +131,27 @@ public struct HelpService: Sendable {
         if let spec = config?.commands?[name] {
             var lines = ["xcd \(name) [args…]  (project command from .xcdev.yml)"]
             if let description = spec.description { lines.append(description) }
-            lines.append("runs: \(ProjectCommandRunner.script(spec.run))  (from the worktree root, with the XCD_* context variables)")
-            lines.append("needs: " + ((spec.needs ?? []).isEmpty ? "nothing" : (spec.needs ?? []).joined(separator: ", ")))
+            lines.append("runs: \(ProjectCommandRunner.script(spec.run))  "
+                             + "(from the worktree root, with the XCD_* context variables)")
+            let needs = spec.needs ?? []
+            lines.append("needs: " + (needs.isEmpty ? "nothing" : needs.joined(separator: ", ")))
             lines.append("timeout: " + DurationText.format(spec.timeoutDuration))
             return CommandHelpReport(kind: "project command", name: name, help: lines.joined(separator: "\n"))
         }
         if let plugin = PluginFinder(environment: services.environment).plugin(named: name) {
             let summary = await PluginRunner(runner: services.runner).describe([plugin])[name]
-            let help = ["xcd \(name) [args…]  (plugin: \(plugin.path))", summary ?? "(the plugin doesn't describe itself)",
-                        "its own help: `xcd \(name) --help`, if it has one"].joined(separator: "\n")
+            let help = [
+                "xcd \(name) [args…]  (plugin: \(plugin.path))", summary ?? "(the plugin doesn't describe itself)",
+                "its own help: `xcd \(name) --help`, if it has one",
+            ].joined(separator: "\n")
             return CommandHelpReport(kind: "plugin", name: name, help: help)
         }
         let known = builtins + ["errors"] + (config?.commands ?? [:]).keys.sorted()
             + PluginFinder(environment: services.environment).plugins().map(\.name)
         let close = Suggest.closest(to: name, in: known, limit: 3)
+        let suggestions = close.map { "`xcd help \($0)`" }.joined(separator: ", ")
         throw XcdError(.usage, "no command named '\(name)'",
                        next: close.isEmpty ? "run `xcd help` to see every command"
-                                           : "did you mean \(close.map { "`xcd help \($0)`" }.joined(separator: ", "))?")
+                                           : "did you mean \(suggestions)?")
     }
 }

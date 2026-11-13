@@ -5,7 +5,8 @@ extension DeviceProvisioner {
     public func bootReport(_ requested: String?, in ctx: inout WorktreeContext) async throws -> SimReport {
         let name = try deviceName(requested, config: ctx.config)
         let (device, retries) = try await boot(name, in: &ctx)
-        var report = SimReport(action: "booted", device: name, udid: device.udid, retries: retries, worktree: ctx.state.name)
+        var report = SimReport(action: "booted", device: name, udid: device.udid, retries: retries,
+                               worktree: ctx.state.name)
         report.idle = sessions?.leases.load(device.udid)?.idle
         return report
     }
@@ -48,8 +49,8 @@ extension DeviceProvisioner {
         }
     }
 
-    /// Shuts down every booted simulator clone of the worktree and ends each clone's session. Devices are listed sorted;
-    /// a Mac has no simulator and is left out.
+    /// Shuts down every booted simulator clone of the worktree and ends each clone's session. Devices are listed
+    /// sorted; a Mac has no simulator and is left out.
     public func shutdownAllReport(in ctx: WorktreeContext,
                                   detached: (any DetachedProcessLaunching)? = nil) async throws -> ShutdownAllReport {
         let catalog = try await simctl(for: ctx).catalog()
@@ -71,7 +72,8 @@ extension DeviceProvisioner {
             return .init(device: name, udid: device.udid, action: "not booted", retries: 0, notes: [])
         }
         let report = try await shutdownReport(name, in: ctx, detached: detached)
-        return .init(device: name, udid: device.udid, action: report.action, retries: report.retries, notes: report.notes)
+        return .init(device: name, udid: device.udid, action: report.action, retries: report.retries,
+                     notes: report.notes)
     }
 
     /// A clone about to be shut down or erased, with the notes from stopping what ran against it.
@@ -81,7 +83,8 @@ extension DeviceProvisioner {
         let notes: [String]
 
         func report(_ action: String, retries: Int, _ ctx: WorktreeContext) -> SimReport {
-            SimReport(action: action, device: name, udid: device.udid, retries: retries, worktree: ctx.state.name, notes: notes)
+            SimReport(action: action, device: name, udid: device.udid, retries: retries, worktree: ctx.state.name,
+                      notes: notes)
         }
     }
 

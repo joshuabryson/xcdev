@@ -43,7 +43,9 @@ public struct ChangedLines: Sendable {
     /// call binary change nothing that comes back: no lines around a change, none between two changes, renames
     /// followed, every file read as text, and no colour, outside diff program, or text conversion. Not covered: a
     /// clean filter that changes the number of lines (`filter.<name>.clean`), since git diffs the cleaned text.
-    static let options = ["diff", "-U0", "--inter-hunk-context=0", "-M", "--text", "--no-color", "--no-ext-diff", "--no-textconv"]
+    static let options = [
+        "diff", "-U0", "--inter-hunk-context=0", "-M", "--text", "--no-color", "--no-ext-diff", "--no-textconv",
+    ]
 
     /// git reads this after the command line, so it is set for the process, over the person's own.
     static let environment = ["GIT_DIFF_OPTS": "-u0"]
@@ -80,7 +82,9 @@ public struct ChangedLines: Sendable {
         let words = line.split(separator: " ")
         guard words.count >= 4, words[0] == "@@", words[3] == "@@", words[2].hasPrefix("+") else { return nil }
         let numbers = words[2].dropFirst().split(separator: ",").map { Int($0) }
-        guard let first = numbers.first ?? nil, let count = numbers.count > 1 ? numbers[1] : 1, count > 0 else { return nil }
+        guard let first = numbers.first ?? nil, let count = numbers.count > 1 ? numbers[1] : 1, count > 0 else {
+            return nil
+        }
         return LineRange(first, first + count - 1)
     }
 }

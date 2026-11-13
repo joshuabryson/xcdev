@@ -41,14 +41,15 @@ import XcdevTestSupport
         defer { project.remove() }
         let completions = completions(project)
         #expect(await completions.routes(["xcd", "open", ""], at: 2) == ["item", "settings/about"])
-        #expect(await completions.routes(["xcd", "open", "se"], at: 2) == ["item", "settings/about"])      // the shell narrows them
+        // The shell narrows them.
+        #expect(await completions.routes(["xcd", "open", "se"], at: 2) == ["item", "settings/about"])
         // Options and their values before the route are passed over.
-        #expect(await completions.routes(["xcd", "open", "--cold", "--device", "iphone", "--preset=onboarding", ""], at: 6)
-                == ["item", "settings/about"])
+        let options = ["xcd", "open", "--cold", "--device", "iphone", "--preset=onboarding", ""]
+        #expect(await completions.routes(options, at: 6) == ["item", "settings/about"])
         #expect(await completions.routes(["xcd", "open", "item", ""], at: 3).isEmpty)                     // a parameter
         #expect(await completions.routes(["xcd", "open", "--dry-run", "item", "id=1", ""], at: 5).isEmpty)
-        #expect(await completions.routes(["xcd", "open", "--device", ""], at: 3).isEmpty)                 // an option's value
-        #expect(await completions.routes(["xcd", "open"], at: 2) == ["item", "settings/about"])           // nothing typed yet
+        #expect(await completions.routes(["xcd", "open", "--device", ""], at: 3).isEmpty)  // an option's value
+        #expect(await completions.routes(["xcd", "open"], at: 2) == ["item", "settings/about"])  // nothing typed yet
     }
 
     @Test func includesTheLocalConfig() async throws {

@@ -17,8 +17,9 @@ final class MacClipWriter {
         self.width = max(2, width & ~1)
         self.height = max(2, height & ~1)
         writer = try AVAssetWriter(outputURL: URL(fileURLWithPath: path), fileType: .mp4)
-        input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264,
-                                                                      AVVideoWidthKey: self.width, AVVideoHeightKey: self.height])
+        input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: self.width, AVVideoHeightKey: self.height,
+        ])
         input.expectsMediaDataInRealTime = true
         adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
@@ -38,9 +39,13 @@ final class MacClipWriter {
             try? await Task.sleep(for: .milliseconds(5))
             tries += 1
         }
-        guard writer.status == .writing, input.isReadyForMoreMediaData else { throw failure("the video encoder did not take the frame") }
+        guard writer.status == .writing, input.isReadyForMoreMediaData else {
+            throw failure("the video encoder did not take the frame")
+        }
         let buffer = try pixels(of: image)
-        guard adaptor.append(buffer, withPresentationTime: Self.time(seconds)) else { throw failure("could not add a frame to the video") }
+        guard adaptor.append(buffer, withPresentationTime: Self.time(seconds)) else {
+            throw failure("could not add a frame to the video")
+        }
     }
 
     /// Ends the clip at `seconds`, after its last frame, and writes the file out.
@@ -54,13 +59,15 @@ final class MacClipWriter {
     /// The image drawn into a buffer from the adaptor's pool, scaled to the clip's size.
     func pixels(of image: CGImage) throws -> CVPixelBuffer {
         var made: CVPixelBuffer?
-        guard let pool = adaptor.pixelBufferPool, CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made) == kCVReturnSuccess,
+        guard let pool = adaptor.pixelBufferPool,
+              CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made) == kCVReturnSuccess,
               let buffer = made else { throw failure("could not get a frame buffer") }
         CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-        let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height, bitsPerComponent: 8,
-                                bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(),
-                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        let bitmapInfo = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height,
+                                bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: bitmapInfo)
         guard let context else { throw failure("could not draw a frame") }
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         return buffer

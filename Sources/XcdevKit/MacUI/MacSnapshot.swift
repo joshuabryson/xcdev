@@ -6,7 +6,8 @@ public struct MacScene {
     public var root: SnapshotNode
     public var windows: [AXElement]
     public var mainWindow: AXElement?
-    /// The main window's title, for the tree header: the window itself is a structural node the default tree leaves out.
+    /// The main window's title, for the tree header: the window itself is a structural node the default tree leaves
+    /// out.
     public var mainTitle: String
     public var hidden: Bool
     /// Whether the depth or node cap cut the tree short.
@@ -60,14 +61,16 @@ public struct MacSnapshot {
         let size = try main.flatMap { try api.rect(of: $0) } ?? ScreenRect(x: 0, y: 0, w: 0, h: 0)
         let title = try main.flatMap { try api.string(kAXTitleAttribute, of: $0) } ?? ""
         let root = SnapshotNode(elementType: 2, identifier: "", label: "", value: nil, placeholder: nil,
-                                frame: ScreenRect(x: 0, y: 0, w: size.w, h: size.h), enabled: true, selected: false, children: children,
-                                handle: String(app.token))
+                                frame: ScreenRect(x: 0, y: 0, w: size.w, h: size.h), enabled: true, selected: false,
+                                children: children, handle: String(app.token))
         return MacScene(root: root, windows: windows, mainWindow: main, mainTitle: title,
                         hidden: try api.bool(kAXHiddenAttribute, of: app) ?? false, capped: walk.capped)
     }
 
-    /// The root's children: each window or menu walked with frames from the origin `origin` gives it, until the node cap.
-    func topNodes(_ elements: [AXElement], walk: Walk, origin: (AXElement) throws -> ScreenPoint) throws -> [SnapshotNode] {
+    /// The root's children: each window or menu walked with frames from the origin `origin` gives it, until the node
+    /// cap.
+    func topNodes(_ elements: [AXElement], walk: Walk,
+                  origin: (AXElement) throws -> ScreenPoint) throws -> [SnapshotNode] {
         var nodes: [SnapshotNode] = []
         for element in elements {
             guard walk.admitsAnother() else { break }
@@ -93,7 +96,9 @@ public struct MacSnapshot {
     /// The title and frame of the window `read(app:)` calls main, without walking the tree, or nil when the app has no
     /// window: a screenshot or a recording takes the window ScreenCaptureKit lists there (`WindowCandidate.pick`).
     public func mainWindowKey(app: AXElement) throws -> WindowKey? {
-        try mainWindow(of: app, windows: windows(of: app)).map { WindowKey(title: try api.string(kAXTitleAttribute, of: $0) ?? "", frame: try api.rect(of: $0)) }
+        try mainWindow(of: app, windows: windows(of: app)).map {
+            WindowKey(title: try api.string(kAXTitleAttribute, of: $0) ?? "", frame: try api.rect(of: $0))
+        }
     }
 
     /// `AXWindows`, without the application itself, which a locked screen lists there.
@@ -105,7 +110,8 @@ public struct MacSnapshot {
     /// `AXMainWindow` while the controls stay in the other. So: `AXMainWindow` when it holds anything, else
     /// the first window that does, else `AXMainWindow`, else the first window.
     func mainWindow(of app: AXElement, windows: [AXElement]) throws -> AXElement? {
-        let named = try api.element(kAXMainWindowAttribute, of: app).flatMap { $0 == app ? nil : $0 }    // a locked screen's answer
+        // The application itself is a locked screen's answer.
+        let named = try api.element(kAXMainWindowAttribute, of: app).flatMap { $0 == app ? nil : $0 }
         if let named, try holdsContent(named, app: app) { return named }
         return try windows.first { try holdsContent($0, app: app) } ?? named ?? windows.first
     }
@@ -145,7 +151,9 @@ public struct MacSnapshot {
 
     /// The application's own children that are menus: not its windows, not its menu bar, and not one that went away.
     func menus(of app: AXElement) throws -> [AXElement] {
-        try api.elements(kAXChildrenAttribute, of: app).filter { child in try surviving { try api.string(kAXRoleAttribute, of: child) } == "AXMenu" }
+        try api.elements(kAXChildrenAttribute, of: app).filter { child in
+            try surviving { try api.string(kAXRoleAttribute, of: child) } == "AXMenu"
+        }
     }
 
     /// The element as a node, with its children; nil for a menu bar, which is `ui menu`'s and never the tree's.
@@ -155,15 +163,18 @@ public struct MacSnapshot {
         walk.nodes += 1
         walk.path.insert(element)
         defer { walk.path.remove(element) }
-        let type = MacRoles.elementType(role: role, subrole: try api.string(kAXSubroleAttribute, of: element), parentType: parentType)
+        let type = MacRoles.elementType(role: role, subrole: try api.string(kAXSubroleAttribute, of: element),
+                                        parentType: parentType)
         let value = try api.string(kAXValueAttribute, of: element)
         let children = try children(of: element, depth: depth, type: type, walk: walk)
         return SnapshotNode(elementType: type, identifier: try api.string(kAXIdentifierAttribute, of: element) ?? "",
                             label: try label(of: element, type: type, value: value), value: value,
-                            placeholder: try api.string(kAXPlaceholderValueAttribute, of: element), frame: try frame(of: element, in: walk),
+                            placeholder: try api.string(kAXPlaceholderValueAttribute, of: element),
+                            frame: try frame(of: element, in: walk),
                             enabled: try api.bool(kAXEnabledAttribute, of: element) ?? true,
                             selected: try api.bool(kAXSelectedAttribute, of: element) ?? false, children: children,
-                            focused: try api.bool(kAXFocusedAttribute, of: element) ?? false, handle: String(element.token))
+                            focused: try api.bool(kAXFocusedAttribute, of: element) ?? false,
+                            handle: String(element.token))
     }
 
     /// The element's children, until the depth or the node cap; any child left out marks the walk capped. A child that
@@ -178,20 +189,26 @@ public struct MacSnapshot {
         var children: [SnapshotNode] = []
         for child in elements {
             guard walk.admitsAnother() else { break }
-            if let node = try surviving({ try node(child, depth: depth + 1, parentType: type, walk: walk) }) { children.append(node) }
+            if let node = try surviving({ try node(child, depth: depth + 1, parentType: type, walk: walk) }) {
+                children.append(node)
+            }
         }
         return children
     }
 
     func label(of element: AXElement, type: Int, value: String?) throws -> String {
         if let title = try api.string(kAXTitleAttribute, of: element), !title.isEmpty { return title }
-        if let description = try api.string(kAXDescriptionAttribute, of: element), !description.isEmpty { return description }
+        if let description = try api.string(kAXDescriptionAttribute, of: element), !description.isEmpty {
+            return description
+        }
         return type == 48 ? (value ?? "") : ""
     }
 
     /// The element's frame in its window's coordinates; a frame the app does not give is empty at the origin.
     func frame(of element: AXElement, in walk: Walk) throws -> ScreenRect {
-        guard let rect = try api.rect(of: element), rect.w > 0, rect.h > 0 else { return ScreenRect(x: 0, y: 0, w: 0, h: 0) }
+        guard let rect = try api.rect(of: element), rect.w > 0, rect.h > 0 else {
+            return ScreenRect(x: 0, y: 0, w: 0, h: 0)
+        }
         return ScreenRect(x: rect.x - walk.origin.x, y: rect.y - walk.origin.y, w: rect.w, h: rect.h)
     }
 }

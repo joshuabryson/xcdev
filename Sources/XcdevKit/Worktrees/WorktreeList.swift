@@ -17,14 +17,16 @@ extension WorktreeService {
         if loaded.contains(where: { !($0.state?.devices.isEmpty ?? true) }) {
             catalog = try? await SimctlClient(runner: runner, developerDir: nil).catalog()
         }
-        let sizes = await DiskUsage(runner: runner).bytes(of: loaded.filter(\.exists).map { WorktreePaths(root: $0.entry.path).stateDirectory })
+        let stateDirectories = loaded.filter(\.exists).map { WorktreePaths(root: $0.entry.path).stateDirectory }
+        let sizes = await DiskUsage(runner: runner).bytes(of: stateDirectories)
         return loaded.map { listed in
             let devices = (listed.state?.devices ?? [:]).sorted { $0.key < $1.key }.map { name, device in
                 let simState = catalog.map { $0.device(udid: device.udid)?.state ?? "gone" } ?? "unknown"
                 return WorktreeListItem.Device(name: name, udid: device.udid, state: simState)
             }
             let entry = listed.entry
-            let status: WorktreeListItem.Status = !listed.exists ? .missing : entry.status == .ready ? .ready : .incomplete
+            let status: WorktreeListItem.Status = !listed.exists
+                ? .missing : entry.status == .ready ? .ready : .incomplete
             return WorktreeListItem(entry: entry, status: status, branch: listed.state?.branch, devices: devices,
                                     diskBytes: sizes[WorktreePaths(root: entry.path).stateDirectory])
         }

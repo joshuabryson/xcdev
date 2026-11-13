@@ -7,7 +7,8 @@ import XcdevTestSupport
 /// search `.xcdev/` costs its minutes. So the commands that build say so in their reports.
 @Suite struct SetupNotesTests {
     static let note = ".swiftlint.yml doesn't exclude .xcdev/, so SwiftLint searches xcd's build folder on every run, "
-        + "which can add minutes to a build; run `xcd doctor --fix`, or add `.xcdev` to the `excluded` list in .swiftlint.yml"
+        + "which can add minutes to a build; run `xcd doctor --fix`, "
+        + "or add `.xcdev` to the `excluded` list in .swiftlint.yml"
 
     /// Writes a .swiftlint.yml in the worktree, which doesn't exist before its context is made.
     func lint(_ yaml: String, in worktree: FakeWorktree) throws {
@@ -25,11 +26,12 @@ import XcdevTestSupport
         var ctx = try builds.context()
 
         let report = try await builds.service().buildNotingSetup(BuildOptions(), in: &ctx)
-        #expect(report.succeeded && report.notes.last == Self.note)                    // after what the build itself notes
+        #expect(report.succeeded && report.notes.last == Self.note)  // after what the build itself notes
         let lines = report.text.components(separatedBy: "\n")
         #expect(lines.dropLast().last == "note: " + Self.note && lines.last?.hasPrefix("log: ") == true)
         // The file is the project's: a build says what it found and leaves the edit to `init` and `doctor`.
-        #expect(try String(contentsOfFile: builds.worktree.root + "/.swiftlint.yml", encoding: .utf8) == "excluded:\n  - Pods\n")
+        #expect(try String(contentsOfFile: builds.worktree.root + "/.swiftlint.yml", encoding: .utf8)
+                == "excluded:\n  - Pods\n")
 
         try lint("excluded:\n  - Pods\n  - .xcdev\n", in: builds.worktree)
         let after = try await builds.service().buildNotingSetup(BuildOptions(), in: &ctx)
@@ -40,7 +42,8 @@ import XcdevTestSupport
         let builds = BuildServiceTests()
         defer { builds.worktree.remove() }
         let (_, xcodebuild) = try builds.setUp()
-        xcodebuild.onRun(.init(exitCode: 65, log: "** BUILD FAILED **\n", buildResults: Fixture.string("build-results-failed.json")))
+        xcodebuild.onRun(.init(exitCode: 65, log: "** BUILD FAILED **\n",
+                               buildResults: Fixture.string("build-results-failed.json")))
         try lint("disabled_rules:\n  - todo\n", in: builds.worktree)
         var ctx = try builds.context()
         let report = try await builds.service().buildNotingSetup(BuildOptions(), in: &ctx)
@@ -70,7 +73,8 @@ import XcdevTestSupport
         let lines = report.text.components(separatedBy: "\n")
         #expect(lines.first?.hasPrefix("build succeeded  scheme=App") == true)
         let note = try #require(lines.firstIndex(of: "note: " + Self.note))
-        #expect(lines.prefix(note).allSatisfy { !$0.hasPrefix("launched ") })        // under the build line, before the launch
+        // Under the build line, before the launch.
+        #expect(lines.prefix(note).allSatisfy { !$0.hasPrefix("launched ") })
     }
 
     @Test func aTestRunNotesItWithItsOtherNotes() async throws {

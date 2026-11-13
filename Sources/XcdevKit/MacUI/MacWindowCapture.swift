@@ -53,8 +53,11 @@ struct WindowCandidate: Equatable {
     /// ("Today"). Of several there, the one with the main window's title, else the first. With none there, or no
     /// place to look, the title decides (`titled`).
     static func pick(_ candidates: [WindowCandidate], key: WindowKey) -> CapturedWindow? {
-        let placed = candidates.filter { candidate in key.frame.map { candidate.window.frame.isSamePlace(as: $0) } ?? false }
-        return (placed.first { $0.window.title == key.title } ?? placed.first)?.window ?? titled(candidates, title: key.title)
+        let placed = candidates.filter { candidate in
+            key.frame.map { candidate.window.frame.isSamePlace(as: $0) } ?? false
+        }
+        let match = placed.first { $0.window.title == key.title } ?? placed.first
+        return match?.window ?? titled(candidates, title: key.title)
     }
 
     /// The window with the main window's title; of several, the largest at layer 0; of equals, the first. When an app
@@ -63,7 +66,9 @@ struct WindowCandidate: Equatable {
         let titled = candidates.filter { $0.window.title == title }
         let normal = titled.filter { $0.layer == 0 }
         // `max(by:)` keeps the first of equal maxima.
-        return (normal.isEmpty ? titled : normal).max { $0.window.frame.w * $0.window.frame.h < $1.window.frame.w * $1.window.frame.h }?.window
+        return (normal.isEmpty ? titled : normal).max {
+            $0.window.frame.w * $0.window.frame.h < $1.window.frame.w * $1.window.frame.h
+        }?.window
     }
 }
 
@@ -80,7 +85,8 @@ public struct ScreenCaptureKitCapture: WindowCapturing {
     /// Every window, on screen or not: a hidden app's window is off screen and still captures in full.
     static func windows() async throws -> [SCWindow] {
         // ScreenCaptureKit aborts a process that has not connected to the window server yet ("Assertion failed:
-        // (did_initialize), function CGS_REQUIRE_INIT", measured in `xcd _record-window`); asking for a display connects it.
+        // (did_initialize), function CGS_REQUIRE_INIT", measured in `xcd _record-window`); asking for a display
+        // connects it.
         _ = CGMainDisplayID()
         do {
             return try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false).windows
@@ -91,10 +97,12 @@ public struct ScreenCaptureKitCapture: WindowCapturing {
     }
 
     public func mainWindow(pid: Int32, key: WindowKey) async throws -> CapturedWindow? {
-        let candidates = try await Self.windows().filter { $0.owningApplication?.processID == pid && $0.frame.width > 1 }.map { window in
-            WindowCandidate(window: CapturedWindow(id: window.windowID, title: window.title ?? "",
-                                                   frame: ScreenRect(x: window.frame.minX, y: window.frame.minY, w: window.frame.width, h: window.frame.height)),
-                            layer: window.windowLayer)
+        let listed = try await Self.windows().filter { $0.owningApplication?.processID == pid && $0.frame.width > 1 }
+        let candidates = listed.map { window in
+            let frame = ScreenRect(x: window.frame.minX, y: window.frame.minY, w: window.frame.width,
+                                   h: window.frame.height)
+            return WindowCandidate(window: CapturedWindow(id: window.windowID, title: window.title ?? "", frame: frame),
+                                   layer: window.windowLayer)
         }
         return WindowCandidate.pick(candidates, key: key)
     }
@@ -106,10 +114,12 @@ public struct ScreenCaptureKitCapture: WindowCapturing {
         let scale = SystemAccessibility().screenScale(containing: window.frame)
         let image: CGImage
         do {
-            image = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: target),
-                                                               configuration: Self.configuration(width: window.frame.w, height: window.frame.h, scale: scale))
+            let filter = SCContentFilter(desktopIndependentWindow: target)
+            let configuration = Self.configuration(width: window.frame.w, height: window.frame.h, scale: scale)
+            image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
         } catch {
-            throw XcdError(.runnerFailed, "ScreenCaptureKit could not capture the window: \(error.localizedDescription)",
+            throw XcdError(.runnerFailed,
+                           "ScreenCaptureKit could not capture the window: \(error.localizedDescription)",
                            next: "run `xcd ui tree` to check the app, then retry; `xcd doctor` if it keeps failing")
         }
         guard let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
@@ -120,7 +130,8 @@ public struct ScreenCaptureKitCapture: WindowCapturing {
         return ScreenshotInfo(width: image.width, height: image.height, scale: scale)
     }
 
-    /// A window of `width` by `height` points at `scale` pixels per point, without the pointer: for a still or a recording.
+    /// A window of `width` by `height` points at `scale` pixels per point, without the pointer: for a still or a
+    /// recording.
     static func configuration(width: Double, height: Double, scale: Double) -> SCStreamConfiguration {
         let configuration = SCStreamConfiguration()
         configuration.width = Int(width * scale)

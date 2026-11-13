@@ -7,7 +7,8 @@ import Synchronization
 ///
 /// The clip is made of stills, up to five a second. ScreenCaptureKit suspends an `SCStream` of a window that is not on
 /// screen and delivers it no frames, whatever the filter or configuration (measured 2026-10-20 on a hidden app), while
-/// a still of the same window comes in full; stills are the one route that works visible, covered, hidden, and minimized.
+/// a still of the same window comes in full; stills are the one route that works visible, covered, hidden, and
+/// minimized.
 public enum MacWindowRecorder {
     /// The subcommand's name: the argument that identifies the recorder, so a reused pid is never taken for it.
     public static let marker = "_record-window"
@@ -38,7 +39,8 @@ public enum MacWindowRecorder {
     public static func record(windowID: UInt32, to path: String, scale: Double) async throws {
         let window = try await window(windowID)
         let filter = SCContentFilter(desktopIndependentWindow: window)
-        let configuration = ScreenCaptureKitCapture.configuration(width: window.frame.width, height: window.frame.height, scale: scale)
+        let configuration = ScreenCaptureKitCapture.configuration(width: window.frame.width,
+                                                                  height: window.frame.height, scale: scale)
         let stop = Flag()
         let sources = listen([SIGINT, SIGTERM], firing: stop)
         defer { sources.forEach { $0.cancel() } }
@@ -46,7 +48,8 @@ public enum MacWindowRecorder {
             do {
                 return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
             } catch {
-                throw XcdError(.runnerFailed, "could not take a still of window \(windowID): \(error.localizedDescription)",
+                throw XcdError(.runnerFailed,
+                               "could not take a still of window \(windowID): \(error.localizedDescription)",
                                next: "check the app with `xcd ui tree`, then start the recording again")
             }
         }
@@ -80,13 +83,15 @@ public enum MacWindowRecorder {
 
     /// The error of a recording that ended before it was stopped; the file holds what came before.
     static func ended(by failure: any Error) -> XcdError {
-        XcdError(.runnerFailed, "the recording ended early: \((failure as? XcdError)?.message ?? failure.localizedDescription)",
+        XcdError(.runnerFailed,
+                 "the recording ended early: \((failure as? XcdError)?.message ?? failure.localizedDescription)",
                  next: "the video keeps what was recorded until then; check the app with `xcd ui tree`")
     }
 
     static func window(_ id: UInt32) async throws -> SCWindow {
         guard let window = try await ScreenCaptureKitCapture.windows().first(where: { $0.windowID == id }) else {
-            throw XcdError(.elementNotFound, "no window \(id) to record", next: "run `xcd ui tree`, then start the recording again")
+            throw XcdError(.elementNotFound, "no window \(id) to record",
+                           next: "run `xcd ui tree`, then start the recording again")
         }
         return window
     }

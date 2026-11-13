@@ -18,10 +18,12 @@ struct QualityInit: Sendable {
         let tools = LintConfig.Tool.allCases.map(\.rawValue)
         let question = found
             ? "This project has a \(SwiftLintConfig.fileName). Should `xcd lint` run SwiftLint?"
-            : "No linter is set up in this project. Should `xcd lint` run SwiftLint? It would use SwiftLint's default rules "
-                + "until the project adds a \(SwiftLintConfig.fileName)."
-        return InitDecision(key: Self.lintKey, ask: question + " " + (await installed("SwiftLint", LintService.swiftLint, asking: "version", in: root)),
-                            options: found ? tools : tools.reversed(), recommended: (found ? LintConfig.Tool.swiftlint : .off).rawValue,
+            : "No linter is set up in this project. Should `xcd lint` run SwiftLint? It would use SwiftLint's default "
+                + "rules until the project adds a \(SwiftLintConfig.fileName)."
+        let install = await installed("SwiftLint", LintService.swiftLint, asking: "version", in: root)
+        return InitDecision(key: Self.lintKey, ask: question + " " + install,
+                            options: found ? tools : tools.reversed(),
+                            recommended: (found ? LintConfig.Tool.swiftlint : .off).rawValue,
                             reason: "the project has \(found ? "a" : "no") \(SwiftLintConfig.fileName)")
     }
 
@@ -31,33 +33,42 @@ struct QualityInit: Sendable {
     /// `developerDir` is the Xcode whose swift-format would run.
     func formatDecision(in root: String, developerDir: String?) async -> InitDecision {
         let found = QualityDetection.formatters(configuredIn: root)
-        let apple = await aboutAppleSwiftFormat(in: root, developerDir: developerDir, hasConfig: found.contains(.appleSwiftFormat))
+        let apple = await aboutAppleSwiftFormat(in: root, developerDir: developerDir,
+                                                hasConfig: found.contains(.appleSwiftFormat))
         let nick = await installed("SwiftFormat", FormatterKind.swiftFormat.rawValue, asking: "--version", in: root)
-            + (found.contains(.swiftFormat) ? "" : " It would use its default rules until the project adds a .swiftformat file.")
+            + (found.contains(.swiftFormat) ? ""
+                : " It would use its default rules until the project adds a .swiftformat file.")
         let none = FormatReport.noTool
         guard let only = found.first, found.count == 1 else {
             let both = !found.isEmpty
             let order = both ? [FormatterKind.swiftFormat, .appleSwiftFormat] : [.appleSwiftFormat, .swiftFormat]
-            let question = both ? "This project has a .swiftformat and a .swift-format. Which formatter should `xcd format` run?"
-                                : "No formatter is set up in this project. Do you want one?"
-            return InitDecision(key: Self.formatKey, ask: [question, both ? nick : apple, both ? apple : nick].joined(separator: " "),
+            let question = both
+                ? "This project has a .swiftformat and a .swift-format. Which formatter should `xcd format` run?"
+                : "No formatter is set up in this project. Do you want one?"
+            return InitDecision(key: Self.formatKey,
+                                ask: [question, both ? nick : apple, both ? apple : nick].joined(separator: " "),
                                 options: [none] + order.map(\.rawValue), recommended: none,
-                                reason: both ? "the project has both files, so xcd can't tell which formatter it uses" : "the project has no formatter config")
+                                reason: both ? "the project has both files, so xcd can't tell which formatter it uses"
+                                    : "the project has no formatter config")
         }
         let other = only == .swiftFormat ? FormatterKind.appleSwiftFormat : .swiftFormat
         let name = only == .swiftFormat ? "SwiftFormat" : "Xcode's swift-format"
-        return InitDecision(key: Self.formatKey, ask: "This project has a \(only.configFile). Should `xcd format` run \(name)? " + (only == .swiftFormat ? nick : apple),
-                            options: [only.rawValue, none, other.rawValue], recommended: only.rawValue, reason: "the project has a \(only.configFile)")
+        let ask = "This project has a \(only.configFile). Should `xcd format` run \(name)? "
+            + (only == .swiftFormat ? nick : apple)
+        return InitDecision(key: Self.formatKey, ask: ask, options: [only.rawValue, none, other.rawValue],
+                            recommended: only.rawValue, reason: "the project has a \(only.configFile)")
     }
 
     /// What a person needs to know about Apple's swift-format: that it comes with Xcode, and what it does with no
     /// config file of its own.
     func aboutAppleSwiftFormat(in root: String, developerDir: String?, hasConfig: Bool) async -> String {
         let place = FormatterLocator(tools: locator, runner: runner)
-        guard await place.locate(.appleSwiftFormat, path: nil, worktreeRoot: root, developerDir: developerDir) != nil else {
+        guard await place.locate(.appleSwiftFormat, path: nil, worktreeRoot: root,
+                                 developerDir: developerDir) != nil else {
             return "The selected Xcode has no swift-format."
         }
-        return "Xcode's swift-format needs no install" + (hasConfig ? "." : " and indents with 2 spaces unless you add a .swift-format file.")
+        return "Xcode's swift-format needs no install"
+            + (hasConfig ? "." : " and indents with 2 spaces unless you add a .swift-format file.")
     }
 
     /// Whether the tool named `title`, whose command is `command`, is on this Mac, with its version when it gives
@@ -67,7 +78,9 @@ struct QualityInit: Sendable {
             return "\(title) is not installed on this Mac; `brew install \(command)` installs it."
         }
         let answer = try? await runner.run(Invocation(executable, [asking]))
-        let version = answer.flatMap { $0.succeeded ? $0.stdoutString.trimmingCharacters(in: .whitespacesAndNewlines) : nil } ?? ""
+        let version = answer.flatMap {
+            $0.succeeded ? $0.stdoutString.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        } ?? ""
         return "\(title) \(version.isEmpty ? "" : version + " ")is installed on this Mac."
     }
 
@@ -89,7 +102,8 @@ struct QualityInit: Sendable {
         do {
             _ = try ConfigLoader.parse(main: yaml)
         } catch {
-            throw XcdError(.internalError, "xcd init generated an invalid .xcdev.yml", next: "this is a bug in xcd; please report it",
+            throw XcdError(.internalError, "xcd init generated an invalid .xcdev.yml",
+                           next: "this is a bug in xcd; please report it",
                            details: ["\(error)"] + yaml.split(separator: "\n").map(String.init))
         }
         return GeneratedConfig(yaml: yaml, summary: generated.summary + ["lint: \(lint)", "format: \(format)"])
@@ -100,10 +114,12 @@ struct QualityInit: Sendable {
         guard let config else { return [] }
         var warnings: [String] = []
         if config.lintSetup == .absent {
-            warnings.append("`xcd lint` is not set up: " + (LintService.notConfigured(hasConfigFile: QualityDetection.lintConfigFile(in: root) != nil).next ?? ""))
+            let next = LintService.notConfigured(hasConfigFile: QualityDetection.lintConfigFile(in: root) != nil).next
+            warnings.append("`xcd lint` is not set up: " + (next ?? ""))
         }
         if config.formatSetup == .absent {
-            warnings.append("`xcd format` is not set up: " + (FormatService.notConfigured(QualityDetection.formatters(configuredIn: root)).next ?? ""))
+            let next = FormatService.notConfigured(QualityDetection.formatters(configuredIn: root)).next
+            warnings.append("`xcd format` is not set up: " + (next ?? ""))
         }
         return warnings
     }
@@ -112,7 +128,7 @@ struct QualityInit: Sendable {
 extension InitPlan {
     /// The plan with one more choice, asked last.
     func adding(_ choice: InitDecision) -> InitPlan {
-        InitPlan(detected: detected, xcodes: xcodes, selectedXcode: selectedXcode, primary: primary, choices: choices + [choice],
-                 notes: notes)
+        InitPlan(detected: detected, xcodes: xcodes, selectedXcode: selectedXcode, primary: primary,
+                 choices: choices + [choice], notes: notes)
     }
 }

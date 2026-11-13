@@ -6,7 +6,8 @@ public enum MacIsolationRefusal {
     public static func check(_ facts: MacBundleFacts, device: String) throws {
         guard let reason = reason(facts) else { return }
         throw XcdError(.configInvalid, reason,
-                       next: "set devices.\(device).isolation: shared in .xcdev.yml, or remove the key; every worktree's copy then shares the app's data")
+                       next: "set devices.\(device).isolation: shared in .xcdev.yml, or remove the key; "
+                           + "every worktree's copy then shares the app's data")
     }
 
     /// The first refusal in a fixed order, or nil when the bundle can be copied.

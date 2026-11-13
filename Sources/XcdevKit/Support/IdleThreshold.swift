@@ -16,7 +16,8 @@ public enum IdleThreshold {
     public static func option(_ text: String?) throws -> Int? {
         guard let text else { return nil }
         guard let seconds = parse(text) else {
-            throw XcdError(.usage, "--idle \(text) is not a duration", next: "use a duration like 30s, 5m, or 1h, or off")
+            throw XcdError(.usage, "--idle \(text) is not a duration",
+                           next: "use a duration like 30s, 5m, or 1h, or off")
         }
         return seconds
     }

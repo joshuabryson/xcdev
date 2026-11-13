@@ -35,7 +35,8 @@ public struct SimctlClient: Sendable {
     /// Boots and waits until the device has finished booting. Returns how many transient-state retries happened.
     @discardableResult
     public func boot(udid: String) async throws -> Int {
-        let retries = try await retrying(["boot", udid], alreadyDone: "current state: Booted", timeout: Self.bootTimeout)
+        let retries = try await retrying(["boot", udid], alreadyDone: "current state: Booted",
+                                         timeout: Self.bootTimeout)
         try await runner.runChecked(simctl(["bootstatus", udid, "-b"], timeout: .seconds(300)),
                                     code: .simulatorFailed, next: "run `xcd doctor`")
         return retries
@@ -64,7 +65,8 @@ public struct SimctlClient: Sendable {
     }
 
     public func openSimulatorApp(udid: String) async throws {
-        try await runner.runChecked(Invocation("/usr/bin/open", ["-a", "Simulator", "--args", "-CurrentDeviceUDID", udid]))
+        try await runner.runChecked(Invocation("/usr/bin/open",
+                                               ["-a", "Simulator", "--args", "-CurrentDeviceUDID", udid]))
     }
 
     public func install(udid: String, appPath: String) async throws {
@@ -73,22 +75,25 @@ public struct SimctlClient: Sendable {
     }
 
     public func uninstall(udid: String, bundleId: String) async throws {
-        try await runner.runChecked(simctl(["uninstall", udid, bundleId]), code: .simulatorFailed, next: "run `xcd doctor`")
+        try await runner.runChecked(simctl(["uninstall", udid, bundleId]), code: .simulatorFailed,
+                                    next: "run `xcd doctor`")
     }
 
     /// Launches the app, replacing a running copy, and returns its (host) pid. stdout and stderr both go to
     /// `logFile`. `environment` reaches the app through simctl's SIMCTL_CHILD_ prefix.
     public func launch(udid: String, bundleId: String, arguments: [String], environment: [String: String],
                        logFile: String) async throws -> Int32 {
-        var invocation = simctl(["launch", "--terminate-running-process", "--stdout=\(logFile)", "--stderr=\(logFile)",
-                                 udid, bundleId] + arguments)
+        var invocation = simctl([
+            "launch", "--terminate-running-process", "--stdout=\(logFile)", "--stderr=\(logFile)", udid, bundleId,
+        ] + arguments)
         for (key, value) in AppEnvironment.captureOutput.merging(environment, uniquingKeysWith: { $1 }) {
             invocation.environment["SIMCTL_CHILD_" + key] = value
         }
         let out = try await runner.runChecked(invocation, code: .simulatorFailed,
                                               next: "install the app with `xcd install` (or use `xcd run`), then retry")
         let text = out.stdoutString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let last = text.split(separator: ":").last, let pid = Int32(last.trimmingCharacters(in: .whitespaces)) else {
+        guard let last = text.split(separator: ":").last,
+              let pid = Int32(last.trimmingCharacters(in: .whitespaces)) else {
             throw XcdError(.simulatorFailed, "could not read the pid from `simctl launch` output", details: [text])
         }
         return pid
@@ -99,7 +104,8 @@ public struct SimctlClient: Sendable {
         let invocation = simctl(["terminate", udid, bundleId])
         let out = try await runner.run(invocation)
         if out.succeeded { return true }
-        if out.stderrString.contains("found nothing to terminate") || out.stderrString.contains("current state: Shutdown") {
+        if out.stderrString.contains("found nothing to terminate")
+            || out.stderrString.contains("current state: Shutdown") {
             return false
         }
         throw XcdError.subprocess(invocation, out, code: .simulatorFailed, next: "run `xcd doctor`")
@@ -123,9 +129,12 @@ public struct SimctlClient: Sendable {
     /// success. The scheme is written exactly as the link spells it: the simulator compares it letter for letter
     /// (seen on iOS 27.0). The write takes effect at once and is safe to repeat.
     public func approveScheme(udid: String, scheme: String, bundleId: String) async throws {
-        try await runner.runChecked(simctl(["spawn", udid, "defaults", "write", Self.schemeApprovalDomain,
-                                            Self.schemeApprovalSender + scheme, "-string", bundleId]),
-                                    code: .simulatorFailed, next: "boot the simulator with `xcd sim boot`, then retry")
+        let invocation = simctl([
+            "spawn", udid, "defaults", "write", Self.schemeApprovalDomain,
+            Self.schemeApprovalSender + scheme, "-string", bundleId,
+        ])
+        try await runner.runChecked(invocation, code: .simulatorFailed,
+                                    next: "boot the simulator with `xcd sim boot`, then retry")
     }
 
     static let schemeApprovalDomain = "com.apple.launchservices.schemeapproval"
@@ -136,7 +145,9 @@ public struct SimctlClient: Sendable {
         .xcrun(["simctl"] + args, developerDir: developerDir, timeout: timeout)
     }
 
-    private static let transientStates = ["current state: Booting", "current state: Shutting Down", "current state: Creating"]
+    private static let transientStates = [
+        "current state: Booting", "current state: Shutting Down", "current state: Creating",
+    ]
 
     private func retrying(_ args: [String], alreadyDone: String, timeout: Duration = .seconds(60)) async throws -> Int {
         var retries = 0

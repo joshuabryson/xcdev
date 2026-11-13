@@ -6,36 +6,48 @@ import XcdevTestSupport
 @Suite struct WorktreeRemoveTests {
     let fake = FakeProcessRunner()
 
-    func setup() async throws -> (TempProject, WorktreeService, WorktreeContext, WorktreeState) {
+    /// A project, its worktree service, its main checkout, and the `feat` worktree made in it.
+    struct RemovalSetup {
+        let project: TempProject
+        let svc: WorktreeService
+        let main: WorktreeContext
+        let feat: WorktreeState
+    }
+
+    func setup() async throws -> RemovalSetup {
         let project = try TempProject.make(config: WorktreeServiceTests.config)
         let svc = WorktreeService(runner: RoutingRunner(fake: fake), globalPaths: GlobalPaths(base: project.home),
                                   detached: FakeDetachedProcesses())
         let main = try await svc.open(from: project.root)
         let (state, _) = try await svc.create(name: "feat", in: main)
-        return (project, svc, main, state)
+        return RemovalSetup(project: project, svc: svc, main: main, feat: state)
     }
 
-    /// `state` with an `iphone` clone recorded and saved to the worktree's state file.
-    func withIphone(_ state: WorktreeState, udid: String = "4CEABB59-81A5-4060-9573-99D2BA1BA97B") throws -> WorktreeState {
-        var state = state
+    /// Simulators from the simctl-list fixture, and `feat`'s state with an `iphone` clone recorded and saved to its
+    /// state file.
+    func withIphone(_ made: RemovalSetup, udid: String = "4CEABB59-81A5-4060-9573-99D2BA1BA97B") throws
+        -> (sims: FakeSimulators, state: WorktreeState) {
+        let sims = try FakeSimulators(runner: fake, catalogJSON: Fixture.string("simctl-list.json"))
+        var state = made.feat
         state.devices["iphone"] = ProvisionedDevice(udid: udid, deviceType: "iPhone 18 Pro", deviceTypeIdentifier: "t",
                                                     runtime: "iOS 27.0", runtimeIdentifier: "r")
         try WorktreeStateStore.save(state, WorktreePaths(root: state.path))
-        return state
+        return (sims, state)
     }
 
     /// Removing a worktree stops its recordings, runners, and watchdogs: the setup's service does it through a fake.
     @Test func theSetupLaunchesThroughAFake() async throws {
-        let (project, svc, _, _) = try await setup()
+        let made = try await setup()
+        let (project, svc) = (made.project, made.svc)
         defer { project.remove() }
         #expect(svc.detached is FakeDetachedProcesses)
     }
 
     @Test func removesCheckoutClonesAndRegistryButKeepsBranch() async throws {
-        let (project, svc, main, created) = try await setup()
+        let made = try await setup()
+        let (project, svc, main) = (made.project, made.svc, made.main)
         defer { project.remove() }
-        let sims = try FakeSimulators(runner: fake, catalogJSON: Fixture.string("simctl-list.json"))
-        let state = try withIphone(created)
+        let (sims, state) = try withIphone(made)
 
         let removal = try await svc.remove(name: "feat", in: main)
         #expect(removal.removedDevices == ["iphone"])
@@ -47,14 +59,14 @@ import XcdevTestSupport
     }
 
     @Test func removeReportsTheDiskItFreed() async throws {
-        let (project, svc, main, created) = try await setup()
+        let made = try await setup()
+        let (project, svc, main) = (made.project, made.svc, made.main)
         defer { project.remove() }
-        let sims = try FakeSimulators(runner: fake, catalogJSON: Fixture.string("simctl-list.json"))
-        let state = try withIphone(created)
+        let (sims, state) = try withIphone(made)
         fake.stub(["du"]) { inv in
             let lines = inv.arguments.dropFirst().map { path in
-                let kb = path.hasSuffix(".xcdev") ? 200 : 250
-                return "\(kb)\t\(path)"
+                let kilobytes = path.hasSuffix(".xcdev") ? 200 : 250
+                return "\(kilobytes)\t\(path)"
             }
             return ProcessOutput(stdout: lines.joined(separator: "\n") + "\n")
         }
@@ -70,7 +82,8 @@ import XcdevTestSupport
     }
 
     @Test func refusesDirtyWorktreeUnlessForced() async throws {
-        let (project, svc, main, state) = try await setup()
+        let made = try await setup()
+        let (project, svc, main, state) = (made.project, made.svc, made.main, made.feat)
         defer { project.remove() }
         try project.write("change", to: "README.md", in: state.path)
         let error = await #expect(throws: XcdError.self) { try await svc.remove(name: "feat", in: main) }
@@ -84,7 +97,8 @@ import XcdevTestSupport
     }
 
     @Test func removeSucceedsWhenDirectoryIsAlreadyGone() async throws {
-        let (project, svc, main, state) = try await setup()
+        let made = try await setup()
+        let (project, svc, main, state) = (made.project, made.svc, made.main, made.feat)
         defer { project.remove() }
         try FileManager.default.removeItem(atPath: state.path)
         let removal = try await svc.remove(name: "feat", in: main)
@@ -95,7 +109,8 @@ import XcdevTestSupport
     }
 
     @Test func cannotRemoveMainOrUnknown() async throws {
-        let (project, svc, main, _) = try await setup()
+        let made = try await setup()
+        let (project, svc, main) = (made.project, made.svc, made.main)
         defer { project.remove() }
         let mainError = await #expect(throws: XcdError.self) { try await svc.remove(name: "main", in: main) }
         #expect(mainError?.code == .usage)
@@ -104,7 +119,8 @@ import XcdevTestSupport
     }
 
     @Test func removeStopsTheWorktreesRecordings() async throws {
-        let (project, _, ctx, state) = try await setup()
+        let made = try await setup()
+        let (project, ctx, state) = (made.project, made.main, made.feat)
         defer { project.remove() }
         let id = ProcessIdentity(pid: 4343, startTime: 1, arguments: ["simctl", "recordVideo"])
         let detached = FakeDetachedProcesses()
@@ -112,7 +128,8 @@ import XcdevTestSupport
         let paths = WorktreePaths(root: state.path)
         try Recordings.save(RecordingRecord(device: "iphone", udid: "U", path: state.path + "/r.mp4", log: "/l",
                                             process: id, startedAt: Date()), to: paths.recordingFile(device: "iphone"))
-        let svc = WorktreeService(runner: RoutingRunner(fake: fake), globalPaths: GlobalPaths(base: project.home), detached: detached)
+        let svc = WorktreeService(runner: RoutingRunner(fake: fake), globalPaths: GlobalPaths(base: project.home),
+                                  detached: detached)
         let removal = try await svc.remove(name: state.name, force: true, in: ctx)
         #expect(detached.stops == [.init(pid: 4343, signal: SIGINT)])
         #expect(removal.stoppedRecordings.count == 1 && removal.text.contains("stopped the iphone recording"))
@@ -120,17 +137,18 @@ import XcdevTestSupport
     }
 
     @Test func removingAWorktreeEndsItsClonesWatchdogs() async throws {
-        let (project, _, ctx, created) = try await setup()
+        let made = try await setup()
+        let (project, ctx) = (made.project, made.main)
         defer { project.remove() }
-        _ = try FakeSimulators(runner: fake, catalogJSON: Fixture.string("simctl-list.json"))
         let udid = "4CEABB59-81A5-4060-9573-99D2BA1BA97B"
-        let state = try withIphone(created, udid: udid)
+        let (_, state) = try withIphone(made, udid: udid)
         let detached = FakeDetachedProcesses()
         let holds = LeaseHolds()
         let globalPaths = GlobalPaths(base: project.home)
         let leases = DeviceLeases(globalPaths: globalPaths, holds: holds)
         try leases.save(.sample(udid: udid))
-        try await Watchdogs(leases: leases, detached: detached).start(udid, developerDir: nil, log: "/l", executable: "/xcd")
+        try await Watchdogs(leases: leases, detached: detached).start(udid, developerDir: nil, log: "/l",
+                                                                      executable: "/xcd")
         let pid = try #require(detached.starts.first).identity.pid
 
         let svc = WorktreeService(runner: RoutingRunner(fake: fake), globalPaths: globalPaths, detached: detached)
@@ -141,21 +159,24 @@ import XcdevTestSupport
     }
 
     @Test func removeStopsTheWorktreesUIRunner() async throws {
-        let (project, _, ctx, state) = try await setup()
+        let made = try await setup()
+        let (project, ctx, state) = (made.project, made.main, made.feat)
         defer { project.remove() }
         let id = ProcessIdentity(pid: 5252, startTime: 1, arguments: ["xcodebuild", "test-without-building"])
         let detached = FakeDetachedProcesses()
         detached.adopt(id)
         let paths = WorktreePaths(root: state.path)
-        try Runners.save(RunnerRecord(device: "iphone", udid: "U", process: id, token: "t", port: 1, runnerKey: "k", log: "/l",
-                                      readyFile: "/r", startedAt: Date(), restarts: [], failed: false),
+        try Runners.save(RunnerRecord(device: "iphone", udid: "U", process: id, token: "t", port: 1, runnerKey: "k",
+                                      log: "/l", readyFile: "/r", startedAt: Date(), restarts: [], failed: false),
                          to: paths.runnerFile(device: "iphone"))
-        let svc = WorktreeService(runner: RoutingRunner(fake: fake), globalPaths: GlobalPaths(base: project.home), detached: detached)
+        let svc = WorktreeService(runner: RoutingRunner(fake: fake), globalPaths: GlobalPaths(base: project.home),
+                                  detached: detached)
         let removal = try await svc.remove(name: state.name, force: true, in: ctx)
         #expect(detached.stops == [.init(pid: 5252, signal: SIGTERM)])
         #expect(removal.stoppedRunners == ["stopped the iphone UI runner"] && removal.stoppedRecordings.isEmpty)
         #expect(removal.text.contains("\nstopped the iphone UI runner"))
         let json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(removal)) as? [String: Any])
-        #expect(json["stoppedRunners"] as? [String] == ["stopped the iphone UI runner"] && json["stoppedRecordings"] as? [String] == [])
+        #expect(json["stoppedRunners"] as? [String] == ["stopped the iphone UI runner"]
+                && json["stoppedRecordings"] as? [String] == [])
     }
 }

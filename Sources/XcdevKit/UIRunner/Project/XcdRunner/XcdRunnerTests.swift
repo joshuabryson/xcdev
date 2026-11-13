@@ -44,7 +44,8 @@ final class XcdRunnerTests: XCTestCase {
         do {
             let port = try server.start()
             if let ready = environment["XCD_READY_FILE"] {
-                try FileManager.default.createDirectory(atPath: (ready as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                try FileManager.default.createDirectory(atPath: (ready as NSString).deletingLastPathComponent,
+                                                        withIntermediateDirectories: true)
                 try Data("{\"port\": \(port)}\n".utf8).write(to: URL(fileURLWithPath: ready), options: .atomic)
             }
             NSLog("%@", "XCD_READY port=\(port)")
@@ -73,8 +74,10 @@ final class XcdRunnerTests: XCTestCase {
     /// Puts recorded XCTest issues into a failed reply, or turns a successful one into an `internal` failure.
     static func adding(_ issues: [String], to reply: Data) -> Data {
         guard var object = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any] else { return reply }
-        var failure = object["failure"] as? [String: Any]
-            ?? ["code": RunnerFailure.Code.internal, "message": "XCTest reported a problem", "candidates": [Any](), "seen": [String]()]
+        var failure = object["failure"] as? [String: Any] ?? [
+            "code": RunnerFailure.Code.internal, "message": "XCTest reported a problem",
+            "candidates": [Any](), "seen": [String](),
+        ]
         failure["issues"] = issues
         object["failure"] = failure
         object["ok"] = false

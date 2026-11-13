@@ -10,19 +10,19 @@ public enum Suggest {
         return Array(prefixed).map(\.0)
     }
 
-    public static func distance(_ a: String, _ b: String) -> Int {
-        let a = Array(a), b = Array(b)
-        if a.isEmpty { return b.count }
-        if b.isEmpty { return a.count }
-        var previous = Array(0...b.count)
-        for i in 1...a.count {
-            var current = [i] + Array(repeating: 0, count: b.count)
-            for j in 1...b.count {
-                let cost = a[i - 1] == b[j - 1] ? 0 : 1
-                current[j] = min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost)
+    public static func distance(_ lhs: String, _ rhs: String) -> Int {
+        let lhs = Array(lhs), rhs = Array(rhs)
+        if lhs.isEmpty { return rhs.count }
+        if rhs.isEmpty { return lhs.count }
+        var previous = Array(0...rhs.count)
+        for row in 1...lhs.count {
+            var current = [row] + Array(repeating: 0, count: rhs.count)
+            for column in 1...rhs.count {
+                let cost = lhs[row - 1] == rhs[column - 1] ? 0 : 1
+                current[column] = min(previous[column] + 1, current[column - 1] + 1, previous[column - 1] + cost)
             }
             previous = current
         }
-        return previous[b.count]
+        return previous[rhs.count]
     }
 }

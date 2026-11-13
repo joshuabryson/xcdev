@@ -37,7 +37,8 @@ struct ContainerFiles {
         case .package:
             throw Unreadable(reason: "a Swift package has no project files")
         case .project(let path):
-            var files = ContainerFiles(path: path, settingsFile: path + "/project.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings")
+            let settings = path + "/project.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings"
+            var files = ContainerFiles(path: path, settingsFile: settings)
             try files.add(projects: [path])
             return files
         case .workspace(let path):
@@ -56,7 +57,9 @@ struct ContainerFiles {
                 throw Unreadable(reason: "could not read \(relative(path))/project.pbxproj")
             }
             projects.append(project)
-            schemeFolders += ProjectFileReader.schemeFolders(in: path).map { ($0, (path as NSString).deletingLastPathComponent) }
+            schemeFolders += ProjectFileReader.schemeFolders(in: path).map {
+                ($0, (path as NSString).deletingLastPathComponent)
+            }
         }
     }
 
@@ -66,7 +69,8 @@ struct ContainerFiles {
 
     /// The target a scheme's build action names, in the project at `path`. A scheme may name any project, but
     /// xcodebuild builds only the container's projects and those they reference.
-    func target(_ reference: SchemeFile.Buildable, in path: String, builtBy scheme: String) throws -> XcodeProjectFile.Target {
+    func target(_ reference: SchemeFile.Buildable, in path: String,
+                builtBy scheme: String) throws -> XcodeProjectFile.Target {
         let what = "scheme \"\(scheme)\" builds \(reference.name)"
         guard projects.contains(where: { $0.path == path || $0.referencedProjects.contains(path) }) else {
             throw Unreadable(reason: "\(what) in \(relative(path)), which \(name) doesn't include")
@@ -95,7 +99,8 @@ struct ContainerFiles {
             if let index = unique.firstIndex(where: { $0.folder == entry.folder }) {
                 if entry.style == .folder { unique[index].style = .folder }
             } else {
-                unique.append(LocalPackage(folder: entry.folder, style: entry.style, label: relative(entry.folder) + "/Package.swift"))
+                unique.append(LocalPackage(folder: entry.folder, style: entry.style,
+                                           label: relative(entry.folder) + "/Package.swift"))
             }
         }
         return unique
@@ -181,7 +186,8 @@ struct SchemeList {
     func confident() throws -> [Scheme] {
         guard !apps.isEmpty else { throw Unreadable(reason: "no scheme in the project files builds an app") }
         if let unknown = apps.first(where: { $0.unknown != nil }), let reason = unknown.unknown {
-            throw Unreadable(reason: "the project files don't say which platform \(unknown.name) builds for (\(reason))")
+            throw Unreadable(reason: "the project files don't say which platform \(unknown.name) "
+                                 + "builds for (\(reason))")
         }
         return schemes.sorted { ($0.name.lowercased(), $0.name) < ($1.name.lowercased(), $1.name) }
     }
@@ -201,7 +207,8 @@ struct AutocreatedTargets {
     /// the project files can't tell.
     func absorbs(_ test: XcodeProjectFile.Target) throws -> Bool {
         func unsure(_ why: String) -> ProjectFileReader.Unreadable {
-            .init(reason: "the project files don't say whether \(test.name) gets a scheme of its own (it depends on \(why))")
+            .init(reason: "the project files don't say whether \(test.name) gets a scheme of its own "
+                      + "(it depends on \(why))")
         }
         var absorbed = false
         for dependency in test.dependencies {

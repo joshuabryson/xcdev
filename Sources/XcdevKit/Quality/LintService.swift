@@ -65,12 +65,13 @@ public struct LintService: Sendable {
     }
 
     func report(_ tool: String, _ scope: QualityScope, _ target: QualityTarget, in ctx: WorktreeContext) -> LintReport {
-        LintReport(tool: tool, scope: scope, base: target.base?.name, baseCommit: target.base?.forkPoint, files: target.files.count,
-                   worktree: ctx.state.name)
+        LintReport(tool: tool, scope: scope, base: target.base?.name, baseCommit: target.base?.forkPoint,
+                   files: target.files.count, worktree: ctx.state.name)
     }
 
     /// SwiftLint on the files in scope. Only the default scope compares with the fork point.
-    func swiftLint(_ target: QualityTarget, path: String?, args: [String], in ctx: WorktreeContext) async throws -> LintReport {
+    func swiftLint(_ target: QualityTarget, path: String?, args: [String],
+                   in ctx: WorktreeContext) async throws -> LintReport {
         var report = report(Self.swiftLint, target.scope, target, in: ctx)
         guard !target.files.isEmpty else { return report.nothingInScope(under: target.paths.prefixes) }
         let root = ctx.location.worktreeRoot
@@ -97,8 +98,10 @@ public struct LintService: Sendable {
         guard !target.files.isEmpty else { return report.nothingInScope(under: target.paths.prefixes) }
         let files = target.scope == .all && target.paths.isEmpty ? [] : target.files.map(\.path)
         let started = host.now()
-        let result = try await CommandTool(runner: host.runner, output: host.output, now: host.now).run(command, section: Self.section, files: files, in: ctx)
-        report.notes = [CommandTool.unnamedFilesNote(command, section: Self.section, files: files.count)].compactMap { $0 }
+        let commandTool = CommandTool(runner: host.runner, output: host.output, now: host.now)
+        let result = try await commandTool.run(command, section: Self.section, files: files, in: ctx)
+        let note = CommandTool.unnamedFilesNote(command, section: Self.section, files: files.count)
+        report.notes = [note].compactMap { $0 }
         report.exitCode = result.exitCode
         report.output = result.output
         report.log = result.log
@@ -110,7 +113,8 @@ public struct LintService: Sendable {
     /// command written as a YAML block (`run: |`) ends in a newline, and a script of several lines would land whole
     /// in the result's first line. Empty lines are not counted.
     static func firstLine(of command: String) -> String {
-        let lines = command.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let lines = command.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
         return (lines.first ?? "") + (lines.count > 1 ? " …" : "")
     }
 }

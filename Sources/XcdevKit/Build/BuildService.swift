@@ -89,30 +89,37 @@ public struct BuildService: Sendable {
         try await runPreBuild(device: options.device, in: &ctx)
         let plan = try await plan(device: options.device, scheme: options.scheme, role: .app, in: &ctx)
         let paths = ctx.paths
-        let step = BuildStep(kind: "build", progress: "building \(plan.scheme) for \(plan.target.summary)", timeout: options.timeout)
+        let step = BuildStep(kind: "build", progress: "building \(plan.scheme) for \(plan.target.summary)",
+                             timeout: options.timeout)
         let run = try await runWithResultBundle(plan, step, paths: paths) { bundle in
             XcodebuildRequest(actions: options.clean ? [.clean, .build] : [.build], container: plan.container,
                               scheme: plan.scheme, destination: plan.target.destination,
                               configuration: options.configuration, paths: paths, resultBundle: bundle)
         }
-        let product = run.output.succeeded ? try await recordProduct(of: run, plan, configuration: options.configuration, paths: paths) : nil
+        let product = run.output.succeeded
+            ? try await recordProduct(of: run, plan, configuration: options.configuration, paths: paths) : nil
         let (errors, logTail) = Self.errors(of: run)
-        let known = await WarningKeeper(runner: runner).keep(run, of: plan, configuration: options.configuration, in: ctx)
+        let known = await WarningKeeper(runner: runner).keep(run, of: plan, configuration: options.configuration,
+                                                             in: ctx)
         var report = BuildReport(succeeded: run.output.succeeded, scheme: plan.scheme, target: plan.target.name,
                                  targetSummary: plan.target.summary, seconds: now().timeIntervalSince(run.started),
-                                 errors: errors, warningCount: known.count, warnings: options.showWarnings ? known.all : nil,
-                                 product: product, log: run.log, resultBundle: run.resultBundle, logTail: logTail, worktree: ctx.state.name)
+                                 errors: errors, warningCount: known.count,
+                                 warnings: options.showWarnings ? known.all : nil,
+                                 product: product, log: run.log, resultBundle: run.resultBundle, logTail: logTail,
+                                 worktree: ctx.state.name)
         report.take(known)
         return report
     }
 
     /// The app a build that succeeded made, recorded as the latest build for its target.
-    func recordProduct(of run: ResultBundleRun, _ plan: BuildPlan, configuration: String?, paths: WorktreePaths) async throws -> AppProduct? {
-        let settings = try await runner.runChecked(run.request.buildSettingsInvocation(developerDir: plan.xcode.developerDir),
-                                                   next: "run `xcodebuild -showBuildSettings` to see why")
+    func recordProduct(of run: ResultBundleRun, _ plan: BuildPlan, configuration: String?,
+                       paths: WorktreePaths) async throws -> AppProduct? {
+        let invocation = run.request.buildSettingsInvocation(developerDir: plan.xcode.developerDir)
+        let settings = try await runner.runChecked(invocation, next: "run `xcodebuild -showBuildSettings` to see why")
         let product = try BuildSettings.app(from: settings.stdout, preferredTarget: plan.scheme)
         var state = try AppStateStore.load(paths)
-        state.builds[plan.target.name] = BuildRecord(scheme: plan.scheme, configuration: configuration, product: product, finishedAt: now())
+        state.builds[plan.target.name] = BuildRecord(scheme: plan.scheme, configuration: configuration,
+                                                     product: product, finishedAt: now())
         try AppStateStore.save(state, paths)
         return product
     }
@@ -143,7 +150,8 @@ public struct BuildService: Sendable {
     }
 
     /// `xcodebuild clean` for the app scheme. The builds `state` forgets are forgotten once it succeeded.
-    func cleanScheme(_ scheme: String?, forgetting state: AppState, in ctx: inout WorktreeContext) async throws -> CleanReport {
+    func cleanScheme(_ scheme: String?, forgetting state: AppState,
+                     in ctx: inout WorktreeContext) async throws -> CleanReport {
         let paths = ctx.paths
         let tools = try await tools(in: &ctx)
         let schemeName = try await resolveScheme(scheme, role: .app, with: tools, in: ctx)
@@ -161,7 +169,8 @@ public struct BuildService: Sendable {
                            worktree: ctx.state.name)
     }
 
-    func resolveScheme(_ requested: String?, role: SchemeRole, with tools: BuildTools, in ctx: WorktreeContext) async throws -> String {
+    func resolveScheme(_ requested: String?, role: SchemeRole, with tools: BuildTools,
+                       in ctx: WorktreeContext) async throws -> String {
         if let scheme = Schemes.configured(requested, role: role, config: ctx.config) { return scheme }
         let listed = try? await runner.run(Schemes.listInvocation(tools.container, paths: ctx.paths,
                                                                   developerDir: tools.xcode.developerDir))
@@ -187,7 +196,7 @@ public struct BuildService: Sendable {
     /// Creates the timestamped log and result bundle paths of the step's kind, reports its progress with the log
     /// path, runs the request `makeRequest` builds for that bundle, and reads the bundle's build results.
     func runWithResultBundle(_ plan: BuildPlan, _ step: BuildStep, paths: WorktreePaths,
-                             makeRequest: (_ resultBundle: String) -> XcodebuildRequest) async throws -> ResultBundleRun {
+                             makeRequest: (String) -> XcodebuildRequest) async throws -> ResultBundleRun {
         let started = now()
         let log = paths.newArtifact(in: paths.logs, kind: step.kind, ext: "log", now: started)
         let bundle = paths.newArtifact(in: paths.results, kind: step.kind, ext: "xcresult", now: started)
@@ -203,7 +212,8 @@ public struct BuildService: Sendable {
     func runXcodebuild(_ request: XcodebuildRequest, xcode: XcodeInstall, log: String,
                        timeout: Duration) async throws -> ProcessOutput {
         do {
-            return try await runner.run(request.invocation(developerDir: xcode.developerDir, logFile: log, timeout: timeout))
+            return try await runner.run(request.invocation(developerDir: xcode.developerDir, logFile: log,
+                                                           timeout: timeout))
         } catch var error as XcdError where error.code == .timeout {
             error.details.append("log: \(log)")
             throw error
@@ -231,7 +241,8 @@ public struct BuildService: Sendable {
         }
         if !errors.isEmpty { return (errors, nil) }
         let tail = lines.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.suffix(20)
-        return ([Diagnostic(.error, "xcodebuild failed (exit \(exitCode)) without reporting an error; the log's last lines follow")],
-                Array(tail))
+        let failure = Diagnostic(.error, "xcodebuild failed (exit \(exitCode)) without reporting an error; "
+                                     + "the log's last lines follow")
+        return ([failure], Array(tail))
     }
 }

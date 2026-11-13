@@ -6,10 +6,12 @@ extension TempProject {
     /// Stages everything and commits it. Returns the commit.
     @discardableResult
     public func commit(_ message: String = "Change", in directory: String? = nil) throws -> String {
-        let at = directory ?? root
-        try Self.git(["add", "-A"], in: at)
-        try Self.git(["-c", "user.name=xcd", "-c", "user.email=xcd@example.com", "commit", "-q", "--allow-empty", "-m", message], in: at)
-        return try rev("HEAD", in: at)
+        let folder = directory ?? root
+        try Self.git(["add", "-A"], in: folder)
+        try Self.git([
+            "-c", "user.name=xcd", "-c", "user.email=xcd@example.com", "commit", "-q", "--allow-empty", "-m", message,
+        ], in: folder)
+        return try rev("HEAD", in: folder)
     }
 
     /// The commit `ref` names.

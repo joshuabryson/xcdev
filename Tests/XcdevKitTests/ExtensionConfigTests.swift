@@ -67,12 +67,14 @@ import Testing
     @Test func commandsAndHooksAreNoLongerReserved() {
         #expect(!ConfigSchema.reservedTopLevelKeys.contains("commands"))
         #expect(!ConfigSchema.reservedTopLevelKeys.contains("hooks"))
-        #expect(BuiltinCommands.reservedNames.isSuperset(of: ["build", "wt", "help", "init", "guide", "doctor", "prune", "errors",
-                                                              "xcode"]))
+        #expect(BuiltinCommands.reservedNames.isSuperset(of: [
+            "build", "wt", "help", "init", "guide", "doctor", "prune", "errors", "xcode",
+        ]))
     }
 
     @Test func jsonSchemaDescribesCommandsAndHooks() throws {
-        let root = try #require(try JSONSerialization.jsonObject(with: Data(JSONSchemaWriter.write().utf8)) as? [String: Any])
+        let schema = Data(JSONSchemaWriter.write().utf8)
+        let root = try #require(try JSONSerialization.jsonObject(with: schema) as? [String: Any])
         let properties = try #require(root["properties"] as? [String: Any])
         let hooks = try #require(properties["hooks"] as? [String: Any])
         let hookNames = try #require(hooks["properties"] as? [String: Any]).keys.sorted()

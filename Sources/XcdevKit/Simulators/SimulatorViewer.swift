@@ -20,7 +20,8 @@ public enum SimulatorViewer: Sendable, Equatable {
     public var notes: [String] {
         switch self {
         case .simulatorApp: []
-        case .deviceHub: ["quitting Device Hub shuts down every booted simulator on this Mac, other worktrees' clones included"]
+        case .deviceHub:
+            ["quitting Device Hub shuts down every booted simulator on this Mac, other worktrees' clones included"]
         }
     }
 }

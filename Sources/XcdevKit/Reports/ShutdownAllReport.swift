@@ -34,7 +34,8 @@ public struct ShutdownAllReport: Reportable {
 
     private func lines(_ device: Device) -> [String] {
         let head = device.action == "shut down"
-            ? "shut down \(device.device)  udid=\(device.udid ?? "")" + (device.retries > 0 ? "  retries=\(device.retries)" : "")
+            ? "shut down \(device.device)  udid=\(device.udid ?? "")"
+                + (device.retries > 0 ? "  retries=\(device.retries)" : "")
             : "\(device.device): \(device.action)"
         return [head] + device.notes
     }

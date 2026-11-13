@@ -23,7 +23,8 @@ public struct HookRunner: Sendable {
     /// given, is the app the context names instead of the build: the product a launch started.
     /// Returns the hook's log, or nil when the hook isn't configured.
     @discardableResult
-    public func run(_ hook: HookName, in ctx: WorktreeContext, device: String?, product: AppProduct? = nil) async throws -> String? {
+    public func run(_ hook: HookName, in ctx: WorktreeContext, device: String?,
+                    product: AppProduct? = nil) async throws -> String? {
         let context = ContextInfo.build(ctx: ctx, device: device, output: output).with(product: product)
         return try await run(hook, config: ctx.config, context: context, logs: ctx.paths)
     }
@@ -32,13 +33,16 @@ public struct HookRunner: Sendable {
     /// `XCD_HOOK=<name>` in its environment and its output in a new `<yyyyMMdd-HHmmss>-hook-<name>.log` under `logs`. A
     /// non-zero exit throws `hook_failed`. Returns the log, or nil when the hook isn't configured.
     @discardableResult
-    public func run(_ hook: HookName, config: XcdevConfig, context: ContextInfo, logs: WorktreePaths) async throws -> String? {
-        guard let command = config.hooks?.command(for: hook), !command.trimmingCharacters(in: .whitespaces).isEmpty else {
+    public func run(_ hook: HookName, config: XcdevConfig, context: ContextInfo,
+                    logs: WorktreePaths) async throws -> String? {
+        guard let command = config.hooks?.command(for: hook),
+              !command.trimmingCharacters(in: .whitespaces).isEmpty else {
             return nil
         }
         let log = logs.newArtifact(in: logs.logs, kind: "hook-" + hook.rawValue, ext: "log", now: now())
         progress("running the \(hook.rawValue) hook: \(command)  log: \(log)")
-        let invocation = Invocation("/bin/sh", ["-c", command], environment: context.environment.merging(["XCD_HOOK": hook.rawValue]) { $1 },
+        let environment = context.environment.merging(["XCD_HOOK": hook.rawValue]) { $1 }
+        let invocation = Invocation("/bin/sh", ["-c", command], environment: environment,
                                     workingDirectory: context.worktree, timeout: timeout, outputFile: log)
         let result: ProcessOutput
         do {
@@ -63,7 +67,9 @@ public struct HookRunner: Sendable {
     static func next(for hook: HookName, exitCode: Int32) -> String {
         let key = "hooks.\(hook.rawValue)"
         switch exitCode {
-        case 127: return "the hook's command was not found; fix \(key) in .xcdev.yml (paths are relative to the worktree root), then re-run"
+        case 127:
+            return "the hook's command was not found; fix \(key) in .xcdev.yml "
+                + "(paths are relative to the worktree root), then re-run"
         case 126: return "the hook's script is not executable; run `chmod +x` on it, then re-run"
         default: return "fix the hook (its output is in the log), or remove \(key) from .xcdev.yml, then re-run"
         }

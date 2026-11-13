@@ -44,19 +44,23 @@ import XcdevTestSupport
         defer { worktree.remove() }
         stubShell(exit: 127)
         let lines = Mutex<[String]>([])
-        let runner = ProjectCommandRunner(builds: BuildService(runner: fake, provisioner: worktree.provisioner,
-                                                               progress: { line in lines.withLock { $0.append(line) } }))
+        let builds = BuildService(runner: fake, provisioner: worktree.provisioner,
+                                  progress: { line in lines.withLock { $0.append(line) } })
+        let runner = ProjectCommandRunner(builds: builds)
         var ctx = try context("  seed: { run: ./scripts/seed.sh }")
         ctx.borrowedConfig = "/p/.xcdev.yml"
         #expect(try await runner.run("seed", arguments: [], in: &ctx) == 127)
-        #expect(lines.withLock { $0 } == ["`xcd seed` exited 127: its command was not found; check commands.seed.run in .xcdev.yml; "
-            + "the command comes from the main checkout's .xcdev.yml (/p/.xcdev.yml), and its script may not be on this branch; "
-            + "ask the user before changing that file"])
+        #expect(lines.withLock { $0 } == [
+            "`xcd seed` exited 127: its command was not found; check commands.seed.run in .xcdev.yml; "
+                + "the command comes from the main checkout's .xcdev.yml (/p/.xcdev.yml), and its script may not be on "
+                + "this branch; ask the user before changing that file",
+        ])
         runner.explain(126, of: "seed", borrowedConfig: "/p/.xcdev.yml")
         runner.explain(127, of: "seed", borrowedConfig: nil)
         runner.explain(126, of: "seed", borrowedConfig: nil)
         #expect(lines.withLock { $0 }.suffix(3) == [
-            "`xcd seed` exited 126: its script is not executable; run `chmod +x` on it; the command comes from the main checkout's .xcdev.yml (/p/.xcdev.yml)",
+            "`xcd seed` exited 126: its script is not executable; run `chmod +x` on it; the command comes from the "
+                + "main checkout's .xcdev.yml (/p/.xcdev.yml)",
             "`xcd seed` exited 127: its command was not found; check commands.seed.run in .xcdev.yml",
             "`xcd seed` exited 126: its script is not executable; run `chmod +x` on it",
         ])
@@ -65,7 +69,8 @@ import XcdevTestSupport
     /// The same runner, with the command's shell a real /bin/sh.
     func realShell() -> ProjectCommandRunner {
         let routing = RoutingRunner(fake: fake, realExecutables: ["sh"])
-        return ProjectCommandRunner(builds: BuildService(runner: routing, provisioner: worktree.provisioner), output: .json)
+        return ProjectCommandRunner(builds: BuildService(runner: routing, provisioner: worktree.provisioner),
+                                    output: .json)
     }
 
     /// A `run` written as a YAML block ends in a newline. With the arguments on a line of their own, an empty
@@ -92,7 +97,8 @@ import XcdevTestSupport
         #expect(try await realShell().run("spaced", arguments: [], in: &ctx) == 1)
     }
 
-    /// A `;` after a backslash is an argument of the command, as in `find … -exec … \;`, so it is not the command's end.
+    /// A `;` after a backslash is an argument of the command, as in `find … -exec … \;`, so it is not the command's
+    /// end.
     @Test func anEscapedSemicolonAtTheEndOfARunStaysAnArgument() async throws {
         #expect(ProjectCommandRunner.script(#"printf '[%s]\n' a\;"#) == #"printf '[%s]\n' a\; "$@""#)
         // Two backslashes are a backslash, so the `;` after them does end the command.
@@ -152,7 +158,8 @@ import XcdevTestSupport
     @Test func aTimeoutPointsAtTheCommandsTimeoutKey() async throws {
         defer { worktree.remove() }
         fake.stub(["sh"]) { _ in
-            throw XcdError(.timeout, "`/bin/sh -c ./seed.sh` timed out after 600 seconds", next: "re-run with a larger --timeout")
+            throw XcdError(.timeout, "`/bin/sh -c ./seed.sh` timed out after 600 seconds",
+                           next: "re-run with a larger --timeout")
         }
         var ctx = try context("  seed-db: { run: ./seed.sh, timeout: 10m }")
         let error = await #expect(throws: XcdError.self) { try await runner().run("seed-db", arguments: [], in: &ctx) }
@@ -163,8 +170,10 @@ import XcdevTestSupport
 
     @Test func needsDeviceWithoutDevicesSaysWhatToAdd() async throws {
         defer { worktree.remove() }
-        var ctx = try worktree.context("version: 1\nproject: Package.swift\ncommands:\n  seed: { run: x, needs: [device] }",
-                                       container: "Package.swift")
+        var ctx = try worktree.context(
+            "version: 1\nproject: Package.swift\ncommands:\n  seed: { run: x, needs: [device] }",
+            container: "Package.swift"
+        )
         let error = await #expect(throws: XcdError.self) { try await runner().run("seed", arguments: [], in: &ctx) }
         #expect(error?.message == "`xcd seed` needs a device, but .xcdev.yml has no devices")
     }

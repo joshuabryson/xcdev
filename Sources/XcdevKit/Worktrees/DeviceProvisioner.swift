@@ -77,21 +77,23 @@ public struct DeviceProvisioner: Sendable {
         let compatibility = RuntimeCompatibility(xcode: xcode, sdks: try await sdks.sdks(for: xcode))
         if let existing = ctx.state.devices[name], catalog.device(udid: existing.udid)?.isAvailable == true {
             if let runtime = catalog.runtimes.first(where: { $0.identifier == existing.runtimeIdentifier }) {
-                try compatibility.check(runtime, device: name, installed: catalog.runtimes,
-                                        deviceType: catalog.deviceTypes.first { $0.identifier == existing.deviceTypeIdentifier })
+                let deviceType = catalog.deviceTypes.first { $0.identifier == existing.deviceTypeIdentifier }
+                try compatibility.check(runtime, device: name, installed: catalog.runtimes, deviceType: deviceType)
             }
             return try await pairIfNeeded(name, spec: spec, in: &ctx)
         }
 
         var effective = spec
         if let pinned = ctx.state.devices[name] { effective.runtime = pinned.runtimeIdentifier }
-        let resolved = try DeviceResolver.resolve(name: name, spec: effective, catalog: catalog, compatibility: compatibility)
+        let resolved = try DeviceResolver.resolve(name: name, spec: effective, catalog: catalog,
+                                                  compatibility: compatibility)
         let template = try await TemplateStore(simctl: simctl, locksDirectory: globalPaths.locksDirectory)
             .ensureTemplate(for: resolved)
         let cloneName = SimNaming.clone(project: ctx.state.project, worktree: ctx.state.name, device: name)
         // Never delete by name: another project with the same basename shares it. Orphans are for `xcd doctor`.
         let udid = try await simctl.clone(udid: template, name: cloneName)
-        let device = ProvisionedDevice(udid: udid, deviceType: resolved.deviceType.name, deviceTypeIdentifier: resolved.deviceType.identifier,
+        let device = ProvisionedDevice(udid: udid, deviceType: resolved.deviceType.name,
+                                       deviceTypeIdentifier: resolved.deviceType.identifier,
                                        runtime: resolved.runtime.name, runtimeIdentifier: resolved.runtime.identifier)
         ctx.state.devices[name] = device
         try WorktreeStateStore.save(ctx.state, ctx.paths)
@@ -100,7 +102,8 @@ public struct DeviceProvisioner: Sendable {
     }
 
     /// Pairs a watch with its phone until the pairing is recorded, and again if the phone was re-cloned.
-    private func pairIfNeeded(_ name: String, spec: DeviceSpec, in ctx: inout WorktreeContext) async throws -> ProvisionedDevice {
+    private func pairIfNeeded(_ name: String, spec: DeviceSpec,
+                              in ctx: inout WorktreeContext) async throws -> ProvisionedDevice {
         guard let partner = spec.pairWith, let device = ctx.state.devices[name] else {
             return try requireDevice(name, in: ctx)
         }
@@ -120,7 +123,8 @@ public struct DeviceProvisioner: Sendable {
         return device
     }
 
-    public func boot(_ name: String, in ctx: inout WorktreeContext) async throws -> (device: ProvisionedDevice, retries: Int) {
+    public func boot(_ name: String,
+                     in ctx: inout WorktreeContext) async throws -> (device: ProvisionedDevice, retries: Int) {
         let device = try await ensure(name, in: &ctx)
         let retries = try await simctl(for: ctx).boot(udid: device.udid)
         await leased(name, device, in: ctx)
@@ -128,7 +132,8 @@ public struct DeviceProvisioner: Sendable {
     }
 
     /// After a boot, or before `xcd test`'s xcodebuild boots the clone: begins or keeps the clone's idle session. A
-    /// watchdog that could not start becomes a note, never a failure; this command's `--idle`, when given, is noted too.
+    /// watchdog that could not start becomes a note, never a failure; this command's `--idle`, when given, is noted
+    /// too.
     public func leased(_ name: String, _ device: ProvisionedDevice, in ctx: WorktreeContext) async {
         guard let sessions else { return }
         if let note = await sessions.began(name, device, in: ctx, simctl: simctl(for: ctx)) { Notes.current?.add(note) }

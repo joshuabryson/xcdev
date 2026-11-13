@@ -13,7 +13,8 @@ import XcdevTestSupport
     /// A worktree made with plain git at `<base>/<relative>`, on a new branch.
     func plainWorktree(_ project: TempProject, at relative: String) throws -> String {
         let path = project.base + "/" + relative
-        try TempProject.git(["worktree", "add", "-q", "-b", relative.replacingOccurrences(of: "/", with: "-"), path], in: project.root)
+        let branch = relative.replacingOccurrences(of: "/", with: "-")
+        try TempProject.git(["worktree", "add", "-q", "-b", branch, path], in: project.root)
         return Paths.canonical(path)
     }
 
@@ -61,7 +62,8 @@ import XcdevTestSupport
 
     /// `operation`'s result, or nil when it has not finished within `seconds`. It is then left running: a lock it waits
     /// on would never let it finish, and a time limit cannot stop a thread blocked in `flock`.
-    static func finished<T: Sendable>(within seconds: Int, _ operation: @escaping @Sendable () async throws -> T) async throws -> T? {
+    static func finished<T: Sendable>(within seconds: Int,
+                                      _ operation: @escaping @Sendable () async throws -> T) async throws -> T? {
         let outcome = Mutex<Result<T, any Error>?>(nil)
         Task {
             do {
@@ -110,12 +112,13 @@ import XcdevTestSupport
         try project.write("pin\n", to: ".xcdev/SourcePackages/workspace-state.json")
         let svc = service(project)
         let ctx = try await svc.open(from: try plainWorktree(project, at: "wt/feature"))
-        #expect(try String(contentsOfFile: ctx.paths.sourcePackages + "/workspace-state.json", encoding: .utf8) == "pin\n")
+        let pins = ctx.paths.sourcePackages + "/workspace-state.json"
+        #expect(try String(contentsOfFile: pins, encoding: .utf8) == "pin\n")
         // Only the state is deleted, so the packages are still there: they are not copied over again.
         try FileManager.default.removeItem(atPath: WorktreePaths(root: ctx.location.worktreeRoot).stateFile)
         _ = try await svc.open(from: ctx.location.worktreeRoot)
         #expect(!FileManager.default.fileExists(atPath: ctx.paths.sourcePackages + "/SourcePackages"))
-        #expect(try String(contentsOfFile: ctx.paths.sourcePackages + "/workspace-state.json", encoding: .utf8) == "pin\n")
+        #expect(try String(contentsOfFile: pins, encoding: .utf8) == "pin\n")
         #expect(try await svc.open(from: project.root).state.name == "main")
     }
 

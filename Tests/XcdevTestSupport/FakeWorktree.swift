@@ -17,20 +17,21 @@ public struct FakeWorktree: Sendable {
     /// A context for `yaml` (a complete .xcdev.yml). With `container` (a path relative to `root`), also creates
     /// it: an empty file for `Package.swift`, else a directory (an .xcodeproj or .xcworkspace).
     public func context(_ yaml: String, container: String? = nil) throws -> WorktreeContext {
-        let fm = FileManager.default
-        try fm.createDirectory(atPath: root, withIntermediateDirectories: true)
+        let fileManager = FileManager.default
+        try fileManager.createDirectory(atPath: root, withIntermediateDirectories: true)
         if let container {
             let path = root + "/" + container
             if container.hasSuffix("Package.swift") {
-                try fm.createDirectory(atPath: (path as NSString).deletingLastPathComponent,
+                try fileManager.createDirectory(atPath: (path as NSString).deletingLastPathComponent,
                                        withIntermediateDirectories: true)
-                fm.createFile(atPath: path, contents: Data())
+                fileManager.createFile(atPath: path, contents: Data())
             } else {
-                try fm.createDirectory(atPath: path, withIntermediateDirectories: true)
+                try fileManager.createDirectory(atPath: path, withIntermediateDirectories: true)
             }
         }
         let state = WorktreeState(id: "id", name: "feat", project: "App", projectRoot: root, path: root, branch: "feat",
-                                  xcode: XcodeInstall(path: "/Applications/Xcode.app", version: "27.0", build: "27A266a"),
+                                  xcode: XcodeInstall(path: "/Applications/Xcode.app", version: "27.0",
+                                                      build: "27A266a"),
                                   devices: [:], status: .ready, createdAt: Date())
         return WorktreeContext(location: ProjectLocation(projectRoot: root, worktreeRoot: root),
                                config: try ConfigLoader.parse(main: yaml), state: state)

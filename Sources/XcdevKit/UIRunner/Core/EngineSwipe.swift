@@ -9,12 +9,12 @@ extension RunnerEngine {
     public func swipe(_ request: SwipeRequest) -> Result<ActionResult, RunnerFailure> {
         let scope = request.scope
         if let refusal = refusal(scope) { return .failure(refusal) }
-        if let from = request.from, let to = request.to, request.direction == nil, request.on == nil {
-            return direct(scope, what: "swipe") { try self.swiped(nil, from: from, to: to) }
+        if let from = request.from, let end = request.to, request.direction == nil, request.on == nil {
+            return direct(scope, what: "swipe") { try self.swiped(nil, from: from, to: end) }
         }
         guard let direction = request.direction, request.from == nil, request.to == nil else {
-            return .failure(RunnerFailure(code: RunnerFailure.Code.badRequest,
-                                          message: "a swipe takes a direction, or a from point and a to point, not both"))
+            let message = "a swipe takes a direction, or a from point and a to point, not both"
+            return .failure(RunnerFailure(code: RunnerFailure.Code.badRequest, message: message))
         }
         guard let query = request.on else { return swipeScreen(direction, scope) }
         return onElement(query, scope, what: "swipe") { node, scene in
@@ -22,7 +22,8 @@ extension RunnerEngine {
             if try self.device.scroll(node: node, direction: direction) {
                 return ActionResult(element: element, x: node.frame.midX, y: node.frame.midY, ms: 0)
             }
-            return try self.swiped(element, from: ScreenPoint(x: node.frame.midX, y: node.frame.midY), to: Self.end(of: direction, in: node.frame))
+            return try self.swiped(element, from: ScreenPoint(x: node.frame.midX, y: node.frame.midY),
+                                   to: Self.end(of: direction, in: node.frame))
         }
     }
 
@@ -31,17 +32,18 @@ extension RunnerEngine {
         let acted = poll(scope, what: "swipe") { scene, elapsedMs in
             if scene.appAway { return .retry(self.appAwayFailure(scene)) }
             return .done(self.performed("swipe", elapsedMs) {
-                try self.swiped(nil, from: ScreenPoint(x: scene.screen.midX, y: scene.screen.midY), to: Self.end(of: direction, in: scene.screen))
+                try self.swiped(nil, from: ScreenPoint(x: scene.screen.midX, y: scene.screen.midY),
+                                to: Self.end(of: direction, in: scene.screen))
             })
         }
         return acted.flatMap { finished($0, scope, what: "swipe", appWasRunning: true) }
     }
 
-    func swiped(_ element: TreeElement?, from: ScreenPoint, to: ScreenPoint) throws -> ActionResult {
-        try device.drag(from: from, to: to, duration: Self.swipeSeconds)
+    func swiped(_ element: TreeElement?, from: ScreenPoint, to end: ScreenPoint) throws -> ActionResult {
+        try device.drag(from: from, to: end, duration: Self.swipeSeconds)
         var result = ActionResult(element: element, x: from.x, y: from.y, ms: 0)
-        result.toX = to.x
-        result.toY = to.y
+        result.toX = end.x
+        result.toY = end.y
         return result
     }
 

@@ -19,7 +19,7 @@ public protocol DeviceDriving: AnyObject {
     /// Presses a point for `duration` seconds.
     func press(x: Double, y: Double, duration: Double) throws
     /// Drags from one point to another over `duration` seconds.
-    func drag(from: ScreenPoint, to: ScreenPoint, duration: Double) throws
+    func drag(from: ScreenPoint, to end: ScreenPoint, duration: Double) throws
     /// Types into whatever has keyboard focus.
     func typeText(_ text: String) throws
     /// Presses one key as a hardware keyboard would; with `command`, while holding Command.
@@ -47,7 +47,9 @@ public protocol DeviceDriving: AnyObject {
 
 public extension DeviceDriving {
     func tap(node: FlatNode) throws { try tap(x: node.frame.midX, y: node.frame.midY) }
-    func press(node: FlatNode, duration: Double) throws { try press(x: node.frame.midX, y: node.frame.midY, duration: duration) }
+    func press(node: FlatNode, duration: Double) throws {
+        try press(x: node.frame.midX, y: node.frame.midY, duration: duration)
+    }
     func focus(node: FlatNode) throws { try tap(x: node.frame.midX, y: node.frame.midY) }
     func scroll(node: FlatNode, direction: SwipeDirection) throws -> Bool { false }
     var keyboardAppears: Bool { true }
@@ -85,8 +87,9 @@ public final class RunnerEngine {
         var appAway = false
     }
 
-    /// The target app's elements plus any system alert. When the app isn't in front, or `system` is set, Springboard instead,
-    /// except for an action (`forAction`) on an app, whose scene is then empty: an action must never land on the Home Screen.
+    /// The target app's elements plus any system alert. When the app isn't in front, or `system` is set, Springboard
+    /// instead, except for an action (`forAction`) on an app, whose scene is then empty: an action must never land on
+    /// the Home Screen.
     func readScene(bundleId: String?, system: Bool, forAction: Bool = false) throws -> Scene {
         var nodes: [FlatNode] = []
         var state = "system"
@@ -103,7 +106,8 @@ public final class RunnerEngine {
                 return Scene(nodes: nodes, screen: nodes[0].frame, state: state, alert: alertIndex)
             }
             if forAction {
-                return Scene(nodes: [], screen: ScreenRect(x: 0, y: 0, w: 0, h: 0), state: state, alert: nil, appAway: true)
+                return Scene(nodes: [], screen: ScreenRect(x: 0, y: 0, w: 0, h: 0), state: state, alert: nil,
+                             appAway: true)
             }
         }
         TreeBuilder.flatten(try device.systemSnapshot(), source: .system, into: &nodes)
@@ -111,7 +115,8 @@ public final class RunnerEngine {
     }
 
     func appAwayFailure(_ scene: Scene) -> RunnerFailure {
-        let what = scene.state == AppRunState.background.rawValue ? "the app is in the background" : "the app is not running"
+        let what = scene.state == AppRunState.background.rawValue
+            ? "the app is in the background" : "the app is not running"
         return RunnerFailure(code: RunnerFailure.Code.appNotForeground, message: what)
     }
 
@@ -181,7 +186,9 @@ public final class RunnerEngine {
         var names: [String] = []
         for index in TreeBuilder.displayed(scene.nodes, screen: scene.screen, all: false) {
             let node = scene.nodes[index]
-            for name in [node.label, node.identifier] where !name.isEmpty && !names.contains(name) { names.append(name) }
+            for name in [node.label, node.identifier] where !name.isEmpty && !names.contains(name) {
+                names.append(name)
+            }
         }
         return Array(names.prefix(60))
     }
@@ -189,11 +196,13 @@ public final class RunnerEngine {
     public func tree(_ request: TreeRequest) -> Result<TreeResult, RunnerFailure> {
         do {
             let scene = try readScene(bundleId: request.bundleId, system: request.system)
-            return .success(TreeResult(bundleId: request.bundleId, state: scene.state, screen: scene.screen, scale: device.scale,
-                                       orientation: device.orientation, keyboard: keyboardArea(in: scene) != nil,
+            return .success(TreeResult(bundleId: request.bundleId, state: scene.state, screen: scene.screen,
+                                       scale: device.scale, orientation: device.orientation,
+                                       keyboard: keyboardArea(in: scene) != nil,
                                        elements: elements(of: scene, all: request.all)))
         } catch {
-            return .failure(RunnerFailure(code: RunnerFailure.Code.internal, message: "could not read the screen: \(error)"))
+            return .failure(RunnerFailure(code: RunnerFailure.Code.internal,
+                                          message: "could not read the screen: \(error)"))
         }
     }
 
@@ -207,7 +216,8 @@ public final class RunnerEngine {
     /// Looks at the screen every `pollInterval` until `attempt` settles or the scope's timeout passes; the last look's
     /// failure is then the answer. A snapshot that throws is one failed look, not the end: the screen may be changing,
     /// and what the last look that worked said is a better answer than the snapshot's error.
-    func poll(_ scope: ActionScope, what: String, attempt: (Scene, _ elapsedMs: () -> Int) -> Attempt) -> Result<ActionResult, RunnerFailure> {
+    func poll(_ scope: ActionScope, what: String,
+              attempt: (Scene, _ elapsedMs: () -> Int) -> Attempt) -> Result<ActionResult, RunnerFailure> {
         let start = device.now()
         let timeout = Self.clamped(scope.timeout)
         let elapsedMs = { Int((self.device.now() - start) * 1000) }
@@ -215,9 +225,11 @@ public final class RunnerEngine {
         while true {
             let outcome: Attempt
             do {
-                outcome = attempt(try readScene(bundleId: scope.bundleId, system: scope.system, forAction: true), elapsedMs)
+                let scene = try readScene(bundleId: scope.bundleId, system: scope.system, forAction: true)
+                outcome = attempt(scene, elapsedMs)
             } catch {
-                outcome = .retry(answer ?? RunnerFailure(code: RunnerFailure.Code.internal, message: "the \(what) failed: \(error)"))
+                outcome = .retry(answer ?? RunnerFailure(code: RunnerFailure.Code.internal,
+                                                         message: "the \(what) failed: \(error)"))
             }
             switch outcome {
             case .done(let result):
@@ -239,7 +251,8 @@ public final class RunnerEngine {
         if case .ref(let name) = target, refs[name] == nil {
             return RunnerFailure(code: RunnerFailure.Code.staleRef, message: Self.unknownRef)
         }
-        return RunnerFailure(code: RunnerFailure.Code.staleRef, message: "that ref no longer names one element on screen")
+        return RunnerFailure(code: RunnerFailure.Code.staleRef,
+                             message: "that ref no longer names one element on screen")
     }
 
     /// The failure for several matches. Each candidate has a ref, so `ref:eN` can pick one: the ref it already has, or
@@ -247,7 +260,8 @@ public final class RunnerEngine {
     func ambiguous(_ found: [Int], in scene: Scene) -> RunnerFailure {
         let listed = withRefs(found, in: scene)
         refs.merge(listed.table) { _, new in new }
-        return RunnerFailure(code: RunnerFailure.Code.ambiguous, message: "\(found.count) elements match", candidates: listed.elements)
+        return RunnerFailure(code: RunnerFailure.Code.ambiguous, message: "\(found.count) elements match",
+                             candidates: listed.elements)
     }
 
     public func wait(_ request: TargetRequest) -> Result<ActionResult, RunnerFailure> {
@@ -255,7 +269,9 @@ public final class RunnerEngine {
         if case .point = request.target {
             return .failure(RunnerFailure(code: RunnerFailure.Code.badRequest, message: "a point can't be waited for"))
         }
-        return poll(request.scope, what: "wait") { scene, elapsedMs in self.waitAttempt(request, in: scene, elapsedMs: elapsedMs) }
+        return poll(request.scope, what: "wait") { scene, elapsedMs in
+            self.waitAttempt(request, in: scene, elapsedMs: elapsedMs)
+        }
     }
 
     func waitAttempt(_ request: TargetRequest, in scene: Scene, elapsedMs: () -> Int) -> Attempt {
@@ -265,25 +281,31 @@ public final class RunnerEngine {
         case .failure(let failure): return .done(.failure(failure))
         case .success(let index): present = index
         }
-        if request.gone, present == nil { return .done(.success(ActionResult(element: nil, x: nil, y: nil, ms: elapsedMs()))) }
+        if request.gone, present == nil {
+            return .done(.success(ActionResult(element: nil, x: nil, y: nil, ms: elapsedMs())))
+        }
         if !request.gone, let present {
             let element = TreeBuilder.element(scene.nodes[present], ref: nil, screen: scene.screen)
             return .done(.success(ActionResult(element: element, x: nil, y: nil, ms: elapsedMs())))
         }
-        return .retry(RunnerFailure(code: RunnerFailure.Code.waitTimeout,
-                                    message: request.gone ? "the element is still on screen" : "the element did not appear", seen: seen(scene)))
+        let message = request.gone ? "the element is still on screen" : "the element did not appear"
+        return .retry(RunnerFailure(code: RunnerFailure.Code.waitTimeout, message: message, seen: seen(scene)))
     }
 
-    /// The index of the on-screen element the request waits for, nil when none is on screen; or why the wait can't go on.
+    /// The index of the on-screen element the request waits for, nil when none is on screen; or why the wait can't go
+    /// on.
     func presence(of request: TargetRequest, in scene: Scene) -> Result<Int?, RunnerFailure> {
-        switch TargetMatcher.match(request.target, role: request.role, index: request.index, in: scene.nodes, refs: refs) {
+        switch TargetMatcher.match(request.target, role: request.role, index: request.index, in: scene.nodes,
+                                   refs: refs) {
         case .one(let index):
             return .success(TreeBuilder.isOnScreen(scene.nodes[index], screen: scene.screen) ? index : nil)
         case .ambiguous(let found):
             return .success(found.first { TreeBuilder.isOnScreen(scene.nodes[$0], screen: scene.screen) })
         case .staleRef:
             // A ref that was never issued is unknown; one that was issued and no longer matches is gone.
-            if case .ref(let name) = request.target, !request.gone || refs[name] == nil { return .failure(staleRef(request.target)) }
+            if case .ref(let name) = request.target, !request.gone || refs[name] == nil {
+                return .failure(staleRef(request.target))
+            }
             return .success(nil)
         case .none:
             return .success(nil)

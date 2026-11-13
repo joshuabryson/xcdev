@@ -60,7 +60,9 @@ public struct UIService: Sendable {
                 now: @escaping @Sendable () -> Date = { Date() },
                 accessibility: @escaping @Sendable () -> any AccessibilityAPI = { SystemAccessibility() },
                 hostApp: @escaping @Sendable () -> String = { MacHostApp.live() },
-                running: @escaping @Sendable (String) -> [Int32] = { NSRunningApplication.runningApplications(withBundleIdentifier: $0).map(\.processIdentifier) },
+                running: @escaping @Sendable (String) -> [Int32] = {
+                    NSRunningApplication.runningApplications(withBundleIdentifier: $0).map(\.processIdentifier)
+                },
                 screenLocked: @escaping @Sendable () -> Bool = { MacScreenLock.isLocked() }) {
         self.supervisor = supervisor
         self.client = client
@@ -74,31 +76,37 @@ public struct UIService: Sendable {
 
     public func tree(all: Bool, _ options: UIOptions, in ctx: inout WorktreeContext) async throws -> UITreeReport {
         let request = TreeRequest(bundleId: try bundleId(options, in: ctx), system: options.system, all: all)
-        let (session, result) = try await send(RunnerExchange(path: RunnerProtocol.treePath, request: request, what: "read", resend: true),
-                                               as: TreeResult.self, options, in: &ctx)
-        let tree = try result.mapError { UIRunnerErrors.error($0, target: "the screen", timeout: options.effectiveTimeout) }.get()
-        return UITreeReport(device: session.device, udid: session.udid, restarted: session.restarted, tree: tree, worktree: ctx.state.name)
+        let exchange = RunnerExchange(path: RunnerProtocol.treePath, request: request, what: "read", resend: true)
+        let (session, result) = try await send(exchange, as: TreeResult.self, options, in: &ctx)
+        let timeout = options.effectiveTimeout
+        let tree = try result.mapError { UIRunnerErrors.error($0, target: "the screen", timeout: timeout) }.get()
+        return UITreeReport(device: session.device, udid: session.udid, restarted: session.restarted, tree: tree,
+                            worktree: ctx.state.name)
     }
 
-    public func tap(_ target: String, _ options: UIOptions, in ctx: inout WorktreeContext) async throws -> UIActionReport {
+    public func tap(_ target: String, _ options: UIOptions,
+                    in ctx: inout WorktreeContext) async throws -> UIActionReport {
         var request = try targetRequest(target, gone: false, options, in: ctx)
         request.tree = options.tree
         let call = ActionCall(path: RunnerProtocol.tapPath, request: request, what: "tap", target: target)
         return try await act(call, options, in: &ctx).report("tapped", target: target)
     }
 
-    public func wait(_ target: String, gone: Bool, _ options: UIOptions, in ctx: inout WorktreeContext) async throws -> UIWaitReport {
+    public func wait(_ target: String, gone: Bool, _ options: UIOptions,
+                     in ctx: inout WorktreeContext) async throws -> UIWaitReport {
         let request = try targetRequest(target, gone: gone, options, in: ctx)
         if case .point = request.target {
             // The runner would refuse this too; say so before a runner is built or started.
             throw XcdError(.usage, "a point can't be waited for: '\(target)' names a place on screen, not an element",
                            next: "wait for an element with `id:<identifier>`, `label:<text>`, or `label~<part>`")
         }
-        let (session, result) = try await send(RunnerExchange(path: RunnerProtocol.waitPath, request: request, what: "wait", resend: true),
-                                               as: ActionResult.self, options, in: &ctx)
-        let action = try result.mapError { UIRunnerErrors.error($0, target: target, timeout: options.effectiveTimeout) }.get()
-        return UIWaitReport(target: target, gone: gone, element: action.element, ms: action.ms, restarted: session.restarted,
-                            device: session.device, udid: session.udid, worktree: ctx.state.name)
+        let exchange = RunnerExchange(path: RunnerProtocol.waitPath, request: request, what: "wait", resend: true)
+        let (session, result) = try await send(exchange, as: ActionResult.self, options, in: &ctx)
+        let timeout = options.effectiveTimeout
+        let action = try result.mapError { UIRunnerErrors.error($0, target: target, timeout: timeout) }.get()
+        return UIWaitReport(target: target, gone: gone, element: action.element, ms: action.ms,
+                            restarted: session.restarted, device: session.device, udid: session.udid,
+                            worktree: ctx.state.name)
     }
 
     /// Stops the device's runner. With `rebuild`, also discards the cached runner build for this Xcode.
@@ -108,18 +116,22 @@ public struct UIService: Sendable {
             let file = MacRefStore.file(ctx.paths, device: name)
             let had = Disk.exists(file)
             MacRefStore.forget(file)
-            return UIStopReport(device: name, stopped: [(had ? "forgot the refs of \(name)" : "no refs to forget for \(name)") + "; there is no runner to stop on a Mac"]
-                                + (rebuild ? [UIStopReport.macRebuildNote] : []), rebuild: rebuild, worktree: ctx.state.name)
+            let refs = had ? "forgot the refs of \(name)" : "no refs to forget for \(name)"
+            let lines = [refs + "; there is no runner to stop on a Mac"]
+                + (rebuild ? [UIStopReport.macRebuildNote] : [])
+            return UIStopReport(device: name, stopped: lines, rebuild: rebuild, worktree: ctx.state.name)
         }
         let stopped = try await supervisor.stop(device: name, in: ctx)
         if rebuild { try await supervisor.builder.discard(xcode: try await supervisor.provisioner.ensureXcode(&ctx)) }
         return UIStopReport(device: name, stopped: stopped, rebuild: rebuild, worktree: ctx.state.name)
     }
 
-    func targetRequest(_ target: String, gone: Bool, _ options: UIOptions, in ctx: WorktreeContext) throws -> TargetRequest {
+    func targetRequest(_ target: String, gone: Bool, _ options: UIOptions,
+                       in ctx: WorktreeContext) throws -> TargetRequest {
         let query = try self.query(target, options)
-        return TargetRequest(bundleId: try bundleId(options, in: ctx), system: options.system, target: query.target, role: query.role,
-                             index: query.index, timeout: DurationText.seconds(options.effectiveTimeout), gone: gone)
+        return TargetRequest(bundleId: try bundleId(options, in: ctx), system: options.system, target: query.target,
+                             role: query.role, index: query.index,
+                             timeout: DurationText.seconds(options.effectiveTimeout), gone: gone)
     }
 
     /// The element a target string and `--role`/`--index` name; a `usage` error when either can't be read.
@@ -128,7 +140,8 @@ public struct UIService: Sendable {
             throw XcdError(.usage, "'\(target)' is not a target", next: "use " + TargetParser.forms)
         }
         if let role = options.role, !ElementRole.all.contains(role) {
-            throw XcdError(.usage, "'\(role)' is not a role", next: "use one of: " + ElementRole.all.joined(separator: ", "))
+            throw XcdError(.usage, "'\(role)' is not a role",
+                           next: "use one of: " + ElementRole.all.joined(separator: ", "))
         }
         return ElementQuery(target: spec, role: options.role, index: options.index)
     }
@@ -140,18 +153,24 @@ public struct UIService: Sendable {
         if let bundle = options.bundle { return bundle }
         let name = try supervisor.provisioner.deviceName(options.device, config: ctx.config)
         guard let id = try RunService.productIfBuilt(for: name, in: ctx)?.bundleId else {
-            if ctx.config.allDevices[name]?.isMac == true { throw MacAppLookup.notBuilt(name) }      // no Home Screen to fall back on
-            throw XcdError(.appNotBuilt, "no app has been built for \(name) in this worktree, so xcd doesn't know which app to drive",
-                           next: "pass --bundle <id>, use --system for the Home Screen, or build first with `xcd build --device \(name)`")
+            // A Mac has no Home Screen to fall back on.
+            if ctx.config.allDevices[name]?.isMac == true { throw MacAppLookup.notBuilt(name) }
+            throw XcdError(.appNotBuilt, "no app has been built for \(name) in this worktree, so xcd doesn't know "
+                               + "which app to drive",
+                           next: "pass --bundle <id>, use --system for the Home Screen, or build first with "
+                               + "`xcd build --device \(name)`")
         }
         return id
     }
 
     /// Sends one request. If the runner doesn't answer, it is restarted once; a read is then sent again, an action is
     /// not, because it may already have happened. A live runner's refusal (an `XcdError`) is not a restart.
-    func send<Request: Encodable, Payload: Codable>(_ exchange: RunnerExchange<Request>, as payload: Payload.Type, _ options: UIOptions,
-                                                    in ctx: inout WorktreeContext) async throws -> (RunnerSession, Result<Payload, RunnerFailure>) {
-        // The runner keeps looking for `timeout`; give the HTTP request that long plus time to snapshot, act, and reply.
+    func send<Request: Encodable, Payload: Codable>(
+        _ exchange: RunnerExchange<Request>, as payload: Payload.Type, _ options: UIOptions,
+        in ctx: inout WorktreeContext
+    ) async throws -> (RunnerSession, Result<Payload, RunnerFailure>) {
+        // The runner keeps looking for `timeout`; give the HTTP request that long plus time to snapshot, act, and
+        // reply.
         let httpTimeout = options.effectiveTimeout + exchange.slack
         func call(_ session: RunnerSession) async throws -> Result<Payload, RunnerFailure> {
             try await client.call(exchange.path, exchange.request, to: session.endpoint, timeout: httpTimeout)
@@ -165,7 +184,8 @@ public struct UIService: Sendable {
         } catch is RunnerUnreachable {
             let fresh = try await supervisor.session(device: options.device, in: &ctx, restart: true)
             guard exchange.resend else {
-                throw XcdError(.runnerFailed, "the UI runner stopped answering during the \(exchange.what), so it may or may not have happened",
+                throw XcdError(.runnerFailed, "the UI runner stopped answering during the \(exchange.what), so it may "
+                                   + "or may not have happened",
                                next: "check with `xcd ui tree`; the runner has been restarted")
             }
             do {
@@ -182,11 +202,13 @@ public struct UIService: Sendable {
 extension UIService {
     /// A Mac device's session, or nil for a simulator device. `--system` is refused, then a locked screen (whose
     /// windows read as garbage, granted or not), then a missing grant; only then is the app's process looked for.
-    func macSession(_ options: UIOptions, screenRecording: Bool = false, in ctx: WorktreeContext) async throws -> MacUISession? {
+    func macSession(_ options: UIOptions, screenRecording: Bool = false,
+                    in ctx: WorktreeContext) async throws -> MacUISession? {
         let name = try supervisor.provisioner.deviceName(options.device, config: ctx.config)
         guard ctx.config.allDevices[name]?.isMac == true else { return nil }
         if options.system {
-            throw XcdError(.platformUnsupported, "a Mac has no Home Screen to drive: --system is for Springboard, and the desktop is the person's",
+            throw XcdError(.platformUnsupported, "a Mac has no Home Screen to drive: --system is for Springboard, and "
+                               + "the desktop is the person's",
                            next: "drop --system; the app's own windows, sheets, and menus are in `xcd ui tree`")
         }
         if screenLocked() { throw MacScreenLock.refusal }
@@ -196,15 +218,18 @@ extension UIService {
         return MacUISession(device: name, pid: pid, api: api, refFile: MacRefStore.file(ctx.paths, device: name))
     }
 
-    /// `--bundle` names a running app; otherwise the build record's product must be running from this worktree's path.
+    /// `--bundle` names a running app; otherwise the build record's product must be running from this worktree's
+    /// path.
     func macPid(_ options: UIOptions, device: String, in ctx: WorktreeContext) async throws -> Int32 {
         guard let bundle = options.bundle else {
             return try await MacAppLookup.runningPid(device: device, runner: supervisor.provisioner.runner, in: ctx)
         }
         let running = self.running(bundle)
         guard running.count == 1, let pid = running.first else {
-            throw XcdError(.usage, running.isEmpty ? "no running app has the bundle id \(bundle)" : "\(running.count) running apps have the bundle id \(bundle)",
-                           next: running.isEmpty ? "start it first, or drop --bundle to drive this worktree's build" : "quit the others, or drop --bundle")
+            throw XcdError(.usage, running.isEmpty ? "no running app has the bundle id \(bundle)"
+                                                   : "\(running.count) running apps have the bundle id \(bundle)",
+                           next: running.isEmpty ? "start it first, or drop --bundle to drive this worktree's build"
+                                                 : "quit the others, or drop --bundle")
         }
         return pid
     }
@@ -213,8 +238,10 @@ extension UIService {
     /// level, there until one of its items is pressed (measured 2026-10-20). The driver's press stays for an opt-in.
     static let macLongPress = XcdError(
         .platformUnsupported,
-        "a long-press opens the element's context menu on the person's screen (a visible menu window until one of its items is pressed)",
-        next: "use `xcd ui menu \"<Menu> > <Item>\"` for the app's commands; a flag that allows a visible context menu is a follow-up")
+        "a long-press opens the element's context menu on the person's screen (a visible menu window until one of its "
+            + "items is pressed)",
+        next: "use `xcd ui menu \"<Menu> > <Item>\"` for the app's commands; a flag that allows a visible context menu "
+            + "is a follow-up")
 
     /// Whether `device` (or the default device) is a Mac; false for a name .xcdev.yml does not have.
     func isMac(_ device: String?, in ctx: WorktreeContext) -> Bool {

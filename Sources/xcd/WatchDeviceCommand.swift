@@ -5,9 +5,9 @@ import XcdevKit
 /// is its log. It is dispatched before `Interrupts` is installed, so the SIGTERM that `sim shutdown`, `sim erase`,
 /// and `wt remove` send ends it plainly.
 struct WatchDeviceCommand: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(commandName: Watchdogs.marker,
-                                                    abstract: "Shut one simulator clone down once its lease goes stale.",
-                                                    shouldDisplay: false)
+    static let configuration = CommandConfiguration(
+        commandName: Watchdogs.marker, abstract: "Shut one simulator clone down once its lease goes stale.",
+        shouldDisplay: false)
     @Argument(help: "The clone's udid.") var udid: String
     @Option(name: .customLong("developer-dir"), help: "The Xcode that runs simctl; without it, xcode-select's.")
     var developerDir: String?

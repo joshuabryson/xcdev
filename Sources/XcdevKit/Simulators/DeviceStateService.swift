@@ -1,7 +1,7 @@
 import Foundation
 
-/// `xcd sim open-url`, `push`, `privacy`, `status-bar`, `appearance`, `location`, `pasteboard`, and `addmedia`
-///. Each boots the clone, then runs one simctl command.
+/// `xcd sim open-url`, `push`, `privacy`, `status-bar`, `appearance`, `location`, `pasteboard`, and `addmedia`.
+/// Each boots the clone, then runs one simctl command.
 public struct DeviceStateService: Sendable {
     public let provisioner: DeviceProvisioner
     public let now: @Sendable () -> Date
@@ -17,7 +17,8 @@ public struct DeviceStateService: Sendable {
 
     /// Opens a URL in whatever app takes it. When the link's scheme is one this worktree's built app registers, the
     /// scheme is approved first, so no "Open in …?" alert holds the link.
-    public func openURL(_ url: String, device: String?, in ctx: inout WorktreeContext) async throws -> DeviceStateReport {
+    public func openURL(_ url: String, device: String?,
+                        in ctx: inout WorktreeContext) async throws -> DeviceStateReport {
         let name = try provisioner.deviceName(device, config: ctx.config)
         let product = (try? AppStateStore.load(ctx.paths))?.builds[name]?.product
         return try await run(name, &ctx, "opened \(url)") { simctl, udid in
@@ -32,7 +33,8 @@ public struct DeviceStateService: Sendable {
     public func push(alert: String?, file: String?, bundle: String? = nil, device: String? = nil,
                      in ctx: inout WorktreeContext) async throws -> DeviceStateReport {
         guard (alert == nil) != (file == nil) else {
-            throw XcdError(.usage, "a push needs one payload", next: "pass either --alert <text> or --file <payload.json>")
+            throw XcdError(.usage, "a push needs one payload",
+                           next: "pass either --alert <text> or --file <payload.json>")
         }
         if let file, !FileManager.default.fileExists(atPath: file) {
             throw XcdError(.usage, "\(file) doesn't exist", next: "pass a JSON payload file with an \"aps\" key")
@@ -75,26 +77,34 @@ public struct DeviceStateService: Sendable {
         }
     }
 
-    public func appearance(_ value: Appearance, device: String?, in ctx: inout WorktreeContext) async throws -> DeviceStateReport {
-        try await run(device, &ctx, "set appearance to \(value.rawValue)") { try await $0.setAppearance(udid: $1, value) }
+    public func appearance(_ value: Appearance, device: String?,
+                           in ctx: inout WorktreeContext) async throws -> DeviceStateReport {
+        try await run(device, &ctx, "set appearance to \(value.rawValue)") {
+            try await $0.setAppearance(udid: $1, value)
+        }
     }
 
     /// Nil clears the simulated location.
-    public func location(_ coordinate: Coordinate?, device: String?, in ctx: inout WorktreeContext) async throws -> DeviceStateReport {
+    public func location(_ coordinate: Coordinate?, device: String?,
+                         in ctx: inout WorktreeContext) async throws -> DeviceStateReport {
         try await run(device, &ctx, coordinate.map { "set location to \($0.text)" } ?? "cleared the location") {
             try await $0.setLocation(udid: $1, coordinate)
         }
     }
 
     /// simctl exits 0 for text the simulator did not keep, so the pasteboard is read back.
-    public func setPasteboard(text: String, device: String?, in ctx: inout WorktreeContext) async throws -> DeviceStateReport {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("xcd-pasteboard-\(UUID().uuidString).txt").path
+    public func setPasteboard(text: String, device: String?,
+                              in ctx: inout WorktreeContext) async throws -> DeviceStateReport {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("xcd-pasteboard-\(UUID().uuidString).txt").path
         try text.write(toFile: file, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(atPath: file) }
         let name = try provisioner.deviceName(device, config: ctx.config)
         return try await run(device, &ctx, "set the pasteboard (\(text.count) characters)") { simctl, udid in
             try await simctl.copyText(udid: udid, file: file)
-            guard try await simctl.pasteText(udid: udid) == text else { throw await simctl.textNotKept(by: name, udid: udid) }
+            guard try await simctl.pasteText(udid: udid) == text else {
+                throw await simctl.textNotKept(by: name, udid: udid)
+            }
         }
     }
 
@@ -105,10 +115,14 @@ public struct DeviceStateService: Sendable {
         return PasteboardReport(device: name, udid: clone.udid, text: text, worktree: ctx.state.name)
     }
 
-    public func addMedia(_ files: [String], device: String?, in ctx: inout WorktreeContext) async throws -> DeviceStateReport {
-        guard !files.isEmpty else { throw XcdError(.usage, "no files given", next: "pass one or more photos or videos") }
+    public func addMedia(_ files: [String], device: String?,
+                         in ctx: inout WorktreeContext) async throws -> DeviceStateReport {
+        guard !files.isEmpty else {
+            throw XcdError(.usage, "no files given", next: "pass one or more photos or videos")
+        }
         for file in files where !FileManager.default.fileExists(atPath: file) {
-            throw XcdError(.usage, "\(file) doesn't exist", next: "pass photos or videos that exist")   // simctl crashes on these
+            // simctl crashes on these
+            throw XcdError(.usage, "\(file) doesn't exist", next: "pass photos or videos that exist")
         }
         return try await run(device, &ctx, "added \(files.count) file\(files.count == 1 ? "" : "s") to Photos") {
             try await $0.addMedia(udid: $1, files: files)
@@ -128,7 +142,8 @@ public struct DeviceStateService: Sendable {
     func bundleId(_ explicit: String?, device: String, in ctx: WorktreeContext) throws -> String {
         if let explicit { return explicit }
         guard let id = try RunService.productIfBuilt(for: device, in: ctx)?.bundleId else {
-            throw XcdError(.appNotBuilt, "no app has been built for \(device) in this worktree, so there's no bundle id to use",
+            throw XcdError(.appNotBuilt,
+                           "no app has been built for \(device) in this worktree, so there's no bundle id to use",
                            next: "pass --bundle <id>, or build first with `xcd build --device \(device)`")
         }
         return id

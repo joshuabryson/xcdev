@@ -8,7 +8,8 @@ extension RunnerEngine {
     /// An action must say where to act: an app, or the system. Without either it would act on the Home Screen.
     func refusal(_ scope: ActionScope) -> RunnerFailure? {
         guard !scope.system, scope.bundleId == nil else { return nil }
-        return RunnerFailure(code: RunnerFailure.Code.badRequest, message: "the request names no app and is not for the system")
+        return RunnerFailure(code: RunnerFailure.Code.badRequest,
+                             message: "the request names no app and is not for the system")
     }
 
     /// What one look for an action's element found.
@@ -28,7 +29,8 @@ extension RunnerEngine {
         case .ambiguous(let found):
             return .stop(ambiguous(found, in: scene))
         case .none:
-            return .retry(RunnerFailure(code: RunnerFailure.Code.notFound, message: "no element matches", seen: seen(scene)))
+            return .retry(RunnerFailure(code: RunnerFailure.Code.notFound, message: "no element matches",
+                                        seen: seen(scene)))
         case .one(let index):
             let node = scene.nodes[index]
             if let problem = unhittable(index, in: scene) {
@@ -46,9 +48,11 @@ extension RunnerEngine {
 
     /// Ends an action that was carried out. If the app was running before and is gone now, the action ended it, and
     /// that is the result. Otherwise the tree is added when the scope asks for it.
-    func finished(_ result: ActionResult, _ scope: ActionScope, what: String, appWasRunning: Bool) -> Result<ActionResult, RunnerFailure> {
+    func finished(_ result: ActionResult, _ scope: ActionScope, what: String,
+                  appWasRunning: Bool) -> Result<ActionResult, RunnerFailure> {
         if appWasRunning, appIsGone(scope) {
-            return .failure(RunnerFailure(code: RunnerFailure.Code.appCrashed, message: "the app is no longer running after the \(what)"))
+            return .failure(RunnerFailure(code: RunnerFailure.Code.appCrashed,
+                                          message: "the app is no longer running after the \(what)"))
         }
         guard scope.tree else { return .success(result) }
         var result = result
@@ -69,7 +73,8 @@ extension RunnerEngine {
 
     /// Runs a gesture once and stamps how long the action took. A gesture that throws is the action's failure and is
     /// never tried again: it may have happened. One that throws a `RunnerFailure` did nothing, and says why.
-    func performed(_ what: String, _ elapsedMs: () -> Int, _ gesture: () throws -> ActionResult) -> Result<ActionResult, RunnerFailure> {
+    func performed(_ what: String, _ elapsedMs: () -> Int,
+                   _ gesture: () throws -> ActionResult) -> Result<ActionResult, RunnerFailure> {
         do {
             var result = try gesture()
             result.ms = elapsedMs()
@@ -96,7 +101,8 @@ extension RunnerEngine {
     }
 
     /// An action that looks nothing up (a point, a hardware button), so it happens whatever is on screen.
-    func direct(_ scope: ActionScope, what: String, gesture: () throws -> ActionResult) -> Result<ActionResult, RunnerFailure> {
+    func direct(_ scope: ActionScope, what: String,
+                gesture: () throws -> ActionResult) -> Result<ActionResult, RunnerFailure> {
         let start = device.now()
         let wasRunning = !appIsGone(scope)
         return performed(what, { Int((self.device.now() - start) * 1000) }, gesture)
@@ -104,7 +110,8 @@ extension RunnerEngine {
     }
 
     /// A tap or a long-press: at the point given, or at the centre of the element found.
-    func press(_ request: TargetRequest, what: String, gesture: (FlatNode?, ScreenPoint) throws -> Void) -> Result<ActionResult, RunnerFailure> {
+    func press(_ request: TargetRequest, what: String,
+               gesture: (FlatNode?, ScreenPoint) throws -> Void) -> Result<ActionResult, RunnerFailure> {
         let scope = request.scope
         if let refusal = refusal(scope) { return .failure(refusal) }
         if case .point(let x, let y) = request.target {
@@ -115,7 +122,8 @@ extension RunnerEngine {
         }
         return onElement(request.query, scope, what: what) { node, scene in
             try gesture(node, ScreenPoint(x: node.frame.midX, y: node.frame.midY))
-            return ActionResult(element: TreeBuilder.element(node, ref: nil, screen: scene.screen), x: node.frame.midX, y: node.frame.midY, ms: 0)
+            return ActionResult(element: TreeBuilder.element(node, ref: nil, screen: scene.screen), x: node.frame.midX,
+                                y: node.frame.midY, ms: 0)
         }
     }
 
@@ -133,7 +141,11 @@ extension RunnerEngine {
         // Held for at most a minute, so a runner can't be kept busy for hours.
         let duration = seconds.isNaN ? Self.defaultPress : min(max(seconds, 0.1), 60)
         return press(request, what: "long-press") { node, point in
-            if let node { try self.device.press(node: node, duration: duration) } else { try self.device.press(x: point.x, y: point.y, duration: duration) }
+            if let node {
+                try self.device.press(node: node, duration: duration)
+            } else {
+                try self.device.press(x: point.x, y: point.y, duration: duration)
+            }
         }
     }
 }

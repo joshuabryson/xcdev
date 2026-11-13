@@ -9,30 +9,42 @@ protocol DoctorFixture {
     var fake: FakeProcessRunner { get }
 }
 
+/// What `DoctorFixture.setup` makes: the project, its simulators, its worktree service, and its main worktree.
+struct DoctorSetup {
+    let project: TempProject
+    let sims: FakeSimulators
+    let worktrees: WorktreeService
+    let main: WorktreeContext
+}
+
 extension DoctorFixture {
     /// A project with its main worktree registered, simulators from the simctl-list fixture (no xcd devices yet),
     /// and git run for real.
-    func setup(config: String = WorktreeServiceTests.config) async throws -> (TempProject, FakeSimulators, WorktreeService, WorktreeContext) {
+    func setup(config: String = WorktreeServiceTests.config) async throws -> DoctorSetup {
         let project = try TempProject.make(config: config)
         let sims = try FakeSimulators(runner: fake, catalogJSON: Fixture.string("simctl-list.json"))
         let worktrees = WorktreeService(runner: RoutingRunner(fake: fake), globalPaths: GlobalPaths(base: project.home),
                                         detached: FakeDetachedProcesses())
-        return (project, sims, worktrees, try await worktrees.open(from: project.root))
+        return DoctorSetup(project: project, sims: sims, worktrees: worktrees,
+                           main: try await worktrees.open(from: project.root))
     }
 
     /// Doctor on the project, launching nothing real: a fix that starts a watchdog starts "/xcd" on a fake.
     func doctor(_ project: TempProject, discovery: XcodeDiscovery? = nil,
-                sleep: @escaping @Sendable (Duration) async throws -> Void = { _ in /* doctor's pauses are skipped */ }) -> DoctorService {
+                sleep: @escaping @Sendable (Duration) async throws -> Void = { _ in /* doctor's pauses are skipped */ })
+        -> DoctorService {
         DoctorService(runner: RoutingRunner(fake: fake), globalPaths: GlobalPaths(base: project.home),
                       discovery: discovery ?? XcodeDiscovery(runner: fake, applicationsDirectories: []),
-                      detached: FakeDetachedProcesses(), accessibility: { FakeAccessibility(app: FakeApp(windows: [])) },
+                      detached: FakeDetachedProcesses(),
+                      accessibility: { FakeAccessibility(app: FakeApp(windows: [])) },
                       hostApp: { "TestHost" }, xcdExecutable: "/xcd", sleep: sleep)
     }
 
     /// Registers worktree `name` of the project at `root` (named after its folder) at `path`, as `xcd wt create` does.
     func register(_ name: String, of root: String, at path: String, home: String) async throws {
-        let state = WorktreeState(id: UUID().uuidString, name: name, project: (root as NSString).lastPathComponent, projectRoot: root,
-                                  path: path, branch: name, xcode: nil, devices: [:], status: .ready, createdAt: Date())
+        let state = WorktreeState(id: UUID().uuidString, name: name, project: (root as NSString).lastPathComponent,
+                                  projectRoot: root, path: path, branch: name, xcode: nil, devices: [:], status: .ready,
+                                  createdAt: Date())
         try await Registry(paths: GlobalPaths(base: home)).upsert(RegistryEntry(state))
     }
 
@@ -48,10 +60,23 @@ extension DoctorFixture {
         return restarted
     }
 
+    /// Creates worktree `feat` with a clone in `state` recorded as its iphone. Returns the worktree's state and the
+    /// clone's udid.
+    func featWithIphone(_ made: DoctorSetup,
+                        state: String = "Shutdown") async throws -> (feat: WorktreeState, clone: String) {
+        var (feat, _) = try await made.worktrees.create(name: "feat", in: made.main)
+        let clone = made.sims.add(name: "xcd · Sample App · feat · iphone", state: state)
+        feat.devices["iphone"] = ProvisionedDevice(udid: clone, deviceType: "P", deviceTypeIdentifier: "p",
+                                                   runtime: "iOS", runtimeIdentifier: "r")
+        try WorktreeStateStore.save(feat, WorktreePaths(root: feat.path))
+        return (feat, clone)
+    }
+
     /// Records `udid` as the worktree's clone of `device`.
     func record(_ udid: String, as device: String, in ctx: inout WorktreeContext) throws {
-        ctx.state.devices[device] = ProvisionedDevice(udid: udid, deviceType: "iPhone 18 Pro", deviceTypeIdentifier: "t",
-                                                      runtime: "iOS 27.0", runtimeIdentifier: "r")
+        ctx.state.devices[device] = ProvisionedDevice(udid: udid, deviceType: "iPhone 18 Pro",
+                                                      deviceTypeIdentifier: "t", runtime: "iOS 27.0",
+                                                      runtimeIdentifier: "r")
         try WorktreeStateStore.save(ctx.state, ctx.paths)
     }
 
@@ -70,8 +95,8 @@ extension DoctorFixture {
         let path = project.base + "/Sample App.worktrees/" + name
         try TempProject.git(["worktree", "add", "-b", name, path, "HEAD"], in: project.root)
         let state = WorktreeState(id: name + "-id", name: name, project: "Sample App", projectRoot: project.root,
-                                  path: Paths.canonical(path), branch: name, xcode: nil, devices: [:], status: .incomplete,
-                                  createdAt: Date())
+                                  path: Paths.canonical(path), branch: name, xcode: nil, devices: [:],
+                                  status: .incomplete, createdAt: Date())
         try WorktreeStateStore.save(state, WorktreePaths(root: state.path))
         try await Registry(paths: GlobalPaths(base: project.home)).upsert(RegistryEntry(state))
         return path
@@ -127,7 +152,8 @@ extension DoctorProblem {
     let fake = FakeProcessRunner()
 
     @Test func theFixtureLaunchesThroughAFake() async throws {
-        let (project, _, worktrees, _) = try await setup()
+        let made = try await setup()
+        let (project, worktrees) = (made.project, made.worktrees)
         defer { project.remove() }
         let service = doctor(project)
         #expect(service.detached is FakeDetachedProcesses)

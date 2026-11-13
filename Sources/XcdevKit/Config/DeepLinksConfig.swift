@@ -37,7 +37,8 @@ public struct RouteSpec: Codable, Sendable, Equatable {
     }
 
     public init(description: String, url: String? = nil, launch: Launch? = nil, run: String? = nil,
-                params: [String: RouteParam]? = nil, preset: String? = nil, expect: String? = nil, timeout: String? = nil) {
+                params: [String: RouteParam]? = nil, preset: String? = nil, expect: String? = nil,
+                timeout: String? = nil) {
         self.description = description
         self.url = url
         self.launch = launch

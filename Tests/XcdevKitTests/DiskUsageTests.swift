@@ -7,7 +7,10 @@ import XcdevTestSupport
     @Test func parsesRecordedDuOutput() {
         // `du -sk` with three paths, one missing: the missing one only appears on stderr (and du exits 1).
         let recorded = "296\t/Users/dev/My Apps/du one/.xcdev\n0\t/Users/dev/My Apps/du two/.xcdev\n"
-        let expected: [String: Int64] = ["/Users/dev/My Apps/du one/.xcdev": 296 * 1024, "/Users/dev/My Apps/du two/.xcdev": 0]
+        let expected: [String: Int64] = [
+            "/Users/dev/My Apps/du one/.xcdev": 296 * 1024,
+            "/Users/dev/My Apps/du two/.xcdev": 0,
+        ]
         #expect(DiskUsage.parse(recorded) == expected)
     }
 
@@ -33,14 +36,15 @@ import XcdevTestSupport
         let catalog = try SimCatalog.decode(Data(Fixture.string("simctl-list-init.json").utf8))
         let template = try #require(catalog.devices.first { $0.name == "xcd-template · iPhone 18 Pro · iOS 27.0" })
         #expect(template.dataPathSize == 18_337_792)
-        #expect(template.deviceDirectory == "/Users/dev/Library/Developer/CoreSimulator/Devices/74A4C63D-F615-4A06-A501-9D93463D7756")
+        #expect(template.deviceDirectory
+            == "/Users/dev/Library/Developer/CoreSimulator/Devices/74A4C63D-F615-4A06-A501-9D93463D7756")
     }
 
     @Test func worktreeListShowsEachWorktreesStateFolderSize() async throws {
         let project = try TempProject.make(config: WorktreeServiceTests.config)
         defer { project.remove() }
-        let svc = WorktreeService(runner: RoutingRunner(fake: FakeProcessRunner(), realExecutables: ["git", "cp", "mv", "du"]),
-                                  globalPaths: GlobalPaths(base: project.home))
+        let runner = RoutingRunner(fake: FakeProcessRunner(), realExecutables: ["git", "cp", "mv", "du"])
+        let svc = WorktreeService(runner: runner, globalPaths: GlobalPaths(base: project.home))
         let main = try await svc.open(from: project.root)
         try Data(count: 200_000).write(to: URL(fileURLWithPath: main.paths.logs + "-blob"))
         let items = try await svc.listDetails(projectRoot: project.root)

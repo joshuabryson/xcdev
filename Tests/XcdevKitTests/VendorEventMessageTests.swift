@@ -18,7 +18,8 @@ import Testing
 
     @Test func aHingeEventIsTheEnvelopeTheDaemonDecodes() throws {
         let message = try VendorEventMessage.build(.hinge(degrees: 180), recipe)
-        #expect(xpc_dictionary_get_string(message, "messageType").map { String(cString: $0) } == "IndigoVendorDefinedEvent")
+        #expect(xpc_dictionary_get_string(message, "messageType").map { String(cString: $0) }
+                    == "IndigoVendorDefinedEvent")
         #expect(xpc_dictionary_get_string(message, "featureIdentifier").map { String(cString: $0) }
                     == "com.apple.coredevice.feature.remote.hid.vendordefined")
         #expect(xpc_dictionary_get_bool(message, "isBarrier") == false)
@@ -47,7 +48,9 @@ import Testing
     }
 
     @Test func anOrientationTheRecipeLacksIsPlatformUnsupportedBeforeAnythingIsSent() {
-        let error = #expect(throws: XcdError.self) { try VendorEventMessage.build(.orientation(.portraitUpsideDown), recipe) }
+        let error = #expect(throws: XcdError.self) {
+            try VendorEventMessage.build(.orientation(.portraitUpsideDown), recipe)
+        }
         #expect(error?.code == .platformUnsupported)
         #expect(error?.message == "portrait-upside-down is not an orientation the foldable's pose pipeline accepts")
         #expect(error?.next == "use one of: landscape-left, landscape-right, portrait")
@@ -57,8 +60,8 @@ import Testing
         // On a Mac with Xcode, CoreSimulator loads and the two `_4sim` functions resolve. A machine
         // without Xcode has nothing to check.
         guard Disk.exists(PrivateSymbols.coreSimulator) else { return }
-        let context = PostureContext(udid: "00000000-0000-0000-0000-000000000000", developerDir: "/Applications/Xcode.app/Contents/Developer",
-                                     recipe: recipe)
+        let context = PostureContext(udid: "00000000-0000-0000-0000-000000000000",
+                                     developerDir: "/Applications/Xcode.app/Contents/Developer", recipe: recipe)
         let route: any PostureRoute = VendorEventRoute()
         #expect(await route.availability(context) == .available)
     }

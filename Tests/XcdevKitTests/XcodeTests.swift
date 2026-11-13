@@ -30,11 +30,14 @@ import XcdevTestSupport
     }
 
     @Test func latestBetaVersionAndPath() throws {
-        #expect(try XcodeResolver.resolve(spec: "latest", installs: installs, selectedDeveloperDir: nil).version == "27.0")
-        #expect(try XcodeResolver.resolve(spec: "beta", installs: installs, selectedDeveloperDir: nil).version == "27.1")
-        #expect(try XcodeResolver.resolve(spec: "26", installs: installs, selectedDeveloperDir: nil).version == "26.5")
-        #expect(try XcodeResolver.resolve(spec: "27.0", installs: installs, selectedDeveloperDir: nil).build == "27A266a")
-        #expect(try XcodeResolver.resolve(spec: "/Applications/Xcode-beta.app/", installs: installs, selectedDeveloperDir: nil).version == "27.1")
+        func resolve(_ spec: String) throws -> XcodeInstall {
+            try XcodeResolver.resolve(spec: spec, installs: installs, selectedDeveloperDir: nil)
+        }
+        #expect(try resolve("latest").version == "27.0")
+        #expect(try resolve("beta").version == "27.1")
+        #expect(try resolve("26").version == "26.5")
+        #expect(try resolve("27.0").build == "27A266a")
+        #expect(try resolve("/Applications/Xcode-beta.app/").version == "27.1")
     }
 
     @Test func missingListsInstalled() {

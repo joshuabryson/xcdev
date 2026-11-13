@@ -67,7 +67,8 @@ public enum LogParser {
         let decoder = JSONDecoder()
         return ndjson.split(separator: "\n").compactMap { line in
             guard line.hasPrefix("{"), let raw = try? decoder.decode(Raw.self, from: Data(line.utf8)),
-                  raw.eventType == "logEvent", let timestamp = raw.timestamp, let message = raw.eventMessage else { return nil }
+                  raw.eventType == "logEvent", let timestamp = raw.timestamp,
+                  let message = raw.eventMessage else { return nil }
             return LogEntry(timestamp: timestamp, type: raw.messageType ?? "Default", subsystem: raw.subsystem,
                             category: raw.category, pid: raw.processID, message: message)
         }
@@ -77,7 +78,8 @@ public enum LogParser {
 public enum LogQuery {
     /// The app's own messages; Apple framework subsystems only with `includeSystem`.
     public static func predicate(processName: String, includeSystem: Bool) -> String {
-        let escaped = processName.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        let escaped = processName.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
         let process = "process == \"\(escaped)\""
         return includeSystem ? process : process + " AND NOT (subsystem BEGINSWITH \"com.apple.\")"
     }
@@ -87,8 +89,10 @@ public enum LogQuery {
         let predicate = predicate(processName: processName, includeSystem: options.includeSystem)
         if let follow = options.follow {
             let seconds = Int(DurationText.seconds(follow).rounded(.up))
-            return ["stream", "--style", "ndjson", "--level", options.level.rawValue, "--timeout", String(seconds),
-                    "--predicate", predicate]
+            return [
+                "stream", "--style", "ndjson", "--level", options.level.rawValue, "--timeout", String(seconds),
+                "--predicate", predicate,
+            ]
         }
         let seconds = Int(DurationText.seconds(options.since).rounded(.up))
         var args = ["show", "--style", "ndjson", "--last", "\(seconds)s", "--predicate", predicate]
@@ -112,7 +116,8 @@ public struct LogService: Sendable {
 
     public func logs(_ options: LogOptions, in ctx: inout WorktreeContext) async throws -> LogsReport {
         if let follow = options.follow, follow > ctx.config.maxLogFollow {
-            throw XcdError(.usage, "--for \(DurationText.format(follow)) is longer than logs.maxFollow (\(DurationText.format(ctx.config.maxLogFollow)))",
+            throw XcdError(.usage, "--for \(DurationText.format(follow)) is longer than logs.maxFollow "
+                               + "(\(DurationText.format(ctx.config.maxLogFollow)))",
                            next: "use a shorter --for, or raise logs.maxFollow in .xcdev.yml")
         }
         let container = try ProjectContainer.resolve(config: ctx.config, worktreeRoot: ctx.location.worktreeRoot)
@@ -121,17 +126,7 @@ public struct LogService: Sendable {
 
         let product = try RunService.product(for: target, requested: options.device, in: ctx)
         let args = LogQuery.arguments(options, processName: product.executableName)
-        var invocation: Invocation
-        if product.isMac {
-            invocation = Invocation("/usr/bin/log", args, timeout: .seconds(120))
-        } else {
-            guard let clone = ctx.state.devices[target] else {
-                throw XcdError(.appNotBuilt, "\(target) has no simulator clone in this worktree yet",
-                               next: "run `xcd run --device \(target)` first")
-            }
-            invocation = .xcrun(["simctl", "spawn", clone.udid, "log"] + args, developerDir: ctx.xcode?.developerDir,
-                                timeout: .seconds(120))
-        }
+        var invocation = try Self.logInvocation(args, product: product, target: target, in: ctx)
         var captureFile: String?
         if let follow = options.follow {
             let file = ctx.paths.newArtifact(in: ctx.paths.logs, kind: "stream", ext: "log", now: now())
@@ -143,21 +138,40 @@ public struct LogService: Sendable {
         var output = try await runner.run(invocation)
         // A follow writes stdout and stderr to the file (a pipe could outlive the stop); read both back.
         if let captureFile { output.stdout = (try? Data(contentsOf: URL(fileURLWithPath: captureFile))) ?? Data() }
-        // Stopping `log stream` at the follow deadline is how a follow ends, not a failure.
-        if !output.succeeded && !output.stoppedAtDeadline {
-            if captureFile != nil { output.stderr = output.stdout }
-            if output.stderrString.contains("current state: Shutdown") {
-                throw XcdError(.simulatorFailed, "\(target)'s simulator is shut down, so its log can't be read",
-                               next: "boot it with `xcd sim boot --device \(target)` (earlier entries are kept)")
-            }
-            throw XcdError.subprocess(invocation, output, next: "run `xcd doctor`")
-        }
+        try Self.checkSucceeded(output, of: invocation, target: target, captured: captureFile != nil)
         var entries = LogParser.parse(output.stdoutString)
         if let grep = options.grep { entries = entries.filter { $0.message.localizedCaseInsensitiveContains(grep) } }
-        let window = options.follow.map { "followed \(DurationText.format($0))" } ?? "last \(DurationText.format(options.since))"
-        return LogsReport(source: .unifiedLog, entries: Array(entries.suffix(options.limit)), lines: [], total: entries.count,
-                          processName: product.executableName, target: target, window: window, file: captureFile,
-                          worktree: ctx.state.name)
+        let window = options.follow.map { "followed \(DurationText.format($0))" }
+            ?? "last \(DurationText.format(options.since))"
+        return LogsReport(source: .unifiedLog, entries: Array(entries.suffix(options.limit)), lines: [],
+                          total: entries.count, processName: product.executableName, target: target, window: window,
+                          file: captureFile, worktree: ctx.state.name)
+    }
+
+    /// `log` on this Mac for a Mac app, or inside the target's simulator clone.
+    private static func logInvocation(_ args: [String], product: AppProduct, target: String,
+                                      in ctx: WorktreeContext) throws -> Invocation {
+        if product.isMac { return Invocation("/usr/bin/log", args, timeout: .seconds(120)) }
+        guard let clone = ctx.state.devices[target] else {
+            throw XcdError(.appNotBuilt, "\(target) has no simulator clone in this worktree yet",
+                           next: "run `xcd run --device \(target)` first")
+        }
+        return .xcrun(["simctl", "spawn", clone.udid, "log"] + args, developerDir: ctx.xcode?.developerDir,
+                      timeout: .seconds(120))
+    }
+
+    /// Throws for a `log` that failed. `captured` means stdout and stderr were both written to the follow's file.
+    private static func checkSucceeded(_ output: ProcessOutput, of invocation: Invocation, target: String,
+                                       captured: Bool) throws {
+        // Stopping `log stream` at the follow deadline is how a follow ends, not a failure.
+        guard !output.succeeded && !output.stoppedAtDeadline else { return }
+        var output = output
+        if captured { output.stderr = output.stdout }
+        if output.stderrString.contains("current state: Shutdown") {
+            throw XcdError(.simulatorFailed, "\(target)'s simulator is shut down, so its log can't be read",
+                           next: "boot it with `xcd sim boot --device \(target)` (earlier entries are kept)")
+        }
+        throw XcdError.subprocess(invocation, output, next: "run `xcd doctor`")
     }
 
     private func appOutput(_ options: LogOptions, target: String, in ctx: WorktreeContext) throws -> LogsReport {
@@ -167,11 +181,40 @@ public struct LogService: Sendable {
                            next: "run `xcd run` (or `xcd launch`), then `xcd logs --app`")
         }
         let text = (try? String(contentsOfFile: launch.appLog, encoding: .utf8)) ?? ""
-        var lines = text.split(separator: "\n").map(String.init).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        var lines = text.split(separator: "\n").map(String.init)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         if let grep = options.grep { lines = lines.filter { $0.localizedCaseInsensitiveContains(grep) } }
-        return LogsReport(source: .appOutput, entries: [], lines: Array(lines.suffix(options.limit)), total: lines.count,
-                          processName: launch.processName, target: launch.target, window: "latest launch",
-                          file: launch.appLog, worktree: ctx.state.name)
+        return LogsReport(source: .appOutput, entries: [], lines: Array(lines.suffix(options.limit)),
+                          total: lines.count, processName: launch.processName, target: launch.target,
+                          window: "latest launch", file: launch.appLog, worktree: ctx.state.name)
+    }
+}
+
+/// `xcd logs` flags as typed, before they are checked. The defaults are the command's own.
+public struct LogFlags: Sendable {
+    public var device: String?
+    public var since: String
+    public var level: String
+    public var grep: String?
+    public var follow: Bool
+    /// `--for`.
+    public var duration: String?
+    public var system: Bool
+    public var limit: Int
+    public var app: Bool
+
+    public init(device: String? = nil, since: String = "2m", level: String = "info", grep: String? = nil,
+                follow: Bool = false, duration: String? = nil, system: Bool = false, limit: Int = 200,
+                app: Bool = false) {
+        self.device = device
+        self.since = since
+        self.level = level
+        self.grep = grep
+        self.follow = follow
+        self.duration = duration
+        self.system = system
+        self.limit = limit
+        self.app = app
     }
 }
 
@@ -179,21 +222,21 @@ extension LogOptions {
     /// From `xcd logs` flags. `--follow` streams for `--for`, or by default for 30s but never longer than
     /// `maxFollow` (logs.maxFollow). An explicit `--for` is kept as given; LogService rejects one over the cap.
     /// `--for` without `--follow` is a mistake.
-    public static func commandLine(device: String?, since: String, level: String, grep: String?, follow: Bool,
-                                   duration: String?, system: Bool, limit: Int, app: Bool,
-                                   maxFollow: Duration = .seconds(300)) throws -> LogOptions {
-        guard let sinceDuration = try DurationText.option(since, flag: "--since") else {
+    public static func commandLine(_ flags: LogFlags, maxFollow: Duration = .seconds(300)) throws -> LogOptions {
+        guard let sinceDuration = try DurationText.option(flags.since, flag: "--since") else {
             throw XcdError(.usage, "--since needs a value", next: "use a duration like 30s, 5m, or 1h")
         }
-        guard let logLevel = LogLevel(rawValue: level) else {
-            throw XcdError(.usage, "--level \(level) is not one of: default, info, debug", next: "pass --level info or --level debug")
+        guard let logLevel = LogLevel(rawValue: flags.level) else {
+            throw XcdError(.usage, "--level \(flags.level) is not one of: default, info, debug",
+                           next: "pass --level info or --level debug")
         }
-        if let duration, !follow {
+        if let duration = flags.duration, !flags.follow {
             throw XcdError(.usage, "--for only applies with --follow", next: "pass --follow --for \(duration)")
         }
-        guard limit >= 1 else { throw XcdError(.usage, "--limit must be at least 1", next: "pass --limit 200") }
-        let followFor = follow ? (try DurationText.option(duration, flag: "--for") ?? min(.seconds(30), maxFollow)) : nil
-        return LogOptions(device: device, since: sinceDuration, level: logLevel, grep: grep, follow: followFor,
-                          includeSystem: system, limit: limit, appOutput: app)
+        guard flags.limit >= 1 else { throw XcdError(.usage, "--limit must be at least 1", next: "pass --limit 200") }
+        let followFor = flags.follow
+            ? (try DurationText.option(flags.duration, flag: "--for") ?? min(.seconds(30), maxFollow)) : nil
+        return LogOptions(device: flags.device, since: sinceDuration, level: logLevel, grep: flags.grep,
+                          follow: followFor, includeSystem: flags.system, limit: flags.limit, appOutput: flags.app)
     }
 }

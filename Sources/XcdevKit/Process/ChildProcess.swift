@@ -27,14 +27,17 @@ final class ChildProcess: Sendable {
 
     /// Shared: xcd's own 0, 1, and 2, except that one xcd's parent closed (`xcd hi <&-`) is /dev/null, since
     /// posix_spawn fails on inheriting a closed descriptor. Redirected: stdout and stderr are duplicated before
-    /// /dev/null is opened as stdin, so a pipe or log numbered 0 (possible when xcd's stdin was closed) is copied first.
+    /// /dev/null is opened as stdin, so a pipe or log numbered 0 (possible when xcd's stdin was closed) is copied
+    /// first.
     static func fileActions(for stdio: Stdio, isOpen: (Int32) -> Bool = { fcntl($0, F_GETFD) != -1 }) -> [FileAction] {
         switch stdio {
         case .shared:
             return (0...2).map { isOpen($0) ? .inherit($0) : .openNull($0, flags: $0 == 0 ? O_RDONLY : O_WRONLY) }
         case .redirected(let output, let error, let input):
-            return [.duplicate(output, to: 1), .duplicate(error, to: 2),
-                    input.map { .openFile(0, path: $0, flags: O_RDONLY) } ?? .openNull(0, flags: O_RDONLY)]
+            return [
+                .duplicate(output, to: 1), .duplicate(error, to: 2),
+                input.map { .openFile(0, path: $0, flags: O_RDONLY) } ?? .openNull(0, flags: O_RDONLY),
+            ]
         }
     }
 
@@ -51,22 +54,41 @@ final class ChildProcess: Sendable {
         self.leadsGroup = leadsGroup
     }
 
-    /// Starts `executable` with exactly `environment`, default signal handling, no blocked signals, and no descriptors
-    /// but stdin, stdout, and stderr. Throws the errno posix_spawn returns (for example ENOENT).
-    static func spawn(_ executable: String, arguments: [String], environment: [String: String], workingDirectory: String?,
-                      stdio: Stdio, leadsGroup: Bool, newSession: Bool = false) throws -> ChildProcess {
+    /// What `spawn` starts: `executable` with exactly `environment`, in `workingDirectory` (nil: xcd's own).
+    struct Command {
+        let executable: String
+        let arguments: [String]
+        let environment: [String: String]
+        let workingDirectory: String?
+    }
+
+    /// Starts `command` with default signal handling, no blocked signals, and no descriptors but stdin, stdout, and
+    /// stderr. Throws the errno posix_spawn returns (for example ENOENT).
+    static func spawn(_ command: Command, stdio: Stdio, leadsGroup: Bool,
+                      newSession: Bool = false) throws -> ChildProcess {
+        try spawn(command, fileActions: fileActions(for: stdio), leadsGroup: leadsGroup, newSession: newSession)
+    }
+
+    /// Starts `command` as `spawn(_:stdio:leadsGroup:newSession:)` does, with no descriptors but those `fileActions`
+    /// sets up.
+    static func spawn(_ command: Command, fileActions: [FileAction], leadsGroup: Bool,
+                      newSession: Bool = false) throws -> ChildProcess {
         var actions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&actions)
         defer { posix_spawn_file_actions_destroy(&actions) }
-        for action in fileActions(for: stdio) {
+        for action in fileActions {
             switch action {
-            case .inherit(let fd): posix_spawn_file_actions_addinherit_np(&actions, fd)
-            case .duplicate(let fd, let target): posix_spawn_file_actions_adddup2(&actions, fd, target)
-            case .openNull(let fd, let flags): posix_spawn_file_actions_addopen(&actions, fd, "/dev/null", flags, 0)
-            case .openFile(let fd, let path, let flags): posix_spawn_file_actions_addopen(&actions, fd, path, flags, 0)
+            case .inherit(let descriptor):
+                posix_spawn_file_actions_addinherit_np(&actions, descriptor)
+            case .duplicate(let descriptor, let target):
+                posix_spawn_file_actions_adddup2(&actions, descriptor, target)
+            case .openNull(let descriptor, let flags):
+                posix_spawn_file_actions_addopen(&actions, descriptor, "/dev/null", flags, 0)
+            case .openFile(let descriptor, let path, let flags):
+                posix_spawn_file_actions_addopen(&actions, descriptor, path, flags, 0)
             }
         }
-        if let workingDirectory { posix_spawn_file_actions_addchdir_np(&actions, workingDirectory) }
+        if let directory = command.workingDirectory { posix_spawn_file_actions_addchdir_np(&actions, directory) }
 
         var attributes: posix_spawnattr_t?
         posix_spawnattr_init(&attributes)
@@ -89,11 +111,11 @@ final class ChildProcess: Sendable {
         }
         posix_spawnattr_setflags(&attributes, Int16(flags))
 
-        let argv = ([executable] + arguments).map { strdup($0) } + [nil]
-        let envp = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+        let argv = ([command.executable] + command.arguments).map { strdup($0) } + [nil]
+        let envp = command.environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
         defer { (argv + envp).forEach { free($0) } }
         var pid: pid_t = 0
-        let result = posix_spawn(&pid, executable, &actions, &attributes, argv, envp)
+        let result = posix_spawn(&pid, command.executable, &actions, &attributes, argv, envp)
         guard result == 0 else { throw POSIXError(POSIXErrorCode(rawValue: result) ?? .EIO) }
         return ChildProcess(pid: pid, leadsGroup: leadsGroup)
     }
@@ -146,7 +168,8 @@ final class ChildProcess: Sendable {
     }
 
     /// Where deadlines and the SIGKILL after them wait: a queue of xcd's own, which gets a thread when one is due even
-    /// while every thread of the shared queues is blocked, as reading a child's output or waiting for a lock blocks one.
+    /// while every thread of the shared queues is blocked, as reading a child's output or waiting for a lock blocks
+    /// one.
     static let deadlines = DispatchQueue(label: "dev.xcdev.deadlines")
 
     /// Sends SIGTERM, then SIGKILL `killAfter` later to whatever is still running. Returns whether it was running.
@@ -157,6 +180,14 @@ final class ChildProcess: Sendable {
             if isAlive() { signal(SIGKILL) }
         }
         return true
+    }
+}
+
+extension ChildProcess.Command {
+    /// `invocation`'s executable, arguments, and working directory, with exactly `environment`.
+    init(_ invocation: Invocation, environment: [String: String]) {
+        self.init(executable: invocation.executable, arguments: invocation.arguments, environment: environment,
+                  workingDirectory: invocation.workingDirectory)
     }
 }
 

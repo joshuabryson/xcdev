@@ -22,8 +22,9 @@ public struct MacIsolatedCopy: Sendable {
     }
 
     /// Makes or refreshes `copy` from `source` when stale; returns true when it (re)made the copy. A refused source
-    /// leaves nothing behind. The new copy is built beside the old one at `<copy>.partial` (ditto, identifier, profile,
-    /// signature) and only a signed one replaces `copy`, so an interrupt or a failure never leaves a copy that looks fresh.
+    /// leaves nothing behind. The new copy is built beside the old one at `<copy>.partial` (ditto, identifier,
+    /// profile, signature) and only a signed one replaces `copy`, so an interrupt or a failure never leaves a copy
+    /// that looks fresh.
     public func refresh(source: AppProduct, copy: AppProduct, device: String) async throws -> Bool {
         guard Self.isStale(source: source, copy: copy) else { return false }
         let facts = try MacBundle.facts(of: source.path, reader: reader)
@@ -33,7 +34,9 @@ public struct MacIsolatedCopy: Sendable {
             try await copyBundle(from: source.path, to: partial)
             try Self.rewriteIdentifier(at: partial + "/Contents/Info.plist", to: copy.bundleId)
             Disk.remove(partial + "/Contents/embedded.provisionprofile")
-            let next = "check the build with `codesign --verify --deep --strict --verbose=2 \(Shell.quote(source.path))`, or set devices.\(device).isolation: shared in .xcdev.yml"
+            let next = "check the build with "
+                + "`codesign --verify --deep --strict --verbose=2 \(Shell.quote(source.path))`, "
+                + "or set devices.\(device).isolation: shared in .xcdev.yml"
             try await sign(copy, at: partial, entitlements: facts.signing?.entitlements, next: next)
             Disk.remove(copy.path)
             try Disk.move(partial, to: copy.path)
@@ -48,8 +51,10 @@ public struct MacIsolatedCopy: Sendable {
         let folder = (copy as NSString).deletingLastPathComponent
         Disk.remove(copy)
         try Disk.makeFolder(folder)
-        try await runner.runChecked(Invocation("/usr/bin/ditto", [source, copy]), message: "ditto could not copy \(source) to \(copy)",
-                                    next: "check that \(Shell.quote(folder)) is writable and the disk has room; isolation: shared needs no copy")
+        try await runner.runChecked(Invocation("/usr/bin/ditto", [source, copy]),
+                                    message: "ditto could not copy \(source) to \(copy)",
+                                    next: "check that \(Shell.quote(folder)) is writable and the disk has room; "
+                                        + "isolation: shared needs no copy")
     }
 
     /// Sets `CFBundleIdentifier` and writes the plist back in the format it was read in: Xcode writes binary.
@@ -58,10 +63,12 @@ public struct MacIsolatedCopy: Sendable {
         var format = PropertyListSerialization.PropertyListFormat.xml
         let read = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), options: [], format: &format)
         guard var plist = read as? [String: Any] else {
-            throw XcdError(.internalError, "the Info.plist at \(plistPath) is not a dictionary", next: "build the app again, or use isolation: shared")
+            throw XcdError(.internalError, "the Info.plist at \(plistPath) is not a dictionary",
+                           next: "build the app again, or use isolation: shared")
         }
         plist["CFBundleIdentifier"] = bundleId
-        try PropertyListSerialization.data(fromPropertyList: plist, format: format, options: 0).write(to: url, options: .atomic)
+        try PropertyListSerialization.data(fromPropertyList: plist, format: format, options: 0)
+            .write(to: url, options: .atomic)
     }
 
     /// Re-signs ad hoc, with the designated requirement pinned to the copy's identifier: a rebuilt copy has a new
@@ -81,11 +88,13 @@ public struct MacIsolatedCopy: Sendable {
         let output = try await runner.run(invocation)
         guard output.succeeded else {
             let reason = Self.reason(from: output.stderrString, exit: output.exitCode)
-            throw XcdError.subprocess(invocation, output, message: "codesign could not re-sign \(copy.path): \(reason)", next: next)
+            throw XcdError.subprocess(invocation, output, message: "codesign could not re-sign \(copy.path): \(reason)",
+                                      next: next)
         }
     }
 
-    /// The failure on one line: stderr's lines trimmed, empty ones and the `replacing existing signature` notice dropped.
+    /// The failure on one line: stderr's lines trimmed, empty ones and the `replacing existing signature` notice
+    /// dropped.
     static func reason(from stderr: String, exit: Int32) -> String {
         let lines = stderr.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && !$0.hasSuffix(": replacing existing signature") }

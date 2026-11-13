@@ -17,12 +17,14 @@ import XcdevTestSupport
       mac: { platform: macOS }
     """
 
-    func context(_ yaml: String = BuildServiceTests.config, container: String = "App.xcodeproj") throws -> WorktreeContext {
+    func context(_ yaml: String = BuildServiceTests.config,
+                 container: String = "App.xcodeproj") throws -> WorktreeContext {
         try worktree.context(yaml, container: container)
     }
 
     func service() -> BuildService {
-        BuildService(runner: fake, provisioner: worktree.provisioner, now: { Date(timeIntervalSince1970: 1_790_040_000) })
+        BuildService(runner: fake, provisioner: worktree.provisioner,
+                     now: { Date(timeIntervalSince1970: 1_790_040_000) })
     }
 
     func setUp() throws -> (FakeSimulators, FakeXcodebuild) {
@@ -33,7 +35,8 @@ import XcdevTestSupport
     @Test func failedBuildReportsEveryErrorAndKeepsTheLog() async throws {
         defer { worktree.remove() }
         let (sims, xcodebuild) = try setUp()
-        xcodebuild.onRun(.init(exitCode: 65, log: "** BUILD FAILED **\n", buildResults: Fixture.string("build-results-failed.json")))
+        xcodebuild.onRun(.init(exitCode: 65, log: "** BUILD FAILED **\n",
+                               buildResults: Fixture.string("build-results-failed.json")))
         var ctx = try context()
         let report = try await service().build(BuildOptions(), in: &ctx)
 
@@ -47,8 +50,9 @@ import XcdevTestSupport
         let udid = try #require(ctx.state.devices["iphone"]?.udid)
         #expect(sims.cloneCount == 1)
         let args = try #require(xcodebuild.runs.first).arguments
-        #expect(args.starts(with: ["xcodebuild", "build", "-project", dir + "/App.xcodeproj", "-scheme", "App",
-                                   "-destination", "id=\(udid)"]))
+        #expect(args.starts(with: [
+            "xcodebuild", "build", "-project", dir + "/App.xcodeproj", "-scheme", "App", "-destination", "id=\(udid)",
+        ]))
         #expect(!fake.calls.contains { $0.arguments.contains("-showBuildSettings") })
         #expect(try AppStateStore.load(ctx.paths).builds.isEmpty)
     }
@@ -122,7 +126,8 @@ import XcdevTestSupport
         """))
         var ctx = try context()
         let report = try await service().build(BuildOptions(device: "mac"), in: &ctx)
-        #expect(report.errors == [Diagnostic(.error, "The project named \"App\" does not contain a scheme named \"Ap\".")])
+        #expect(report.errors
+                == [Diagnostic(.error, "The project named \"App\" does not contain a scheme named \"Ap\".")])
         #expect(report.logTail == nil)
         #expect(report.failure?.code == .buildFailed)
     }
@@ -133,7 +138,8 @@ import XcdevTestSupport
         xcodebuild.onRun(.init(exitCode: 74, log: "line one\n\nline two\n"))
         var ctx = try context()
         let report = try await service().build(BuildOptions(device: "mac"), in: &ctx)
-        #expect(report.errors.map(\.message) == ["xcodebuild failed (exit 74) without reporting an error; the log's last lines follow"])
+        #expect(report.errors.map(\.message)
+                == ["xcodebuild failed (exit 74) without reporting an error; the log's last lines follow"])
         #expect(report.logTail == ["line one", "line two"])
         #expect(report.text.contains("\n  line one\n  line two\n"))
     }
@@ -141,9 +147,13 @@ import XcdevTestSupport
     @Test func timeoutErrorNamesTheLog() async throws {
         defer { worktree.remove() }
         _ = try setUp()
-        fake.stub(["xcrun", "xcodebuild", "build"]) { _ in throw XcdError(.timeout, "`xcrun xcodebuild build` timed out") }
+        fake.stub(["xcrun", "xcodebuild", "build"]) { _ in
+            throw XcdError(.timeout, "`xcrun xcodebuild build` timed out")
+        }
         var ctx = try context()
-        let error = await #expect(throws: XcdError.self) { try await service().build(BuildOptions(device: "mac"), in: &ctx) }
+        let error = await #expect(throws: XcdError.self) {
+            try await service().build(BuildOptions(device: "mac"), in: &ctx)
+        }
         #expect(error?.code == .timeout)
         #expect(error?.details.last?.hasPrefix("log: \(dir)/.xcdev/logs/") == true)
     }
@@ -152,8 +162,8 @@ import XcdevTestSupport
         defer { worktree.remove() }
         let (sims, xcodebuild) = try setUp()
         var ctx = try context()
-        try AppStateStore.save(AppState(builds: ["iphone": BuildRecord(scheme: "App", configuration: nil, product: nil,
-                                                                        finishedAt: Date())]), ctx.paths)
+        let record = BuildRecord(scheme: "App", configuration: nil, product: nil, finishedAt: Date())
+        try AppStateStore.save(AppState(builds: ["iphone": record]), ctx.paths)
         let report = try await service().clean(scheme: nil, deep: false, in: &ctx)
         let run = try #require(xcodebuild.runs.first)
         #expect(run.arguments.starts(with: ["xcodebuild", "clean", "-project"]))
@@ -167,7 +177,8 @@ import XcdevTestSupport
         defer { worktree.remove() }
         _ = try setUp()
         var ctx = try context()
-        try FileManager.default.createDirectory(atPath: ctx.paths.derivedData + "/Build", withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: ctx.paths.derivedData + "/Build",
+                                                withIntermediateDirectories: true)
         let report = try await service().clean(scheme: nil, deep: true, in: &ctx)
         #expect(!FileManager.default.fileExists(atPath: ctx.paths.derivedData))
         #expect(report.text == "removed \(ctx.paths.derivedData)")
@@ -181,7 +192,8 @@ import XcdevTestSupport
         _ = try setUp()
         var ctx = try context()
         for deep in [true, false] {
-            try FileManager.default.createDirectory(atPath: ctx.paths.macCopies + "/Mac.app/Contents", withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(atPath: ctx.paths.macCopies + "/Mac.app/Contents",
+                                                    withIntermediateDirectories: true)
             _ = try await service().clean(scheme: nil, deep: deep, in: &ctx)
             #expect(!FileManager.default.fileExists(atPath: ctx.paths.macCopies))
         }
@@ -190,7 +202,9 @@ import XcdevTestSupport
     @Test func failedReportText() {
         let report = BuildReport(
             succeeded: false, scheme: "App", target: "iphone", targetSummary: "iphone (iPhone 18 Pro, iOS 27.0)",
-            seconds: 12.44, errors: [Diagnostic(.error, "cannot find 'authModel' in scope", file: "/w/Login.swift", line: 42, column: 13)],
+            seconds: 12.44, errors: [
+                Diagnostic(.error, "cannot find 'authModel' in scope", file: "/w/Login.swift", line: 42, column: 13),
+            ],
             warningCount: 14, warnings: nil, product: nil, log: "/w/.xcdev/logs/20260930-211205-build.log",
             resultBundle: "/w/.xcdev/results/20260930-211205-build.xcresult", logTail: nil, worktree: "feat")
         #expect(Renderer.report(report, command: "build", format: .text) == """
@@ -206,7 +220,8 @@ import XcdevTestSupport
         let report = BuildReport(
             succeeded: true, scheme: "App", target: "iphone", targetSummary: "iphone (iPhone 18 Pro, iOS 27.0)",
             seconds: 3.0, errors: [], warningCount: 0, warnings: nil,
-            product: AppProduct(path: "/w/DD/App.app", bundleId: "dev.x.App", executableName: "App", platform: "iphonesimulator"),
+            product: AppProduct(path: "/w/DD/App.app", bundleId: "dev.x.App", executableName: "App",
+                                platform: "iphonesimulator"),
             log: "/w/b.log", resultBundle: nil, logTail: nil, worktree: "feat")
         #expect(report.text == """
         build succeeded  scheme=App device=iphone (iPhone 18 Pro, iOS 27.0)  3.0s

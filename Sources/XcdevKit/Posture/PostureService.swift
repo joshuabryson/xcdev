@@ -8,7 +8,8 @@ public struct PostureService: Sendable {
     let now: @Sendable () -> Date
     let sleep: @Sendable (Duration) async throws -> Void
 
-    public init(provisioner: DeviceProvisioner, globalPaths: GlobalPaths, routes: [any PostureRoute] = [VendorEventRoute()],
+    public init(provisioner: DeviceProvisioner, globalPaths: GlobalPaths,
+                routes: [any PostureRoute] = [VendorEventRoute()],
                 now: @escaping @Sendable () -> Date = { Date() },
                 sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.provisioner = provisioner
@@ -43,14 +44,17 @@ public struct PostureService: Sendable {
     public func fold(_ options: FoldOptions, in ctx: inout WorktreeContext) async throws -> PostureReport {
         let target = try await foldable(options.device, in: &ctx)
         let before = try await reader(for: ctx).state(udid: target.clone.udid)
-        guard let request = options.request else { return target.report(before, route: nil, verified: true, already: false) }
+        guard let request = options.request else {
+            return target.report(before, route: nil, verified: true, already: false)
+        }
         if before.satisfies(request) { return target.report(before, route: nil, verified: true, already: true) }
         let verdict = try await deliver(PostureChange(request, from: before), to: target, route: options.route, in: ctx)
         return target.report(verdict.state, route: .direct, verified: verdict.verified, already: false)
     }
 
     /// `xcd ui rotate` on a foldable: the pose pipeline instead of the runner, which the Duo ignores.
-    public func rotate(_ orientation: String, _ options: UIOptions, in ctx: inout WorktreeContext) async throws -> UIActionReport {
+    public func rotate(_ orientation: String, _ options: UIOptions,
+                       in ctx: inout WorktreeContext) async throws -> UIActionReport {
         guard let wanted = DeviceOrientation(rawValue: orientation) else {
             throw XcdError(.usage, "'\(orientation)' is not an orientation",
                            next: "use one of: " + DeviceOrientation.allCases.map(\.rawValue).joined(separator: ", "))
@@ -73,7 +77,9 @@ public struct PostureService: Sendable {
 
     /// The posture named is the verdict's, which a turn carries over from the read before the send.
     static func rotationNotes(_ verdict: PostureVerdict, already: Bool) -> [String] {
-        var notes = ["via the pose pipeline (foldable): posture \(verdict.state.postureText), display \(verdict.state.display)"]
+        var notes = [
+            "via the pose pipeline (foldable): posture \(verdict.state.postureText), display \(verdict.state.display)",
+        ]
         if already { notes.append("already in that orientation; nothing sent") }
         return notes
     }
@@ -85,11 +91,14 @@ public struct PostureService: Sendable {
         let recipes = try recipes.load()
         let provisioned = try await provisioner.ensure(name, in: &ctx)
         guard recipes.isFoldable(deviceTypeIdentifier: provisioned.deviceTypeIdentifier) else {
-            let foldables = ctx.state.devices.filter { recipes.isFoldable(deviceTypeIdentifier: $0.value.deviceTypeIdentifier) }
+            let foldables = ctx.state.devices.filter {
+                recipes.isFoldable(deviceTypeIdentifier: $0.value.deviceTypeIdentifier)
+            }
             let names = foldables.keys.sorted()
             throw XcdError(.platformUnsupported, "device '\(name)' (\(provisioned.deviceType)) has no hinge",
                            next: names.isEmpty
-                               ? "add a foldable under `devices:` in .xcdev.yml, e.g. `duo: { type: \"iPhone Duo\", runtime: \"27.1\" }`"
+                               ? "add a foldable under `devices:` in .xcdev.yml, "
+                                   + "e.g. `duo: { type: \"iPhone Duo\", runtime: \"27.1\" }`"
                                : "pass --device \(names.joined(separator: "|"))")
         }
         let (clone, _) = try await provisioner.boot(name, in: &ctx)
@@ -124,8 +133,10 @@ public struct PostureService: Sendable {
             throw XcdError(.internalError, "no Xcode is resolved for this worktree", next: "run `xcd doctor`")
         }
         let runtimeVersion = target.clone.runtime.split(separator: " ").last.map(String.init) ?? ""
-        guard let recipe = PostureRecipeStore.direct(in: target.recipes, xcode: xcode, runtimeVersion: runtimeVersion) else {
-            throw XcdError(.postureFailed, "no posture recipe matches Xcode \(xcode.version) (\(xcode.build)) and \(target.clone.runtime)",
+        guard let recipe = PostureRecipeStore.direct(in: target.recipes, xcode: xcode,
+                                                     runtimeVersion: runtimeVersion) else {
+            throw XcdError(.postureFailed, "no posture recipe matches Xcode \(xcode.version) (\(xcode.build)) "
+                               + "and \(target.clone.runtime)",
                            next: "add a `direct` entry for them to \(recipes.overridePath)")
         }
         return PostureContext(udid: target.clone.udid, developerDir: xcode.developerDir, recipe: recipe)
@@ -140,6 +151,7 @@ public struct PostureService: Sendable {
             case .unavailable(let reason): reasons.append("\(route.id.rawValue): \(reason)")
             }
         }
-        throw XcdError(.postureFailed, "no route can reach the simulator's pose pipeline", next: "run `xcd doctor`", details: reasons)
+        throw XcdError(.postureFailed, "no route can reach the simulator's pose pipeline", next: "run `xcd doctor`",
+                       details: reasons)
     }
 }

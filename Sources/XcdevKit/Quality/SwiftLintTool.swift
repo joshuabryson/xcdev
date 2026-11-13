@@ -31,26 +31,40 @@ public struct SwiftLintTool: Sendable {
 
     /// Lints `folder` with no paths, so SwiftLint picks among the folder's files by the config's own `included`
     /// and `excluded` lists. A list of findings on stdout is the result whatever the exit code, which differs
-    /// between SwiftLint versions. A finding for a file outside the folder means SwiftLint did not lint what xcd gave it,
-    /// so that is a failure too. Anything else but "nothing to lint" is a tool that failed, never findings.
+    /// between SwiftLint versions. A finding for a file outside the folder means SwiftLint did not lint what xcd
+    /// gave it, so that is a failure too. Anything else but "nothing to lint" is a tool that failed, never findings.
     public func lint(_ folder: LintFolder) async throws -> SwiftLintRun {
-        let invocation = Invocation(executable, Self.ownArguments + args, workingDirectory: folder.root, timeout: Self.timeout)
+        let invocation = Invocation(executable, Self.ownArguments + args, workingDirectory: folder.root,
+                                    timeout: Self.timeout)
         let output: ProcessOutput
-        do { output = try await runner.run(invocation) } catch let error as XcdError where error.code == .timeout { throw Self.timedOut(error) }
-        let transcript = "$ \(invocation.commandLine)\nexit \(output.exitCode)\n\(output.stderrString)\(output.stdoutString)"
-        if let reported = try? JSONDecoder().decode([Reported].self, from: output.stdout) {
+        do {
+            output = try await runner.run(invocation)
+        } catch let error as XcdError where error.code == .timeout {
+            throw Self.timedOut(error)
+        }
+        let transcript = "$ \(invocation.commandLine)\nexit \(output.exitCode)\n"
+            + "\(output.stderrString)\(output.stdoutString)"
+        if let reported = try? JSONDecoder().decode([SwiftLintReported].self, from: output.stdout) {
             if let stray = reported.compactMap(\.file).first(where: { folder.path(of: $0) == nil }) {
-                throw XcdError.subprocess(invocation, output, message: "swiftlint linted a file outside the folder xcd gave it: \(stray)",
-                                          next: "the lint config leads SwiftLint out of the copy xcd made: look for an absolute path or an environment variable in its included, parent_config, or child_config, and use a path relative to the worktree")
+                throw XcdError.subprocess(invocation, output,
+                                          message: "swiftlint linted a file outside the folder xcd gave it: \(stray)",
+                                          next: "the lint config leads SwiftLint out of the copy xcd made: look for an "
+                                              + "absolute path or an environment variable in its included, "
+                                              + "parent_config, or child_config, and use a path relative to "
+                                              + "the worktree")
             }
-            let notes = output.stderrString.split(separator: "\n").map(String.init).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-            return SwiftLintRun(findings: reported.compactMap { $0.finding(in: folder) }, notes: notes, transcript: transcript)
+            let notes = output.stderrString.split(separator: "\n").map(String.init)
+                .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            return SwiftLintRun(findings: reported.compactMap { $0.finding(in: folder) }, notes: notes,
+                                transcript: transcript)
         }
         if !output.succeeded, output.stderrString.contains(Self.nothingToLint) {
             return SwiftLintRun(findings: [], notes: [], transcript: transcript)
         }
-        throw XcdError.subprocess(invocation, output, message: "swiftlint gave no result xcd can read (exit \(output.exitCode))",
-                                  next: "read what swiftlint wrote, in this error's details, and check lint.args in .xcdev.yml and the project's .swiftlint.yml")
+        throw XcdError.subprocess(invocation, output,
+                                  message: "swiftlint gave no result xcd can read (exit \(output.exitCode))",
+                                  next: "read what swiftlint wrote, in this error's details, and check lint.args in "
+                                      + ".xcdev.yml and the project's .swiftlint.yml")
     }
 
     /// The runner's timeout error, with a message and a next step that fit `xcd lint`: it has no `--timeout`
@@ -58,29 +72,31 @@ public struct SwiftLintTool: Sendable {
     static func timedOut(_ error: XcdError) -> XcdError {
         var error = error
         error.message = "swiftlint timed out after \(DurationText.format(timeout))"
-        error.next = "name paths so that fewer files are linted, and look in the lint config for a path that leads SwiftLint out of the copy xcd made: an environment variable in included, parent_config, or child_config"
+        error.next = "name paths so that fewer files are linted, and look in the lint config for a path that leads "
+            + "SwiftLint out of the copy xcd made: an environment variable in included, parent_config, or child_config"
         return error
     }
+}
 
-    /// One entry of SwiftLint's JSON reporter.
-    struct Reported: Decodable {
-        let file: String?
-        let line: Int?
-        let character: Int?
-        let severity: String
-        let ruleID: String
-        let reason: String
+/// One entry of SwiftLint's JSON reporter.
+struct SwiftLintReported: Decodable {
+    let file: String?
+    let line: Int?
+    let character: Int?
+    let severity: String
+    let ruleID: String
+    let reason: String
 
-        enum CodingKeys: String, CodingKey {
-            case file, line, character, severity, reason
-            case ruleID = "rule_id"
-        }
+    enum CodingKeys: String, CodingKey {
+        case file, line, character, severity, reason
+        case ruleID = "rule_id"
+    }
 
-        /// Nil for an entry that names no file. `lint` has already refused an entry whose file is outside the folder.
-        func finding(in folder: LintFolder) -> LintFinding? {
-            guard let path = file.flatMap(folder.path(of:)) else { return nil }
-            return LintFinding(file: path, line: line, column: character, severity: severity.lowercased() == "error" ? .error : .warning,
-                               rule: ruleID, message: reason)
-        }
+    /// Nil for an entry that names no file. `lint` has already refused an entry whose file is outside the folder.
+    func finding(in folder: LintFolder) -> LintFinding? {
+        guard let path = file.flatMap(folder.path(of:)) else { return nil }
+        return LintFinding(file: path, line: line, column: character,
+                           severity: severity.lowercased() == "error" ? .error : .warning,
+                           rule: ruleID, message: reason)
     }
 }
