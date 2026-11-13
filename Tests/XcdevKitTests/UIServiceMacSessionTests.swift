@@ -73,6 +73,23 @@ import XcdevTestSupport
         #expect(refused?.code == .platformUnsupported)
     }
 
+    /// A list with a disabled item, of an app in the background, ends with why window items read disabled there; a list
+    /// of an app in front, or with nothing disabled, has no note.
+    @Test func aMenuListOfABackgroundAppSaysWhyWindowItemsReadDisabled() async throws {
+        defer { base.worktree.remove() }
+        let note = "note: the app is in the background, where items that act on a window read disabled; "
+            + "use the window's own control (`xcd ui tree`) or a link (`xcd open <route>`)"
+        let enabledOnly = [MacMenuTests.bar("Probe", [MacMenuTests.item("Bump by ten")])]
+        for (menuBar, frontmost, noted) in [(MacMenuTests.menuBar, false, true), (MacMenuTests.menuBar, true, false), (enabledOnly, false, false)] {
+            var app = UIServiceMacTests.app
+            app.menuBar = menuBar
+            app.frontmost = frontmost
+            var (service, ctx) = try base.setup(FakeAccessibility(app: app))
+            let listed = try await service.menu(nil, base.options, in: &ctx)
+            #expect(listed.notes == (noted ? [note] : []) && listed.text.hasSuffix(note) == noted)
+        }
+    }
+
     /// The press has happened when `--tree` reads the tree, so a read that fails is a note in the text and the JSON, as
     /// after any action, and not a tree that is silently missing.
     @Test func aMenuPressWhoseTreeCannotBeReadSaysSo() async throws {

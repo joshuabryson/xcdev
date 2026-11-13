@@ -227,7 +227,7 @@ struct MacUIIntegrationTests: HandsOffSuite {
         try await refused("xcd ui tree --system") { _ = try await svc.ui.tree(all: false, system, in: &ctx) }
         // What every `sim` state command does first.
         let boot = try await refused("xcd sim boot") { _ = try await svc.provisioner.boot("mac", in: &ctx) }
-        #expect(boot?.next?.contains("--show") == true, "\(String(describing: boot))")
+        #expect(boot?.next?.contains("xcd run --device") == true && boot?.next?.contains("--show") == false, "\(String(describing: boot))")
     }
 
     /// A relaunch makes the old ref stale; `xcd ui stop` forgets the refs, as there is no runner to stop.

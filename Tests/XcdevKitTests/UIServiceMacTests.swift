@@ -176,14 +176,14 @@ import XcdevTestSupport
         #expect(!FileManager.default.fileExists(atPath: MacRefStore.file(ctx.paths, device: "mac")))
     }
 
-    /// An app launched hidden may have no window yet; the tree says so and how to get one.
+    /// An app launched hidden may have no window yet; the tree says so and how to get one while it stays hidden.
     @Test func aTreeOfAnAppWithNoWindowSaysHowToOpenOne() async throws {
         defer { worktree.remove() }
         var (service, ctx) = try setup(FakeAccessibility(app: FakeApp(windows: [], hidden: true)))
         let report = try await service.tree(all: false, options, in: &ctx)
         #expect(report.tree.elements.isEmpty && report.tree.windows == 0)
         #expect(report.text == "running (hidden)  no windows\n"
-            + "next: the app has no window; open one with `xcd open <route>`, or watch it with `xcd launch --show`")
+            + "next: the app has no window; open one with its New Window menu item (`xcd ui menu` lists the menus) or a link (`xcd open <route>`)")
     }
 
     /// The header replaces the simulator's wherever a tree is printed: `ui tree`, and an action's `--tree`.

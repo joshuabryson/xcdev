@@ -36,20 +36,43 @@ import XcdevTestSupport
         #expect(capture.captured == [worktree.root + "/shot.png"] && report.text.contains("1800x1104px  @2x"))
     }
 
-    /// No window in the Accessibility tree, or none ScreenCaptureKit lists under the main window's title.
-    @Test func anAppWithNoWindowIsReportedNotCaptured() async throws {
+    /// No window in the Accessibility tree: the error names the app's own New Window item when its menus have one, else
+    /// says where to find one. Never `--show`, which puts the app in front and takes the person's focus.
+    @Test func anAppWithNoWindowSaysToOpenOneFromItsMenusNotToShowIt() async throws {
         defer { worktree.remove() }
         // A hidden app with no window of its own still has AppKit's untitled one; it is never what is captured.
         let hideTime = CapturedWindow(id: 15611, title: "", frame: ScreenRect(x: 0, y: 0, w: 500, h: 500))
-        let cases = [(FakeWindowCapture(window: nil), FakeAccessibility(app: UIServiceMacTests.app)),
-                     (FakeWindowCapture(window: hideTime), FakeAccessibility(app: FakeApp(windows: [], hidden: true)))]
-        for (capture, api) in cases {
-            var (service, ctx) = try setup(capture, api: api)
+        let withItem = [MacMenuTests.bar("File", [MacMenuTests.item("New Routine"), MacMenuTests.item("New Window")])]
+        let cases = [(withItem, "open one with `xcd ui menu \"File > New Window\"` or a link (`xcd open <route>`)"),
+                     (MacMenuTests.menuBar, "open one with its New Window menu item (`xcd ui menu` lists the menus) or a link (`xcd open <route>`)")]
+        for (menuBar, next) in cases {
+            let capture = FakeWindowCapture(window: hideTime)
+            var (service, ctx) = try setup(capture, api: FakeAccessibility(app: FakeApp(windows: [], menuBar: menuBar, hidden: true)))
             let error = await #expect(throws: XcdError.self) { try await service.screenshot(device: "mac", out: nil, in: &ctx) }
             #expect(error?.code == .elementNotFound && error?.message == "the app has no window to capture")
-            #expect(error?.next?.contains("`xcd open <route>`") == true && error?.next?.contains("--show") == true)
-            #expect(capture.captured.isEmpty)
+            #expect(error?.next == next && capture.captured.isEmpty)
         }
+    }
+
+    /// A window the tree has and the capture cannot match is not called missing, which would send the reader to open a window it already has.
+    @Test func aMainWindowTheCaptureCannotMatchIsNotCalledMissing() async throws {
+        defer { worktree.remove() }
+        let capture = FakeWindowCapture(window: nil)
+        var (service, ctx) = try setup(capture)
+        let error = await #expect(throws: XcdError.self) { try await service.screenshot(device: "mac", out: nil, in: &ctx) }
+        #expect(error?.code == .elementNotFound && error?.message == "the capture found no window matching the main window 'Probe'")
+        #expect(error?.next == "run `xcd ui tree` to check the app's windows, then retry" && capture.captured.isEmpty)
+    }
+
+    /// AppKit gives Accessibility a window's title and navigation subtitle ("Today – Nov 13, 2026") and ScreenCaptureKit
+    /// the title alone ("Today"), so the capture finds the main window by its place (a SwiftUI window, measured 2026-11-13).
+    @Test func aWindowWhoseTitleCarriesASubtitleIsFoundByItsPlace() async throws {
+        defer { worktree.remove() }
+        let api = FakeAccessibility(app: FakeApp(windows: [MacSnapshotTests.window([MacSnapshotTests.button], title: "Today – Nov 13, 2026")], hidden: true))
+        let capture = FakeWindowCapture(window: CapturedWindow(id: 9049, title: "Today", frame: Self.window.frame))
+        var (service, ctx) = try setup(capture, api: api)
+        let report = try await service.screenshot(device: "mac", out: worktree.root + "/shot.png", in: &ctx)
+        #expect(capture.captured == [report.path])
     }
 
     @Test func withoutScreenRecordingACaptureIsPermissionMissing() async throws {
@@ -89,19 +112,39 @@ import XcdevTestSupport
         #expect(report.path == worktree.root + "/shot.png" && capture.captured == [report.path])
     }
 
-    /// By the main window's title; of several, the largest at layer 0; of equals, the first.
+    /// Without the main window's place, or with no window there: by its title; of several, the largest at layer 0; of
+    /// equals, the first.
     @Test func thePickTakesTheMainTitleThenTheLargestAtLayerZeroThenTheFirst() {
         func candidate(_ id: UInt32, _ title: String, width: Double, layer: Int = 0) -> WindowCandidate {
             WindowCandidate(window: CapturedWindow(id: id, title: title, frame: ScreenRect(x: 0, y: 0, w: width, h: 500)), layer: layer)
         }
+        func titled(_ title: String) -> WindowKey { WindowKey(title: title, frame: nil) }
         let hideTime = candidate(1, "", width: 500)                       // AppKit's untitled window of a hidden app
-        #expect(WindowCandidate.pick([hideTime, candidate(2, "Probe", width: 900)], title: "Probe")?.id == 2)
+        #expect(WindowCandidate.pick([hideTime, candidate(2, "Probe", width: 900)], key: titled("Probe"))?.id == 2)
         let several = [candidate(3, "Probe", width: 1200, layer: 3), candidate(4, "Probe", width: 900), candidate(5, "Probe", width: 1000)]
-        #expect(WindowCandidate.pick(several, title: "Probe")?.id == 5)
-        #expect(WindowCandidate.pick([candidate(6, "Probe", width: 900), candidate(7, "Probe", width: 900)], title: "Probe")?.id == 6)
-        #expect(WindowCandidate.pick([candidate(8, "Probe", width: 900, layer: 3)], title: "Probe")?.id == 8)
-        #expect(WindowCandidate.pick([hideTime, candidate(9, "", width: 900)], title: "")?.id == 9)
-        #expect(WindowCandidate.pick([hideTime, candidate(10, "Twin", width: 900)], title: "Probe") == nil)
+        #expect(WindowCandidate.pick(several, key: titled("Probe"))?.id == 5)
+        #expect(WindowCandidate.pick([candidate(6, "Probe", width: 900), candidate(7, "Probe", width: 900)], key: titled("Probe"))?.id == 6)
+        #expect(WindowCandidate.pick([candidate(8, "Probe", width: 900, layer: 3)], key: titled("Probe"))?.id == 8)
+        #expect(WindowCandidate.pick([hideTime, candidate(9, "", width: 900)], key: titled(""))?.id == 9)
+        #expect(WindowCandidate.pick([hideTime, candidate(10, "Twin", width: 900)], key: titled("Probe")) == nil)
+        let elsewhere = WindowKey(title: "Probe", frame: ScreenRect(x: 9, y: 9, w: 9, h: 9))
+        #expect(WindowCandidate.pick(several, key: elsewhere)?.id == 5)
+    }
+
+    /// The window at the main window's place comes first, whatever its title: what ScreenCaptureKit listed for a hidden
+    /// SwiftUI app on 2026-11-13, two stale windows beside the one Accessibility calls "Today – Nov 13, 2026". Half a
+    /// point apart is the same place; of two there, the one with the main window's title.
+    @Test func thePickTakesTheWindowAtTheMainWindowsPlaceBeforeItsTitle() {
+        func candidate(_ id: UInt32, _ title: String, _ frame: ScreenRect) -> WindowCandidate {
+            WindowCandidate(window: CapturedWindow(id: id, title: title, frame: frame), layer: 0)
+        }
+        let place = ScreenRect(x: 2458, y: 165, w: 1100, h: 720)
+        let listed = [candidate(9041, "", ScreenRect(x: 0, y: 33, w: 1728, h: 52)), candidate(9049, "Today", place),
+                      candidate(9040, "Archive", ScreenRect(x: 0, y: 33, w: 1728, h: 1084))]
+        #expect(WindowCandidate.pick(listed, key: WindowKey(title: "Today – Nov 13, 2026", frame: place))?.id == 9049)
+        let nudged = ScreenRect(x: 2458.5, y: 165, w: 1100, h: 719.5)
+        #expect(WindowCandidate.pick([candidate(1, "Twin", place), candidate(2, "Today", place)], key: WindowKey(title: "Today", frame: nudged))?.id == 2)
+        #expect(WindowCandidate.pick([candidate(3, "Twin", place), candidate(4, "Other", place)], key: WindowKey(title: "Today", frame: place))?.id == 3)
     }
 
     /// The recorder here is one that has to be killed, so the stop's warning shows whose it is.

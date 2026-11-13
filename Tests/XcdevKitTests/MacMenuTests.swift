@@ -35,13 +35,39 @@ import XcdevTestSupport
         #expect(!api.events.contains { $0.hasPrefix("AXPress") })
     }
 
+    /// macOS gives a window to menu commands only in the app in front, so in an app xcd started hidden an item that acts
+    /// on a window stays disabled whatever the app's state (a SwiftUI app's Go menu, measured 2026-11-13). The refusal says so,
+    /// and the ways that need no focus; in an app in front it says what it always said.
+    @Test func aDisabledItemInABackgroundAppSaysWindowCommandsWaitForTheFront() throws {
+        var app = FakeApp(windows: [], menuBar: Self.menuBar)
+        for frontmost in [false, true] {
+            app.frontmost = frontmost
+            let api = FakeAccessibility(app: app)
+            let disabled = #expect(throws: XcdError.self) { try MacMenu(api: api, app: api.application(pid: 7)).press(path: "File > Save...") }
+            #expect(disabled?.code == .elementNotHittable && disabled?.message == "File > Save… is disabled")
+            #expect(disabled?.next == (frontmost ? "do what enables it first" : MacMenu.backgroundNext))
+            #expect(disabled?.next?.contains("--show") == false && !api.events.contains { $0.hasPrefix("AXPress") })
+        }
+        #expect(MacMenu.backgroundNext == "if it acts on a window, it stays disabled while the app is in the background: "
+            + "use the window's own control (`xcd ui tree`) or a link (`xcd open <route>`); otherwise do what enables it first")
+    }
+
+    /// What opens a window in an app that has none, while it stays hidden: its enabled "New Window" item, in whichever menu.
+    @Test func theNewWindowItemIsFoundInAnyMenuAndOnlyWhenEnabled() throws {
+        func newWindow(_ bar: [FakeNode]) throws -> String? {
+            let api = FakeAccessibility(app: FakeApp(windows: [], menuBar: bar))
+            return try MacMenu(api: api, app: api.application(pid: 7)).newWindowItem()
+        }
+        #expect(try newWindow([Self.bar("Window", [Self.item("Zoom"), Self.item("New Window")])]) == "Window > New Window")
+        #expect(try newWindow([Self.bar("File", [Self.item("New Window", enabled: false)])]) == nil)
+        #expect(try newWindow(Self.menuBar) == nil)
+    }
+
     @Test func aPressByPathFiresTheItemAndTreatsThreeDotsAsAnEllipsis() throws {
         let api = FakeAccessibility(app: FakeApp(windows: [], menuBar: Self.menuBar))
         let menu = MacMenu(api: api, app: api.application(pid: 7))
         #expect(try menu.press(path: "Probe > Bump by ten").path == "Probe > Bump by ten" && api.events == ["AXPress Bump by ten"])
         #expect(try menu.press(path: "File > Export > PNG").path == "File > Export > PNG")
-        let disabled = #expect(throws: XcdError.self) { try menu.press(path: "File > Save...") }
-        #expect(disabled?.code == .elementNotHittable && disabled?.message == "File > Save… is disabled" && disabled?.next == "do what enables it first")
         let missing = #expect(throws: XcdError.self) { try menu.press(path: "File > Print") }
         #expect(missing?.code == .elementNotFound && missing?.message == "no menu item File > Print")
         #expect(missing?.next == "run `xcd ui menu` to list the menu bar" && missing?.details.contains("File > New") == true)

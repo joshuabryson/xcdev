@@ -90,10 +90,10 @@ public struct MacSnapshot {
         }
     }
 
-    /// The title of the window `read(app:)` calls main, without walking the tree, or nil when the app has no window: the
-    /// window a screenshot or a recording takes is the one ScreenCaptureKit lists under this title.
-    public func mainTitle(app: AXElement) throws -> String? {
-        try mainWindow(of: app, windows: windows(of: app)).map { try api.string(kAXTitleAttribute, of: $0) ?? "" }
+    /// The title and frame of the window `read(app:)` calls main, without walking the tree, or nil when the app has no
+    /// window: a screenshot or a recording takes the window ScreenCaptureKit lists there (`WindowCandidate.pick`).
+    public func mainWindowKey(app: AXElement) throws -> WindowKey? {
+        try mainWindow(of: app, windows: windows(of: app)).map { WindowKey(title: try api.string(kAXTitleAttribute, of: $0) ?? "", frame: try api.rect(of: $0)) }
     }
 
     /// `AXWindows`, without the application itself, which a locked screen lists there.

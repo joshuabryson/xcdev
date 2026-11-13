@@ -137,7 +137,7 @@ import XcdevTestSupport
         var ctx = try context()
         let error = await #expect(throws: XcdError.self) { try await provisioner.ensure("mac", in: &ctx) }
         #expect(error?.code == .platformUnsupported)
-        #expect(error?.next?.contains("xcd launch --device mac --show") == true)
+        #expect(error?.next?.contains("xcd run --device mac") == true && error?.next?.contains("--show") == false)
     }
 
     @Test func bootClonesThenBoots() async throws {

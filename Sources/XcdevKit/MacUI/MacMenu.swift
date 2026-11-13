@@ -61,6 +61,23 @@ public struct MacMenu {
         }
     }
 
+    /// Why an item may be disabled in an app xcd started hidden. macOS gives a window to menu commands only in the app
+    /// in front, so an item that acts on a window stays disabled there whatever the app's state (a SwiftUI app's Go
+    /// menu, measured 2026-11-13); the ways that need no focus are the window's own controls and links.
+    public static let backgroundNext = "if it acts on a window, it stays disabled while the app is in the background: "
+        + "use the window's own control (`xcd ui tree`) or a link (`xcd open <route>`); otherwise do what enables it first"
+
+    /// Whether the app is the one in front, where window commands are enabled; xcd's own launches never put it there.
+    public func isInFront() throws -> Bool {
+        try api.bool(kAXFrontmostAttribute, of: app) == true
+    }
+
+    /// The enabled "New Window" item, in whichever menu has it: what opens a window in an app that has none while the
+    /// app stays hidden (a SwiftUI app's "File > New Window", measured 2026-11-13). Nil when there is none.
+    public func newWindowItem() throws -> String? {
+        try items().first { $0.enabled && $0.path.hasSuffix(" > New Window") }?.path
+    }
+
     public func press(path: String) throws -> MacMenuItem {
         let titles = path.split(separator: ">").map { Self.normalized($0.trimmingCharacters(in: .whitespaces)) }
         guard let first = titles.first, titles.count >= 2 else {
@@ -77,7 +94,9 @@ public struct MacMenu {
         guard try submenu(of: node) == nil else {
             throw XcdError(.elementNotHittable, "'\(path)' is a submenu, not an item", next: "name an item inside it, from `xcd ui menu`")
         }
-        guard node.enabled else { throw XcdError(.elementNotHittable, "\(walked) is disabled", next: "do what enables it first") }
+        guard node.enabled else {
+            throw XcdError(.elementNotHittable, "\(walked) is disabled", next: try isInFront() ? "do what enables it first" : Self.backgroundNext)
+        }
         guard api.perform(kAXPressAction, on: node.element) else { throw XcdError(.runnerFailed, "the app refused the press", next: "run `xcd ui tree`, then retry") }
         return MacMenuItem(path: walked, enabled: true)
     }

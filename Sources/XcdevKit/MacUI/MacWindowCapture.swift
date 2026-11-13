@@ -25,11 +25,21 @@ public struct ScreenshotInfo: Sendable, Equatable {
     }
 }
 
+/// The Accessibility main window as a capture looks for it: its title, and its frame when Accessibility gives one.
+public struct WindowKey: Sendable, Equatable {
+    public let title: String
+    public let frame: ScreenRect?
+    public init(title: String, frame: ScreenRect?) {
+        self.title = title
+        self.frame = frame
+    }
+}
+
 /// A still of one window, hidden or covered. Needs Screen Recording for the host app.
 public protocol WindowCapturing: Sendable {
-    /// The app's window titled as its Accessibility main window, the one with the content (`MacSnapshot.mainTitle`);
-    /// nil when it lists none by that title.
-    func mainWindow(pid: Int32, title: String) async throws -> CapturedWindow?
+    /// The app's window that is its Accessibility main window, the one with the content (`MacSnapshot.mainWindowKey`);
+    /// nil when it lists none.
+    func mainWindow(pid: Int32, key: WindowKey) async throws -> CapturedWindow?
     func screenshot(_ window: CapturedWindow, to path: String) async throws -> ScreenshotInfo
 }
 
@@ -38,13 +48,29 @@ struct WindowCandidate: Equatable {
     let window: CapturedWindow
     let layer: Int
 
+    /// The window at the main window's place, since ScreenCaptureKit can spell its title differently: AppKit gives
+    /// Accessibility a window's title and subtitle ("Today – Nov 13, 2026") and ScreenCaptureKit the title alone
+    /// ("Today"). Of several there, the one with the main window's title, else the first. With none there, or no
+    /// place to look, the title decides (`titled`).
+    static func pick(_ candidates: [WindowCandidate], key: WindowKey) -> CapturedWindow? {
+        let placed = candidates.filter { candidate in key.frame.map { candidate.window.frame.isSamePlace(as: $0) } ?? false }
+        return (placed.first { $0.window.title == key.title } ?? placed.first)?.window ?? titled(candidates, title: key.title)
+    }
+
     /// The window with the main window's title; of several, the largest at layer 0; of equals, the first. When an app
     /// hides, AppKit adds an untitled 500x500 window to its list, so "the first" alone is never the rule.
-    static func pick(_ candidates: [WindowCandidate], title: String) -> CapturedWindow? {
+    static func titled(_ candidates: [WindowCandidate], title: String) -> CapturedWindow? {
         let titled = candidates.filter { $0.window.title == title }
         let normal = titled.filter { $0.layer == 0 }
         // `max(by:)` keeps the first of equal maxima.
         return (normal.isEmpty ? titled : normal).max { $0.window.frame.w * $0.window.frame.h < $1.window.frame.w * $1.window.frame.h }?.window
+    }
+}
+
+extension ScreenRect {
+    /// Within half a point on every side: one window, read through Accessibility and through ScreenCaptureKit.
+    func isSamePlace(as other: ScreenRect) -> Bool {
+        abs(x - other.x) <= 0.5 && abs(y - other.y) <= 0.5 && abs(w - other.w) <= 0.5 && abs(h - other.h) <= 0.5
     }
 }
 
@@ -64,13 +90,13 @@ public struct ScreenCaptureKitCapture: WindowCapturing {
         }
     }
 
-    public func mainWindow(pid: Int32, title: String) async throws -> CapturedWindow? {
+    public func mainWindow(pid: Int32, key: WindowKey) async throws -> CapturedWindow? {
         let candidates = try await Self.windows().filter { $0.owningApplication?.processID == pid && $0.frame.width > 1 }.map { window in
             WindowCandidate(window: CapturedWindow(id: window.windowID, title: window.title ?? "",
                                                    frame: ScreenRect(x: window.frame.minX, y: window.frame.minY, w: window.frame.width, h: window.frame.height)),
                             layer: window.windowLayer)
         }
-        return WindowCandidate.pick(candidates, title: title)
+        return WindowCandidate.pick(candidates, key: key)
     }
 
     public func screenshot(_ window: CapturedWindow, to path: String) async throws -> ScreenshotInfo {

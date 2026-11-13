@@ -228,29 +228,38 @@ extension MediaService {
     }
 
     /// The lock first (a locked screen's windows read as garbage, granted or not), then the Screen Recording grant, the
-    /// app's process, and its window: the one ScreenCaptureKit lists under the title of the window the tree calls main.
+    /// app's process, and its window: the one ScreenCaptureKit lists where the window the tree calls main is.
     func macWindow(_ name: String, in ctx: WorktreeContext) async throws -> CapturedWindow {
         if screenLocked() { throw MacScreenLock.refusal }
         try permissions().require(screenRecording: true)
         let pid = try await MacAppLookup.runningPid(device: name, runner: provisioner.runner, in: ctx)
-        guard let title = try mainTitle(pid: pid), let window = try await capture.mainWindow(pid: pid, title: title) else {
-            throw XcdError(.elementNotFound, "the app has no window to capture",
-                           next: "open one with `xcd open <route>`, or watch the app with `xcd launch --device \(name) --show`")
+        guard let key = try mainWindowKey(pid: pid) else {
+            throw XcdError(.elementNotFound, "the app has no window to capture", next: UIText.openWindowNext(newWindow: newWindowItem(pid: pid)))
+        }
+        guard let window = try await capture.mainWindow(pid: pid, key: key) else {
+            throw XcdError(.elementNotFound, "the capture found no window matching the main window '\(key.title)'",
+                           next: "run `xcd ui tree` to check the app's windows, then retry")
         }
         return window
     }
 
-    /// The title of the app's main window as `xcd ui tree` picks it (the one with content, past an empty twin), or nil
-    /// when it has no window. A read the app does not answer is `runner_failed`, as in a `ui` command.
-    func mainTitle(pid: Int32) throws -> String? {
+    /// The title and frame of the app's main window as `xcd ui tree` picks it (the one with content, past an empty twin),
+    /// or nil when it has no window. A read the app does not answer is `runner_failed`, as in a `ui` command.
+    func mainWindowKey(pid: Int32) throws -> WindowKey? {
         let api = accessibility()
         do {
-            return try MacSnapshot(api: api).mainTitle(app: api.application(pid: pid))
+            return try MacSnapshot(api: api).mainWindowKey(app: api.application(pid: pid))
         } catch let error as MacAXError {
             let failure = MacDriver.failure(for: error, during: "reading the main window's title")
             throw XcdError(.runnerFailed, failure.message, next: "ask the user whether a system prompt is up, then run the command again",
                            details: failure.issues)
         }
+    }
+
+    /// The path of the app's New Window item, or nil when its menus have none or cannot be read: only a hint is lost.
+    func newWindowItem(pid: Int32) -> String? {
+        let api = accessibility()
+        return try? MacMenu(api: api, app: api.application(pid: pid)).newWindowItem()
     }
 
     /// A recorder that did not start. simctl's is the simulator's failure. The window recorder's is `runner_failed`, with

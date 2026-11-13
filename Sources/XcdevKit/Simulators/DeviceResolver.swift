@@ -7,8 +7,7 @@ public enum DeviceResolver {
     /// The one refusal of a `sim` command on a Mac device.
     public static func macHasNoSimulator(_ name: String) -> XcdError {
         XcdError(.platformUnsupported, "device '\(name)' is a macOS device and has no simulator",
-                 next: "a Mac app is driven with `xcd ui …` after `xcd run --device \(name)`, and shown to a person with "
-                     + "`xcd launch --device \(name) --show`; for a simulator, pass --device with a simulator device")
+                 next: "a Mac app is driven with `xcd ui …` after `xcd run --device \(name)`; for a simulator, pass --device with a simulator device")
     }
 
     public static func resolve(name: String, spec: DeviceSpec, catalog: SimCatalog,

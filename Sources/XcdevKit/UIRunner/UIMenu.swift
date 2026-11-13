@@ -8,7 +8,12 @@ extension UIService {
                            next: "use `xcd ui tap` on the app's own buttons, or pass --device with a Mac device")
         }
         let menu = MacMenu(api: mac.api, app: mac.api.application(pid: mac.pid))
-        guard let path else { return UIMenuReport(device: mac.device, items: try menu.items(), pressed: nil, tree: nil, worktree: ctx.state.name) }
+        guard let path else {
+            let items = try menu.items()
+            var report = UIMenuReport(device: mac.device, items: items, pressed: nil, tree: nil, worktree: ctx.state.name)
+            if items.contains(where: { !$0.enabled }), try !menu.isInFront() { report.notes = [UIText.backgroundMenuNote] }
+            return report
+        }
         var report = UIMenuReport(device: mac.device, items: nil, pressed: try menu.press(path: path).path, tree: nil, worktree: ctx.state.name)
         guard options.tree else { return report }
         // The press has happened: a tree that cannot be read is said, as after any action, not made the command's failure.

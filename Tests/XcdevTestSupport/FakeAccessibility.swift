@@ -53,6 +53,8 @@ public struct FakeApp: Sendable {
     /// The menu bar's items. The fake puts them under one `AXMenuBar` child of the application, as AX does.
     public var menuBar: [FakeNode] = []
     public var hidden = false
+    /// `AXFrontmost`: false, as for an app xcd starts hidden.
+    public var frontmost = false
     public var running = true
     public var scale: Double = 2
 
@@ -243,7 +245,13 @@ public final class FakeAccessibility: AccessibilityAPI, Sendable {
     }
 
     public func bool(_ attribute: String, of element: AXElement) throws -> Bool? {
-        if element.token == 0 { return attribute == kAXHiddenAttribute ? state.withLock { $0.app.hidden } : nil }
+        if element.token == 0 {
+            switch attribute {
+            case kAXHiddenAttribute: return state.withLock { $0.app.hidden }
+            case kAXFrontmostAttribute: return state.withLock { $0.app.frontmost }
+            default: return nil
+            }
+        }
         guard let node = try node(element) else { return nil }
         switch attribute {
         case kAXEnabledAttribute: return node.enabled

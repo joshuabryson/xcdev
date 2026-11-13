@@ -61,6 +61,15 @@ import Testing
         }
     }
 
+    /// On a Mac, `--show` takes the person's focus at every launch, so the guide says what to do instead: open a window
+    /// from the app's menus, and use the window's own controls for what a window menu does.
+    @Test func uiGuideKeepsAgentsOffShowOnAMac() throws {
+        let guide = try Guides.guide("ui").markdown
+        #expect(guide.contains("`--show` takes the person's keyboard focus"))
+        #expect(guide.contains("`xcd ui menu \"File > New Window\"`") && guide.contains("read disabled while the app is in the background"))
+        #expect(!guide.contains("pointing to `xcd ui …` after `xcd run --device mac` and to `xcd launch --device mac --show`"))
+    }
+
     /// On a Mac: the two data modes and what refuses them, the container, and the grant commands only the user may ask for.
     @Test func uiGuideCoversMacIsolationTheContainerAndTheGrants() throws {
         let guide = try Guides.guide("ui")
