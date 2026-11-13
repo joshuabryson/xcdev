@@ -142,14 +142,7 @@ public struct InitService: Sendable {
     func makePlan(_ location: ProjectLocation, container: String?) async throws -> InitPlan {
         let root = location.worktreeRoot
         let containers = ProjectDetector.containers(in: root)
-        guard let best = containers.first else {
-            throw XcdError(.notInProject, "no .xcworkspace, .xcodeproj, or Package.swift in \(root) or its subfolders",
-                           next: "run `xcd init` from the folder that holds the Xcode project or Package.swift")
-        }
-        if let container, !containers.contains(container) {
-            throw XcdError(.configInvalid, "'\(container)' is not an option for project",
-                           next: "use one of: " + containers.joined(separator: ", "))
-        }
+        let chosen = try Self.chosenContainer(container, among: containers, in: root)
         let installs = await discovery.installs()
         let selected = try? await discovery.resolve(spec: nil)
         let scratch = InitScratch.make(in: globalPaths.cacheDirectory)
@@ -160,12 +153,25 @@ public struct InitService: Sendable {
         }
         let detector = ProjectDetector(runner: runner, developerDir: selected?.developerDir, scratch: scratch,
                                        xcodeDerivedData: xcodeDerivedData, progress: progress)
-        let detected = try await detector.detect(root: root, container: container ?? best,
-                                                 projectRoot: location.projectRoot)
+        let detected = try await detector.detect(root: root, container: chosen, projectRoot: location.projectRoot)
         let catalog = try await SimctlClient(runner: runner, developerDir: selected?.developerDir).catalog()
         return InitPlanner.plan(detected: detected, containers: containers,
                                 folder: URL(fileURLWithPath: root).lastPathComponent,
                                 installed: .init(catalog: catalog, xcodes: installs, selected: selected))
+    }
+
+    /// The container to detect: `container` when one is asked for, else the best of `containers`, the ones found in
+    /// `root`. Throws when none were found, or when the one asked for is not among them.
+    static func chosenContainer(_ container: String?, among containers: [String], in root: String) throws -> String {
+        guard let best = containers.first else {
+            throw XcdError(.notInProject, "no .xcworkspace, .xcodeproj, or Package.swift in \(root) or its subfolders",
+                           next: "run `xcd init` from the folder that holds the Xcode project or Package.swift")
+        }
+        if let container, !containers.contains(container) {
+            throw XcdError(.configInvalid, "'\(container)' is not an option for project",
+                           next: "use one of: " + containers.joined(separator: ", "))
+        }
+        return container ?? best
     }
 }
 

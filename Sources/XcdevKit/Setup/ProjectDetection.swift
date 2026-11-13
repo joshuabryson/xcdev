@@ -152,35 +152,42 @@ public struct ProjectDetector: Sendable {
     /// The best containers in `root` or its direct subfolders, relative to `root`: the shallowest ones, preferring
     /// .xcworkspace over .xcodeproj over Package.swift. More than one means the user must choose. Best first.
     public static func containers(in root: String) -> [String] {
-        let fileManager = FileManager.default
         let folder = URL(fileURLWithPath: root).lastPathComponent
-        struct Found { let path: String; let depth: Int; let rank: Int }
-        var found: [Found] = []
-        func scan(_ directory: String, relative: String, depth: Int) {
-            for entry in ((try? fileManager.contentsOfDirectory(atPath: directory)) ?? []) where !entry.hasPrefix(".") {
-                let path = relative.isEmpty ? entry : relative + "/" + entry
-                if entry.hasSuffix(".xcworkspace") {
-                    found.append(Found(path: path, depth: depth, rank: 0))
-                } else if entry.hasSuffix(".xcodeproj") {
-                    found.append(Found(path: path, depth: depth, rank: 1))
-                } else if entry == "Package.swift" {
-                    found.append(Found(path: path, depth: depth, rank: 2))
-                } else if depth == 0, !skippedFolders.contains(entry) {
-                    var isDirectory: ObjCBool = false
-                    let full = directory + "/" + entry
-                    if fileManager.fileExists(atPath: full, isDirectory: &isDirectory), isDirectory.boolValue {
-                        scan(full, relative: path, depth: 1)
-                    }
-                }
-            }
-        }
-        scan(root, relative: "", depth: 0)
+        let found = containersFound(in: root, relative: "", depth: 0)
         guard let best = found.min(by: { ($0.depth, $0.rank) < ($1.depth, $1.rank) }) else { return [] }
         func matchesFolder(_ path: String) -> Bool {
             URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent == folder
         }
         return found.filter { $0.depth == best.depth && $0.rank == best.rank }.map(\.path)
             .sorted { (matchesFolder($0) ? 0 : 1, $0) < (matchesFolder($1) ? 0 : 1, $1) }
+    }
+
+    /// A container `containers(in:)` found: how deep it is below the root, and its kind's rank (0 .xcworkspace,
+    /// 1 .xcodeproj, 2 Package.swift).
+    private struct FoundContainer { let path: String; let depth: Int; let rank: Int }
+
+    /// The containers in `directory`, which is `relative` to the root, in the order they are listed. At the root
+    /// (`depth` 0) it also looks in each subfolder but the `skippedFolders`.
+    private static func containersFound(in directory: String, relative: String, depth: Int) -> [FoundContainer] {
+        let fileManager = FileManager.default
+        var found: [FoundContainer] = []
+        for entry in ((try? fileManager.contentsOfDirectory(atPath: directory)) ?? []) where !entry.hasPrefix(".") {
+            let path = relative.isEmpty ? entry : relative + "/" + entry
+            if entry.hasSuffix(".xcworkspace") {
+                found.append(FoundContainer(path: path, depth: depth, rank: 0))
+            } else if entry.hasSuffix(".xcodeproj") {
+                found.append(FoundContainer(path: path, depth: depth, rank: 1))
+            } else if entry == "Package.swift" {
+                found.append(FoundContainer(path: path, depth: depth, rank: 2))
+            } else if depth == 0, !skippedFolders.contains(entry) {
+                var isDirectory: ObjCBool = false
+                let full = directory + "/" + entry
+                if fileManager.fileExists(atPath: full, isDirectory: &isDirectory), isDirectory.boolValue {
+                    found += containersFound(in: full, relative: path, depth: 1)
+                }
+            }
+        }
+        return found
     }
 
     public func detect(root: String, container: String, projectRoot: String? = nil) async throws -> DetectedProject {
@@ -196,32 +203,31 @@ public struct ProjectDetector: Sendable {
         let reader = ProjectFileReader(runner: runner, developerDir: developerDir, scratch: scratch, progress: progress)
         switch try await reader.read(resolved) {
         case .confident(let schemes):
-            let targets = Dictionary(uniqueKeysWithValues: schemes.map { ($0.name, $0.targets) })
-            let schemeNames = schemes.map(\.name)
-            let read = Self.readOrder(schemeNames, names: names)
-            return Self.assemble(container: container, schemes: schemeNames, read: read, targetsByScheme: targets,
-                                 names: names)
+            return Self.assemble(container: container, schemes: schemes.map(\.name), read: schemes, names: names)
         case .unsure(let reason):
-            return try await detectWithXcodebuild(resolved, root: root, container: container, names: names,
-                                                  notes: [reason + "; asked xcodebuild"], projectRoot: projectRoot)
+            var detected = try await detectWithXcodebuild(resolved, root: root, container: container, names: names,
+                                                          projectRoot: projectRoot)
+            detected.notes.insert(reason + "; asked xcodebuild", at: 0)
+            return detected
         }
     }
 
     /// The detected project from each read scheme's targets, with no notes. `read` are the schemes whose targets are
-    /// known, in `readOrder`; `names` are the container's and the folder's names.
-    static func assemble(container: String, schemes: [String], read: [String], targetsByScheme: [String: [AppTarget]],
+    /// known, in any order; `names` are the container's and the folder's names.
+    static func assemble(container: String, schemes: [String], read: [ProjectFileReader.Scheme],
                          names: [String]) -> DetectedProject {
         // A scheme's own app is the first app it lists (a watch app's scheme lists the watch app, then its companion).
         // Watch apps' schemes are offered only when no other scheme builds an app: they can't run on a phone.
-        func watchScheme(_ scheme: String) -> Bool {
-            (targetsByScheme[scheme] ?? []).first(where: \.isApp)?.platforms == [.watchOS]
+        func watchScheme(_ scheme: ProjectFileReader.Scheme) -> Bool {
+            scheme.targets.first(where: \.isApp)?.platforms == [.watchOS]
         }
-        let withApps = read.filter { (targetsByScheme[$0] ?? []).contains(where: \.isApp) }
+        let withApps = read.filter { $0.targets.contains(where: \.isApp) }
         let phoneOrMac = withApps.filter { !watchScheme($0) }
         // Named like the container or the folder first, as in `readOrder`, then alphabetically.
         func rank(_ scheme: String) -> Int { names.contains(scheme) ? 0 : 1 }
-        let appSchemes = (phoneOrMac.isEmpty ? withApps : phoneOrMac).sorted { (rank($0), $0) < (rank($1), $1) }
-        let all = read.flatMap { targetsByScheme[$0] ?? [] }
+        let appSchemes = (phoneOrMac.isEmpty ? withApps : phoneOrMac).map(\.name)
+            .sorted { (rank($0), $0) < (rank($1), $1) }
+        let all = read.flatMap(\.targets)
         let source = all.contains(where: \.isApp) ? all.filter(\.isApp) : all
         let platforms = Set(source.flatMap(\.platforms)).sorted()
         let families = Set(source.filter { $0.platforms.contains(.iOS) }.flatMap(\.deviceFamilies)).sorted()

@@ -87,8 +87,8 @@ public struct SimulatorAppHost: AppHost {
 
     public func launch(_ product: AppProduct, arguments: [String], environment: [String: String],
                        logFile: String) async throws -> Int32? {
-        try await simctl.launch(udid: udid, bundleId: product.bundleId, arguments: arguments, environment: environment,
-                                logFile: logFile)
+        let app = SimctlClient.AppLaunch(bundleId: product.bundleId, arguments: arguments, environment: environment)
+        return try await simctl.launch(udid: udid, app: app, logFile: logFile)
     }
 
     public func terminate(_ product: AppProduct) async throws -> Bool {

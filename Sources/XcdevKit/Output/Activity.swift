@@ -62,16 +62,7 @@ public struct Activity: Sendable {
         let clear = interrupts.addCleanup(writes: true) { terminal("\r\u{1B}[K") }
         defer { interrupts.removeCleanup(clear) }
         let start = now()
-        let spinner = Task { [now, columns, tick] in
-            var index = 0
-            while !Task.isCancelled {
-                let frame = Self.frame(index, message: message, elapsed: now().timeIntervalSince(start),
-                                       columns: columns())
-                guard interrupts.perform({ terminal(frame) }) else { break }
-                index += 1
-                do { try await tick() } catch { break }
-            }
-        }
+        let spinner = spin(message, since: start, terminal: terminal, interrupts: interrupts)
         defer { spinner.cancel() }
         do {
             let result = try await body()
@@ -84,6 +75,21 @@ public struct Activity: Sendable {
             await spinner.value
             await interrupts.output { terminal("\r\u{1B}[K") }
             throw error
+        }
+    }
+
+    /// Draws `message`'s frames, one per tick, until cancelled or until Ctrl-C has cleared the line.
+    private func spin(_ message: String, since start: Date, terminal: @escaping @Sendable (String) -> Void,
+                      interrupts: Interrupts) -> Task<Void, Never> {
+        Task { [now, columns, tick] in
+            var index = 0
+            while !Task.isCancelled {
+                let frame = Self.frame(index, message: message, elapsed: now().timeIntervalSince(start),
+                                       columns: columns())
+                guard interrupts.perform({ terminal(frame) }) else { break }
+                index += 1
+                do { try await tick() } catch { break }
+            }
         }
     }
 

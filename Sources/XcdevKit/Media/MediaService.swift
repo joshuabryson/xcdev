@@ -165,22 +165,7 @@ public struct MediaService: Sendable {
     /// `--out` against the current directory (it must not exist; its folder is created), or a new file in the media
     /// folder, which is made git-ignored (a `.gitignore` that can't be written is a warning, not a failure).
     func destination(_ out: String?, device: String, kind: MediaKind, in ctx: WorktreeContext) throws -> Destination {
-        guard let out else {
-            let folder = MediaFolder.resolve(template: ctx.config.mediaDirTemplate,
-                                             projectRoot: ctx.location.projectRoot,
-                                             worktreeRoot: ctx.location.worktreeRoot, worktreeName: ctx.state.name,
-                                             device: device)
-            var added: String?
-            var warning: String?
-            do {
-                added = try folder.ensureIgnored()
-            } catch {
-                warning = "could not add \(folder.ignoreEntry ?? "an entry") to .gitignore: "
-                    + error.localizedDescription
-            }
-            return Destination(path: folder.newFile(device: device, kind: kind.rawValue, ext: kind.ext, now: now()),
-                               gitignoreAdded: added, gitignoreWarning: warning)
-        }
+        guard let out else { return mediaDestination(device: device, kind: kind, in: ctx) }
         let expanded = (out as NSString).expandingTildeInPath
         let path = ((expanded.hasPrefix("/") ? expanded : currentDirectory + "/" + expanded) as NSString)
             .standardizingPath
@@ -190,6 +175,21 @@ public struct MediaService: Sendable {
         try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent,
                                                 withIntermediateDirectories: true)
         return Destination(path: path)
+    }
+
+    /// A new file in the media folder, after making the folder git-ignored.
+    private func mediaDestination(device: String, kind: MediaKind, in ctx: WorktreeContext) -> Destination {
+        let folder = MediaFolder.resolve(template: ctx.config.mediaDirTemplate, location: ctx.location,
+                                         worktreeName: ctx.state.name, device: device)
+        var added: String?
+        var warning: String?
+        do {
+            added = try folder.ensureIgnored()
+        } catch {
+            warning = "could not add \(folder.ignoreEntry ?? "an entry") to .gitignore: " + error.localizedDescription
+        }
+        return Destination(path: folder.newFile(device: device, kind: kind.rawValue, ext: kind.ext, now: now()),
+                           gitignoreAdded: added, gitignoreWarning: warning)
     }
 
     /// simctl prints "Recording started" once it is writing frames, and so does the Mac's window

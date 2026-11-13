@@ -78,6 +78,19 @@ public struct RunnerBuilder: Sendable {
             }
             throw interrupted(exitCode: output.exitCode, log: log)
         }
+        let xctestrun = try builtXctestrun(in: directory, log: log)
+        // Written last: a build another xcd is still running has products on disk but no marker.
+        let builtPath = directory + "/built"
+        guard FileManager.default.createFile(atPath: builtPath, contents: nil) else {
+            let cacheDir = globalPaths.cacheDirectory
+            throw XcdError(.runnerFailed, "could not record the UI runner build in \(directory)",
+                           next: "check that \(cacheDir) is writable and has free space")
+        }
+        return xctestrun
+    }
+
+    /// The .xctestrun a successful build produced. A build with none, or with test timeouts on, is marked failed.
+    private func builtXctestrun(in directory: String, log: String) throws -> String {
         guard let xctestrun = Self.xctestrun(in: directory) else {
             markFailed(in: directory)
             throw XcdError(.runnerFailed, "the UI runner built but produced no .xctestrun",
@@ -89,13 +102,6 @@ public struct RunnerBuilder: Sendable {
             throw XcdError(.runnerFailed, "the UI runner was built with test timeouts on, so XCTest would stop it "
                                + "after 10 minutes",
                            next: "this is a bug in xcd; please report it", details: ["xctestrun: \(xctestrun)"])
-        }
-        // Written last: a build another xcd is still running has products on disk but no marker.
-        let builtPath = directory + "/built"
-        guard FileManager.default.createFile(atPath: builtPath, contents: nil) else {
-            let cacheDir = globalPaths.cacheDirectory
-            throw XcdError(.runnerFailed, "could not record the UI runner build in \(directory)",
-                           next: "check that \(cacheDir) is writable and has free space")
         }
         return xctestrun
     }

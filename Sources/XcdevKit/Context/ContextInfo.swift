@@ -17,10 +17,8 @@ public struct ContextInfo: Reportable {
 
     static func media(_ config: XcdevConfig?, location: ProjectLocation, worktreeName: String,
                       device: String?) -> String {
-        MediaFolder.resolve(template: config?.mediaDirTemplate ?? XcdevConfig.defaultMediaDir,
-                            projectRoot: location.projectRoot,
-                            worktreeRoot: location.worktreeRoot, worktreeName: worktreeName,
-                            device: device ?? config?.defaultDevice).directory
+        MediaFolder.resolve(template: config?.mediaDirTemplate ?? XcdevConfig.defaultMediaDir, location: location,
+                            worktreeName: worktreeName, device: device ?? config?.defaultDevice).directory
     }
 
     /// Reports only already-provisioned devices and already-built apps; building context never clones or builds.

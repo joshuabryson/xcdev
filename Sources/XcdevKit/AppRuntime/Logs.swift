@@ -123,7 +123,11 @@ public struct LogService: Sendable {
         let container = try ProjectContainer.resolve(config: ctx.config, worktreeRoot: ctx.location.worktreeRoot)
         let target = try provisioner.targetName(options.device, container: container, config: ctx.config)
         if options.appOutput { return try appOutput(options, target: target, in: ctx) }
+        return try await unifiedLog(options, target: target, in: ctx)
+    }
 
+    /// The app's entries in the unified log: past ones, or a follow's stream captured to a file.
+    private func unifiedLog(_ options: LogOptions, target: String, in ctx: WorktreeContext) async throws -> LogsReport {
         let product = try RunService.product(for: target, requested: options.device, in: ctx)
         let args = LogQuery.arguments(options, processName: product.executableName)
         var invocation = try Self.logInvocation(args, product: product, target: target, in: ctx)

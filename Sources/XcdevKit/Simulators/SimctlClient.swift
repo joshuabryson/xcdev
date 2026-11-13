@@ -79,14 +79,26 @@ public struct SimctlClient: Sendable {
                                     next: "run `xcd doctor`")
     }
 
+    /// An installed app as `launch` starts it. `environment` reaches the app through simctl's SIMCTL_CHILD_ prefix.
+    public struct AppLaunch: Sendable {
+        public let bundleId: String
+        public let arguments: [String]
+        public let environment: [String: String]
+
+        public init(bundleId: String, arguments: [String], environment: [String: String]) {
+            self.bundleId = bundleId
+            self.arguments = arguments
+            self.environment = environment
+        }
+    }
+
     /// Launches the app, replacing a running copy, and returns its (host) pid. stdout and stderr both go to
-    /// `logFile`. `environment` reaches the app through simctl's SIMCTL_CHILD_ prefix.
-    public func launch(udid: String, bundleId: String, arguments: [String], environment: [String: String],
-                       logFile: String) async throws -> Int32 {
+    /// `logFile`.
+    public func launch(udid: String, app: AppLaunch, logFile: String) async throws -> Int32 {
         var invocation = simctl([
-            "launch", "--terminate-running-process", "--stdout=\(logFile)", "--stderr=\(logFile)", udid, bundleId,
-        ] + arguments)
-        for (key, value) in AppEnvironment.captureOutput.merging(environment, uniquingKeysWith: { $1 }) {
+            "launch", "--terminate-running-process", "--stdout=\(logFile)", "--stderr=\(logFile)", udid, app.bundleId,
+        ] + app.arguments)
+        for (key, value) in AppEnvironment.captureOutput.merging(app.environment, uniquingKeysWith: { $1 }) {
             invocation.environment["SIMCTL_CHILD_" + key] = value
         }
         let out = try await runner.runChecked(invocation, code: .simulatorFailed,

@@ -54,13 +54,18 @@ public struct HookRunner: Sendable {
             throw error
         }
         guard result.succeeded else {
-            let tail = ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "")
-                .split(separator: "\n").map(String.init).suffix(20)
-            throw XcdError(.hookFailed, "the \(hook.rawValue) hook failed (exit \(result.exitCode))",
-                           next: Self.next(for: hook, exitCode: result.exitCode),
-                           details: ["hook: \(command)", "log: \(log)"] + tail)
+            throw Self.failure(of: hook, command: command, exitCode: result.exitCode, log: log)
         }
         return log
+    }
+
+    /// `hook_failed` for a hook that exited with `exitCode`, with the last lines of its log.
+    static func failure(of hook: HookName, command: String, exitCode: Int32, log: String) -> XcdError {
+        let tail = ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "")
+            .split(separator: "\n").map(String.init).suffix(20)
+        return XcdError(.hookFailed, "the \(hook.rawValue) hook failed (exit \(exitCode))",
+                        next: next(for: hook, exitCode: exitCode),
+                        details: ["hook: \(command)", "log: \(log)"] + tail)
     }
 
     /// 126 and 127 are the shell's "not executable" and "not found".

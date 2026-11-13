@@ -50,11 +50,7 @@ public struct CommandTool: Sendable {
     public func run(_ command: String, section: String, files: [String],
                     in ctx: WorktreeContext) async throws -> Result {
         let name = Name(section: section, key: key)
-        guard files.reduce(0, { $0 + $1.utf8.count + 1 }) <= Self.longestFileList else {
-            throw XcdError(.usage, "\(files.count) files are too many to hand to \(name.setting) on one command line",
-                           next: "pass --all with no paths so the command covers the project its own way, "
-                               + "or name fewer paths")
-        }
+        try Self.checkFits(files, name)
         let shown = command.trimmingCharacters(in: .whitespacesAndNewlines)
         let log = ctx.paths.newArtifact(in: ctx.paths.logs, kind: section, ext: "log", now: now())
         let context = ContextInfo.build(ctx: ctx, device: nil, output: output)
@@ -95,6 +91,15 @@ public struct CommandTool: Sendable {
         guard files > 0, !namesItsFiles(command) else { return nil }
         return "\(section).\(key) has no \"$@\", so the command did not get the \(files) file\(files == 1 ? "" : "s") "
             + "in scope; write \"$@\" where the files go"
+    }
+
+    /// Throws when `files` take more than `longestFileList` bytes on the command line.
+    private static func checkFits(_ files: [String], _ name: Name) throws {
+        guard files.reduce(0, { $0 + $1.utf8.count + 1 }) <= longestFileList else {
+            throw XcdError(.usage, "\(files.count) files are too many to hand to \(name.setting) on one command line",
+                           next: "pass --all with no paths so the command covers the project its own way, "
+                               + "or name fewer paths")
+        }
     }
 
     /// The runner's timeout error, with this command's message and next step, and the command and the log as its

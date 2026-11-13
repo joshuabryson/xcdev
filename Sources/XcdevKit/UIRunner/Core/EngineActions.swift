@@ -23,7 +23,7 @@ extension RunnerEngine {
 
     func lookup(_ query: ElementQuery, in scene: Scene) -> Lookup {
         if scene.appAway { return .retry(appAwayFailure(scene)) }
-        switch TargetMatcher.match(query.target, role: query.role, index: query.index, in: scene.nodes, refs: refs) {
+        switch TargetMatcher.match(query, in: scene.nodes, refs: refs) {
         case .staleRef:
             return .stop(staleRef(query.target))
         case .ambiguous(let found):

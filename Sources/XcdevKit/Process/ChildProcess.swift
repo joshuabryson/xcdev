@@ -76,6 +76,25 @@ final class ChildProcess: Sendable {
         var actions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&actions)
         defer { posix_spawn_file_actions_destroy(&actions) }
+        add(fileActions, workingDirectory: command.workingDirectory, to: &actions)
+
+        var attributes: posix_spawnattr_t?
+        posix_spawnattr_init(&attributes)
+        defer { posix_spawnattr_destroy(&attributes) }
+        setUp(&attributes, leadsGroup: leadsGroup, newSession: newSession)
+
+        let argv = ([command.executable] + command.arguments).map { strdup($0) } + [nil]
+        let envp = command.environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+        defer { (argv + envp).forEach { free($0) } }
+        var pid: pid_t = 0
+        let result = posix_spawn(&pid, command.executable, &actions, &attributes, argv, envp)
+        guard result == 0 else { throw POSIXError(POSIXErrorCode(rawValue: result) ?? .EIO) }
+        return ChildProcess(pid: pid, leadsGroup: leadsGroup)
+    }
+
+    /// Adds `fileActions` to `actions` in order, then the change to `workingDirectory` (nil: xcd's own).
+    private static func add(_ fileActions: [FileAction], workingDirectory: String?,
+                            to actions: inout posix_spawn_file_actions_t?) {
         for action in fileActions {
             switch action {
             case .inherit(let descriptor):
@@ -88,11 +107,12 @@ final class ChildProcess: Sendable {
                 posix_spawn_file_actions_addopen(&actions, descriptor, path, flags, 0)
             }
         }
-        if let directory = command.workingDirectory { posix_spawn_file_actions_addchdir_np(&actions, directory) }
+        if let directory = workingDirectory { posix_spawn_file_actions_addchdir_np(&actions, directory) }
+    }
 
-        var attributes: posix_spawnattr_t?
-        posix_spawnattr_init(&attributes)
-        defer { posix_spawnattr_destroy(&attributes) }
+    /// Sets every signal to its default, none blocked, no descriptors but those the file actions set up, and the
+    /// child's session or process group.
+    private static func setUp(_ attributes: inout posix_spawnattr_t?, leadsGroup: Bool, newSession: Bool) {
         // While a passthrough child runs xcd ignores SIGINT and SIGQUIT, and an ignored signal stays ignored across
         // exec, so every signal is reset to its default.
         var all = sigset_t(), none = sigset_t()
@@ -110,14 +130,6 @@ final class ChildProcess: Sendable {
             posix_spawnattr_setpgroup(&attributes, 0)
         }
         posix_spawnattr_setflags(&attributes, Int16(flags))
-
-        let argv = ([command.executable] + command.arguments).map { strdup($0) } + [nil]
-        let envp = command.environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
-        defer { (argv + envp).forEach { free($0) } }
-        var pid: pid_t = 0
-        let result = posix_spawn(&pid, command.executable, &actions, &attributes, argv, envp)
-        guard result == 0 else { throw POSIXError(POSIXErrorCode(rawValue: result) ?? .EIO) }
-        return ChildProcess(pid: pid, leadsGroup: leadsGroup)
     }
 
     /// Waits on a thread of its own for the child to exit, without reaping it (WNOWAIT), then reaps it unless

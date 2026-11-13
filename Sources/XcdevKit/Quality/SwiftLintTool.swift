@@ -36,22 +36,12 @@ public struct SwiftLintTool: Sendable {
     public func lint(_ folder: LintFolder) async throws -> SwiftLintRun {
         let invocation = Invocation(executable, Self.ownArguments + args, workingDirectory: folder.root,
                                     timeout: Self.timeout)
-        let output: ProcessOutput
-        do {
-            output = try await runner.run(invocation)
-        } catch let error as XcdError where error.code == .timeout {
-            throw Self.timedOut(error)
-        }
+        let output = try await run(invocation)
         let transcript = "$ \(invocation.commandLine)\nexit \(output.exitCode)\n"
             + "\(output.stderrString)\(output.stdoutString)"
         if let reported = try? JSONDecoder().decode([SwiftLintReported].self, from: output.stdout) {
             if let stray = reported.compactMap(\.file).first(where: { folder.path(of: $0) == nil }) {
-                throw XcdError.subprocess(invocation, output,
-                                          message: "swiftlint linted a file outside the folder xcd gave it: \(stray)",
-                                          next: "the lint config leads SwiftLint out of the copy xcd made: look for an "
-                                              + "absolute path or an environment variable in its included, "
-                                              + "parent_config, or child_config, and use a path relative to "
-                                              + "the worktree")
+                throw Self.outsideFolder(stray, invocation, output)
             }
             let notes = output.stderrString.split(separator: "\n").map(String.init)
                 .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -65,6 +55,25 @@ public struct SwiftLintTool: Sendable {
                                   message: "swiftlint gave no result xcd can read (exit \(output.exitCode))",
                                   next: "read what swiftlint wrote, in this error's details, and check lint.args in "
                                       + ".xcdev.yml and the project's .swiftlint.yml")
+    }
+
+    /// What SwiftLint printed, with a timeout told as `timedOut` tells it.
+    private func run(_ invocation: Invocation) async throws -> ProcessOutput {
+        do {
+            return try await runner.run(invocation)
+        } catch let error as XcdError where error.code == .timeout {
+            throw Self.timedOut(error)
+        }
+    }
+
+    /// The error for a finding in `file`, which is outside the folder xcd gave SwiftLint.
+    static func outsideFolder(_ file: String, _ invocation: Invocation, _ output: ProcessOutput) -> XcdError {
+        XcdError.subprocess(invocation, output,
+                            message: "swiftlint linted a file outside the folder xcd gave it: \(file)",
+                            next: "the lint config leads SwiftLint out of the copy xcd made: look for an "
+                                + "absolute path or an environment variable in its included, "
+                                + "parent_config, or child_config, and use a path relative to "
+                                + "the worktree")
     }
 
     /// The runner's timeout error, with a message and a next step that fit `xcd lint`: it has no `--timeout`

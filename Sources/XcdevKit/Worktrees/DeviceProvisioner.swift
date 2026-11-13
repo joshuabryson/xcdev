@@ -87,6 +87,14 @@ public struct DeviceProvisioner: Sendable {
         if let pinned = ctx.state.devices[name] { effective.runtime = pinned.runtimeIdentifier }
         let resolved = try DeviceResolver.resolve(name: name, spec: effective, catalog: catalog,
                                                   compatibility: compatibility)
+        try await clone(resolved, as: name, simctl: simctl, in: &ctx)
+
+        return try await pairIfNeeded(name, spec: spec, in: &ctx)
+    }
+
+    /// Clones the template for `resolved` as this worktree's `name`, and records the clone in worktree.json.
+    private func clone(_ resolved: ResolvedDevice, as name: String, simctl: SimctlClient,
+                       in ctx: inout WorktreeContext) async throws {
         let template = try await TemplateStore(simctl: simctl, locksDirectory: globalPaths.locksDirectory)
             .ensureTemplate(for: resolved)
         let cloneName = SimNaming.clone(project: ctx.state.project, worktree: ctx.state.name, device: name)
@@ -97,8 +105,6 @@ public struct DeviceProvisioner: Sendable {
                                        runtime: resolved.runtime.name, runtimeIdentifier: resolved.runtime.identifier)
         ctx.state.devices[name] = device
         try WorktreeStateStore.save(ctx.state, ctx.paths)
-
-        return try await pairIfNeeded(name, spec: spec, in: &ctx)
     }
 
     /// Pairs a watch with its phone until the pairing is recorded, and again if the phone was re-cloned.

@@ -99,20 +99,9 @@ public struct RunnerSupervisor: Sendable {
                 return RunnerSession(device: target.name, udid: target.udid, port: port, token: record.token,
                                      restarted: false)
             }
-            // A runner was here and can't be used: this start replaces it. `Runners.stop` signals only a process
-            // that is still the recorded one.
+            // A runner was here and can't be used: this start replaces it.
             replacing = true
-            await Runners.stop(record, file: file, detached: detached)
-            restarts = record.restarts.filter { now().timeIntervalSince($0) < 60 } + [now()]
-            if restarts.count >= 2 {
-                var failed = record
-                failed.failed = true
-                failed.restarts = restarts
-                try Runners.save(failed, to: file)
-                throw Self.gaveUp(target.name, record: record,
-                                  message: "the \(target.name) UI runner keeps stopping: it was restarted twice within "
-                                      + "a minute")
-            }
+            restarts = try await retire(record, file: file, name: target.name)
         }
         let build = try await builder.ensureBuilt(xcode: xcode)
         let record = try await start(target, build: build, restarts: restarts)
@@ -121,6 +110,23 @@ public struct RunnerSupervisor: Sendable {
         }
         return RunnerSession(device: target.name, udid: target.udid, port: port, token: record.token,
                              restarted: replacing)
+    }
+
+    /// Stops a recorded runner that can't be used, and returns its restarts within the last minute, this one
+    /// included. When that makes two, it gives up instead: the record is saved as failed, and the error thrown.
+    private func retire(_ record: RunnerRecord, file: String, name: String) async throws -> [Date] {
+        // `Runners.stop` signals only a process that is still the recorded one.
+        await Runners.stop(record, file: file, detached: detached)
+        let restarts = record.restarts.filter { now().timeIntervalSince($0) < 60 } + [now()]
+        if restarts.count >= 2 {
+            var failed = record
+            failed.failed = true
+            failed.restarts = restarts
+            try Runners.save(failed, to: file)
+            throw Self.gaveUp(name, record: record,
+                              message: "the \(name) UI runner keeps stopping: it was restarted twice within a minute")
+        }
+        return restarts
     }
 
     static func gaveUp(_ name: String, record: RunnerRecord, message: String) -> XcdError {

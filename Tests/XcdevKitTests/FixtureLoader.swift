@@ -1,17 +1,30 @@
 import Foundation
+import Testing
 
 enum Fixture {
+    /// A text fixture. One that is missing or can't be read is an issue of the test reading it, which fails that test
+    /// (or, read outside any test, the run), and reads as empty, so the other tests still run.
     static func string(_ name: String) -> String {
+        guard let url = find(name) else {
+            Issue.record("the fixture \(name) does not exist")
+            return ""
+        }
         do {
-            return try String(contentsOf: url(name), encoding: .utf8)
+            return try String(contentsOf: url, encoding: .utf8)
         } catch {
-            fatalError("the fixture \(name) cannot be read: \(error)")
+            Issue.record("the fixture \(name) cannot be read: \(error)")
+            return ""
         }
     }
 
     /// A fixture file or folder, such as "ProjectFiles/Phone".
     static func url(_ name: String) -> URL {
-        Bundle.module.url(forResource: name, withExtension: nil, subdirectory: "Fixtures")!
+        find(name)!
+    }
+
+    /// A fixture file or folder, nil when there is none by that name.
+    private static func find(_ name: String) -> URL? {
+        Bundle.module.url(forResource: name, withExtension: nil, subdirectory: "Fixtures")
     }
 
     /// The simulator the recorded crash report (`crash-sim.ips`) came from.

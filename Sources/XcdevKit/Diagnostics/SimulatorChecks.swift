@@ -142,12 +142,7 @@ public struct StuckClonesCheck: DoctorCheck {
         guard let catalog = env.catalog else { return [] }
         let recorded = env.recordedClones
         let clones = catalog.devices.filter { recorded.contains($0.udid) && Self.busyOwner(of: $0.udid, env) == nil }
-        var problems = clones.filter { !$0.isAvailable }.map { device in
-            DoctorProblem(check: id, message: "\(device.name) (\(device.udid)) is unavailable; its runtime may have "
-                              + "been removed",
-                          action: .deleteSimulator, fix: "delete it; it is cloned again on next use",
-                          subject: device.udid, projectRoot: Self.recorder(of: device.udid, env)?.projectRoot)
-        }
+        var problems = clones.filter { !$0.isAvailable }.map { unavailable($0, env) }
         let settling = clones.filter {
             $0.isAvailable && Self.transient.contains($0.state)
                 && (Self.waitsToSee($0.udid, env) || $0.state != "Booting")
@@ -157,15 +152,26 @@ public struct StuckClonesCheck: DoctorCheck {
         let later = (try? await env.simctl.catalog()) ?? catalog
         for device in settling {
             guard let now = later.device(udid: device.udid), Self.transient.contains(now.state) else { continue }
-            problems.append(DoctorProblem(check: id,
-                                          message: "\(device.name) (\(device.udid)) is stuck in \(now.state)",
-                                          action: .shutDownSimulator,
-                                          fix: "if it is still stuck in \(Self.settleMinutes) minutes, shut it down, "
-                                              + "or delete it if that fails (it is cloned again on next use)",
-                                          subject: device.udid,
-                                          projectRoot: Self.recorder(of: device.udid, env)?.projectRoot))
+            problems.append(stuck(device, in: now.state, env))
         }
         return problems
+    }
+
+    /// A clone whose runtime may have been removed.
+    func unavailable(_ device: SimDevice, _ env: DoctorEnvironment) -> DoctorProblem {
+        DoctorProblem(check: id, message: "\(device.name) (\(device.udid)) is unavailable; its runtime may have "
+                          + "been removed",
+                      action: .deleteSimulator, fix: "delete it; it is cloned again on next use",
+                      subject: device.udid, projectRoot: Self.recorder(of: device.udid, env)?.projectRoot)
+    }
+
+    /// A clone still in the transient `state` after the patience.
+    func stuck(_ device: SimDevice, in state: String, _ env: DoctorEnvironment) -> DoctorProblem {
+        DoctorProblem(check: id, message: "\(device.name) (\(device.udid)) is stuck in \(state)",
+                      action: .shutDownSimulator,
+                      fix: "if it is still stuck in \(Self.settleMinutes) minutes, shut it down, "
+                          + "or delete it if that fails (it is cloned again on next use)",
+                      subject: device.udid, projectRoot: Self.recorder(of: device.udid, env)?.projectRoot)
     }
 
     /// Clones of busy worktrees that would otherwise be problems, and the clones still booting that `--fix` does not

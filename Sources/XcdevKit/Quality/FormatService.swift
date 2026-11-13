@@ -102,13 +102,7 @@ extension FormatService {
         var report = report(named.kind.rawValue, target, check: check, in: ctx)
         guard !target.files.isEmpty else { return report.nothingInScope(under: target.paths.prefixes) }
         let root = ctx.location.worktreeRoot
-        let place = FormatterLocator(tools: host.locator, runner: host.runner)
-        let developerDir = try await place.developerDir(for: named.kind, path: named.path, pinned: ctx.xcode,
-                                                        spec: ctx.config.xcode)
-        guard let executable = await place.locate(named.kind, path: named.path, worktreeRoot: root,
-                                                  developerDir: developerDir) else {
-            throw FormatterLocator.missing(named.kind, path: named.path)
-        }
+        let executable = try await locate(named, in: ctx)
         let started = host.now()
         let scratch = try ScratchFolder.create(for: Self.section, removedBy: host.interrupts)
         defer { scratch.remove() }
@@ -124,6 +118,20 @@ extension FormatService {
         report.log = transcript.isEmpty ? nil : writeLog(transcript, in: ctx)
         report.seconds = host.now().timeIntervalSince(started)
         return report
+    }
+
+    /// The named formatter's executable, Apple's swift-format from the Xcode `FormatterLocator.developerDir` picks.
+    /// Throws when it is not found, or when that Xcode is not there.
+    func locate(_ named: Named, in ctx: WorktreeContext) async throws -> String {
+        let place = FormatterLocator(tools: host.locator, runner: host.runner)
+        let developerDir = try await place.developerDir(for: named.kind, path: named.path, pinned: ctx.xcode,
+                                                        spec: ctx.config.xcode)
+        guard let executable = await place.locate(named.kind, path: named.path,
+                                                  worktreeRoot: ctx.location.worktreeRoot,
+                                                  developerDir: developerDir) else {
+            throw FormatterLocator.missing(named.kind, path: named.path)
+        }
+        return executable
     }
 
     /// `file` formatted, or listed as one that could not be processed when git cannot say which of its lines changed.

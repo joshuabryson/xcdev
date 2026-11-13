@@ -15,9 +15,7 @@ public enum DeviceResolver {
                                compatibility: RuntimeCompatibility? = nil) throws -> ResolvedDevice {
         guard let typeQuery = spec.type, !spec.isMac else { throw macHasNoSimulator(name) }
         let type = try deviceType(typeQuery, of: name, in: catalog)
-        guard let platform = type.productFamily.flatMap(SimPlatform.init(productFamily:)) else {
-            throw XcdError(.deviceTypeUnknown, "cannot tell which platform '\(type.name)' belongs to")
-        }
+        let platform = try platform(of: type)
 
         let candidates = catalog.runtimes.filter { $0.isAvailable && $0.platform == platform.runtimePlatform }
         let query = spec.runtime ?? "latest"
@@ -53,6 +51,14 @@ public enum DeviceResolver {
                                : "set devices.\(name).type to one of: \(suggestions.joined(separator: ", "))")
         }
         return type
+    }
+
+    /// The platform whose runtimes can run `type`.
+    private static func platform(of type: SimDeviceType) throws -> SimPlatform {
+        guard let platform = type.productFamily.flatMap(SimPlatform.init(productFamily:)) else {
+            throw XcdError(.deviceTypeUnknown, "cannot tell which platform '\(type.name)' belongs to")
+        }
+        return platform
     }
 
     /// The runtime `query` names ("latest" is the newest that supports the type and the installed SDK), or nil. Several

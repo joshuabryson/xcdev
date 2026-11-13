@@ -18,10 +18,11 @@ public struct MediaFolder: Sendable, Equatable {
     }
 
     /// `device` nil (a context with no device) expands {device} to "nodevice".
-    public static func resolve(template: String, projectRoot: String, worktreeRoot: String, worktreeName: String,
-                               device: String?, home: String = NSHomeDirectory()) -> MediaFolder {
+    public static func resolve(template: String, location: ProjectLocation, worktreeName: String, device: String?,
+                               home: String = NSHomeDirectory()) -> MediaFolder {
+        let projectRoot = location.projectRoot
         let branch: [String]
-        switch GitHead.read(worktreeRoot: worktreeRoot) {
+        switch GitHead.read(worktreeRoot: location.worktreeRoot) {
         case .branch(let name)?: branch = components(name)
         case .detached(let commit)?: branch = [sanitize("detached-" + String(commit.prefix(12)))].compactMap { $0 }
         case nil: branch = []
@@ -35,17 +36,20 @@ public struct MediaFolder: Sendable, Equatable {
         var expanded = template
         for (name, value) in values { expanded = expanded.replacingOccurrences(of: "{\(name)}", with: value) }
         let directory = absolute(expanded, projectRoot: projectRoot, home: home)
-        // The template's fixed prefix; with none (or only the checkout itself), the first expanded folder.
-        let inside = projectRoot + "/"
-        var entry: String?
-        if directory.hasPrefix(inside) {
-            if let fixed = root(template: template, projectRoot: projectRoot, home: home), fixed != projectRoot {
-                if fixed.hasPrefix(inside) { entry = String(fixed.dropFirst(inside.count)) + "/" }
-            } else if let first = directory.dropFirst(inside.count).split(separator: "/").first {
-                entry = String(first) + "/"
-            }
-        }
+        let entry = ignoreEntry(directory, template: template, projectRoot: projectRoot, home: home)
         return MediaFolder(directory: directory, projectRoot: projectRoot, ignoreEntry: entry)
+    }
+
+    /// The `ignoreEntry` of `directory`, expanded from `template`: the template's fixed prefix; with none (or only the
+    /// checkout itself), the first expanded folder.
+    private static func ignoreEntry(_ directory: String, template: String, projectRoot: String,
+                                    home: String) -> String? {
+        let inside = projectRoot + "/"
+        guard directory.hasPrefix(inside) else { return nil }
+        if let fixed = root(template: template, projectRoot: projectRoot, home: home), fixed != projectRoot {
+            return fixed.hasPrefix(inside) ? String(fixed.dropFirst(inside.count)) + "/" : nil
+        }
+        return directory.dropFirst(inside.count).split(separator: "/").first.map { String($0) + "/" }
     }
 
     /// The fixed part of `template`, before its first placeholder, as an absolute path: the folder that holds every

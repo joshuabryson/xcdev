@@ -38,25 +38,31 @@ struct QualityInit: Sendable {
         let nick = await installed("SwiftFormat", FormatterKind.swiftFormat.rawValue, asking: "--version", in: root)
             + (found.contains(.swiftFormat) ? ""
                 : " It would use its default rules until the project adds a .swiftformat file.")
-        let none = FormatReport.noTool
         guard let only = found.first, found.count == 1 else {
-            let both = !found.isEmpty
-            let order = both ? [FormatterKind.swiftFormat, .appleSwiftFormat] : [.appleSwiftFormat, .swiftFormat]
-            let question = both
-                ? "This project has a .swiftformat and a .swift-format. Which formatter should `xcd format` run?"
-                : "No formatter is set up in this project. Do you want one?"
-            return InitDecision(key: Self.formatKey,
-                                ask: [question, both ? nick : apple, both ? apple : nick].joined(separator: " "),
-                                options: [none] + order.map(\.rawValue), recommended: none,
-                                reason: both ? "the project has both files, so xcd can't tell which formatter it uses"
-                                    : "the project has no formatter config")
+            return Self.noFormatterRecommended(both: !found.isEmpty, nick: nick, apple: apple)
         }
+        let none = FormatReport.noTool
         let other = only == .swiftFormat ? FormatterKind.appleSwiftFormat : .swiftFormat
         let name = only == .swiftFormat ? "SwiftFormat" : "Xcode's swift-format"
         let ask = "This project has a \(only.configFile). Should `xcd format` run \(name)? "
             + (only == .swiftFormat ? nick : apple)
         return InitDecision(key: Self.formatKey, ask: ask, options: [only.rawValue, none, other.rawValue],
                             recommended: only.rawValue, reason: "the project has a \(only.configFile)")
+    }
+
+    /// The format decision when the project has both formatters' config files, or neither: `none` is recommended.
+    /// `nick` and `apple` say whether SwiftFormat and Xcode's swift-format are on this Mac.
+    static func noFormatterRecommended(both: Bool, nick: String, apple: String) -> InitDecision {
+        let none = FormatReport.noTool
+        let order = both ? [FormatterKind.swiftFormat, .appleSwiftFormat] : [.appleSwiftFormat, .swiftFormat]
+        let question = both
+            ? "This project has a .swiftformat and a .swift-format. Which formatter should `xcd format` run?"
+            : "No formatter is set up in this project. Do you want one?"
+        return InitDecision(key: formatKey,
+                            ask: [question, both ? nick : apple, both ? apple : nick].joined(separator: " "),
+                            options: [none] + order.map(\.rawValue), recommended: none,
+                            reason: both ? "the project has both files, so xcd can't tell which formatter it uses"
+                                : "the project has no formatter config")
     }
 
     /// What a person needs to know about Apple's swift-format: that it comes with Xcode, and what it does with no

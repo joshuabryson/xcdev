@@ -16,14 +16,7 @@ public struct ExternalCommands: Sendable {
         }
         let finder = PluginFinder(environment: services.environment)
         if let plugin = finder.plugin(named: name) {
-            var environment = ["XCD_OUTPUT": services.output.rawValue]
-            if config != nil {
-                let ctx = try await services.open(worktree: nil)
-                let requested = services.environment["XCD_DEVICE"].flatMap { $0.isEmpty ? nil : $0 }
-                environment = try ContextInfo.resolve(ctx: ctx, requestedDevice: requested,
-                                                      provisioner: services.provisioner,
-                                                      output: services.output).environment
-            }
+            let environment = try await pluginEnvironment(inProject: config != nil)
             return try await PluginRunner(runner: services.runner).run(plugin, arguments: arguments,
                                                                        environment: environment,
                                                                        workingDirectory: services.currentDirectory)
@@ -35,6 +28,15 @@ public struct ExternalCommands: Sendable {
                            ? "run `xcd help` to see every command"
                            : "did you mean \(close.map { "`xcd \($0)`" }.joined(separator: ", "))? "
                                + "`xcd help` lists every command")
+    }
+
+    /// The environment a plugin runs with: the output format, and in a project the worktree's context.
+    func pluginEnvironment(inProject: Bool) async throws -> [String: String] {
+        guard inProject else { return ["XCD_OUTPUT": services.output.rawValue] }
+        let ctx = try await services.open(worktree: nil)
+        let requested = services.environment["XCD_DEVICE"].flatMap { $0.isEmpty ? nil : $0 }
+        return try ContextInfo.resolve(ctx: ctx, requestedDevice: requested, provisioner: services.provisioner,
+                                       output: services.output).environment
     }
 
     /// The current worktree's .xcdev.yml (or the main checkout's, borrowed), or nil outside a project. Reads only:

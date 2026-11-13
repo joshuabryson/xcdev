@@ -24,17 +24,7 @@ extension InitPlan {
                                next: "`xcd init --plan` lists this project's decisions: "
                                    + (decisions.isEmpty ? "none" : decisions.map(\.key).joined(separator: ", ")))
             }
-            var value = raw.trimmingCharacters(in: .whitespaces)
-            if key.hasPrefix("devices."), key != "devices.default" {
-                // yes/no/none mean the same thing for every optional device.
-                let typed = choice.options.filter { $0 != "none" && $0 != "yes" && $0 != "no" }
-                switch value.lowercased() {
-                case "yes" where key != "devices.mac": value = typed.first ?? value
-                case "no" where key != "devices.mac": value = "none"
-                case "none" where key == "devices.mac": value = "no"
-                default: break
-                }
-            }
+            let value = Self.deviceAnswer(raw.trimmingCharacters(in: .whitespaces), key: key, options: choice.options)
             guard let option = choice.options.first(where: { $0.caseInsensitiveCompare(value) == .orderedSame }) else {
                 throw XcdError(.configInvalid, "'\(raw)' is not an option for \(key)",
                                next: "use one of: " + choice.options.joined(separator: ", "))
@@ -42,6 +32,19 @@ extension InitPlan {
             chosen[key] = option
         }
         return chosen
+    }
+
+    /// `value` in the words of `key`'s `options` when `key` is an optional device: yes/no/none mean the same thing for
+    /// every one. Any other answer is `value` as it is.
+    static func deviceAnswer(_ value: String, key: String, options: [String]) -> String {
+        guard key.hasPrefix("devices."), key != "devices.default" else { return value }
+        let typed = options.filter { $0 != "none" && $0 != "yes" && $0 != "no" }
+        switch value.lowercased() {
+        case "yes" where key != "devices.mac": return typed.first ?? value
+        case "no" where key != "devices.mac": return "none"
+        case "none" where key == "devices.mac": return "no"
+        default: return value
+        }
     }
 
     /// The .xcdev.yml for `answers`. The YAML always passes `ConfigLoader.parse`.

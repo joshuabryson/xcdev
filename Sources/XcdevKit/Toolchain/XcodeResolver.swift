@@ -20,19 +20,25 @@ public enum XcodeResolver {
         case "beta":
             pick = newest(installs.filter(\.isBeta))
         default:
-            if raw.hasPrefix("/") {
-                let path = raw.hasSuffix("/") ? String(raw.dropLast()) : raw
-                pick = installs.first { $0.path == path }
-            } else if let wanted = Version(raw) {
-                pick = newest(installs.filter { Version($0.version)?.hasPrefix(wanted) ?? false })
-            } else {
-                throw XcdError(.configInvalid, "xcode: '\(raw)' is not a valid Xcode selection",
-                               next: "use a version like \"27.0\", or \"latest\", \"beta\", \"system\", or an absolute "
-                                   + "path to an Xcode .app")
-            }
+            pick = try matching(raw, in: installs)
         }
         guard let pick else { throw missing(raw, installs) }
         return pick
+    }
+
+    /// The install at the absolute .app path `raw`, or the newest whose version starts with the version `raw`. Nil
+    /// when none is installed; throws when `raw` is neither a path nor a version.
+    static func matching(_ raw: String, in installs: [XcodeInstall]) throws -> XcodeInstall? {
+        if raw.hasPrefix("/") {
+            let path = raw.hasSuffix("/") ? String(raw.dropLast()) : raw
+            return installs.first { $0.path == path }
+        }
+        guard let wanted = Version(raw) else {
+            throw XcdError(.configInvalid, "xcode: '\(raw)' is not a valid Xcode selection",
+                           next: "use a version like \"27.0\", or \"latest\", \"beta\", \"system\", or an absolute "
+                               + "path to an Xcode .app")
+        }
+        return newest(installs.filter { Version($0.version)?.hasPrefix(wanted) ?? false })
     }
 
     static func newest(_ installs: [XcodeInstall]) -> XcodeInstall? {

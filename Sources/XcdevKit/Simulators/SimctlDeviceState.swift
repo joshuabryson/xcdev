@@ -57,6 +57,17 @@ public struct StatusBarOverrides: Codable, Sendable, Equatable {
 
     /// simctl's override flags in a fixed order. A value out of range is `usage`.
     public func arguments() throws -> [String] {
+        try validate()
+        let flags: [(String, String?)] = [
+            ("--time", time), ("--batteryLevel", batteryLevel.map(String.init)), ("--batteryState", batteryState),
+            ("--wifiBars", wifiBars.map(String.init)), ("--cellularBars", cellularBars.map(String.init)),
+            ("--dataNetwork", network), ("--operatorName", operatorName),
+        ]
+        return flags.flatMap { flag, value in value.map { [flag, $0] } ?? [] }
+    }
+
+    /// Throws `usage` when no value is given, or one is out of range.
+    private func validate() throws {
         guard !isEmpty else {
             throw XcdError(.usage, "no status bar values given",
                            next: "pass at least one of --time, --battery, --battery-state, --wifi, --cellular, "
@@ -79,15 +90,6 @@ public struct StatusBarOverrides: Codable, Sendable, Equatable {
         try range(cellularBars, 0...4, "--cellular")
         try oneOf(batteryState, Self.batteryStates, "--battery-state")
         try oneOf(network, Self.networks, "--network")
-        var args: [String] = []
-        if let time { args += ["--time", time] }
-        if let batteryLevel { args += ["--batteryLevel", String(batteryLevel)] }
-        if let batteryState { args += ["--batteryState", batteryState] }
-        if let wifiBars { args += ["--wifiBars", String(wifiBars)] }
-        if let cellularBars { args += ["--cellularBars", String(cellularBars)] }
-        if let network { args += ["--dataNetwork", network] }
-        if let operatorName { args += ["--operatorName", operatorName] }
-        return args
     }
 
     /// "time=9:41 battery=100", for reports.

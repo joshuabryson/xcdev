@@ -43,12 +43,7 @@ public struct OrphanedClonesCheck: DoctorCheck {
         let label = "\(device.name) (\(device.udid)) is orphaned"
         let sameName = known.filter { device.name.hasPrefix(SimNaming.clonePrefix + $0.project + " · ") }
         let projects = Set(sameName.map(\.projectRoot)).sorted()
-        guard let project = projects.first else {
-            return DoctorProblem(check: id, message: "\(label): no worktree in this registry is from its project",
-                                 next: "it may belong to another xcd state folder (XCDEV_HOME); "
-                                     + Self.deleteByHand(device),
-                                 subject: device.udid)
-        }
+        guard let project = projects.first else { return unknownProject(device, label: label) }
         let entries = known.filter {
             device.name.hasPrefix(SimNaming.clone(project: $0.project, worktree: $0.name, device: ""))
         }
@@ -83,6 +78,13 @@ public struct OrphanedClonesCheck: DoctorCheck {
             owner = owner ?? entry
         }
         return owner.map { .worktree($0) } ?? .gone
+    }
+
+    /// A clone of a project no worktree in this registry is from: it may belong to another xcd state folder.
+    func unknownProject(_ device: SimDevice, label: String) -> DoctorProblem {
+        DoctorProblem(check: id, message: "\(label): no worktree in this registry is from its project",
+                      next: "it may belong to another xcd state folder (XCDEV_HOME); " + Self.deleteByHand(device),
+                      subject: device.udid)
     }
 
     /// A clone whose worktree exists but does not record it. A booted one may be in use (booted by hand, or by an

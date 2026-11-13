@@ -80,8 +80,7 @@ public enum InitPlanner {
             choices.append(device)
         }
         for role in secondaryRoles(detected, primary: primary) {
-            choices.append(extraDeviceChoice(role, detected: detected, primary: primary, catalog: installed.catalog,
-                                             notes: &notes))
+            choices.append(extraDeviceChoice(role, detected: detected, catalog: installed.catalog, notes: &notes))
         }
         choices.append(xcodeChoice(installed.xcodes))
         return InitPlan(detected: detected, xcodes: installed.xcodes, selectedXcode: installed.selected,
@@ -136,8 +135,8 @@ public enum InitPlanner {
 
     /// A device besides the default one. An app runs on each of its devices, and a clone is made only when a
     /// command uses it, so they are recommended; a package's platforms are often just deployment targets.
-    static func extraDeviceChoice(_ role: DeviceRole, detected: DetectedProject, primary: DeviceRole?,
-                                  catalog: SimCatalog, notes: inout [String]) -> InitDecision {
+    static func extraDeviceChoice(_ role: DeviceRole, detected: DetectedProject, catalog: SimCatalog,
+                                  notes: inout [String]) -> InitDecision {
         let subject = detected.kind == .package ? "The package" : "Your app"
         if role == .mac {
             return InitDecision(
@@ -148,7 +147,7 @@ public enum InitPlanner {
         }
         let found = DeviceSuggestions.choices(for: role, catalog: catalog)
         // An app's watch app can only run on a watch paired with its iPhone.
-        let paired = role == .watch && primary == .iphone && detected.kind != .package
+        let paired = role == .watch && primaryRole(detected) == .iphone && detected.kind != .package
         let wanted = detected.kind != .package && found.runtime != nil && !found.types.isEmpty
         if found.runtime == nil { notes.append(runtimeNote(role.platform)) }
         return InitDecision(key: "devices." + role.rawValue,

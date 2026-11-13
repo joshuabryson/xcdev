@@ -56,17 +56,17 @@ public enum MatchOutcome: Sendable, Equatable {
 }
 
 public enum TargetMatcher {
-    /// Finds `target` in `nodes`. `.point` targets are not matched here.
-    public static func match(_ target: TargetSpec, role: String?, index: Int?, in nodes: [FlatNode],
+    /// Finds the element `query` wants in `nodes`. `.point` targets are not matched here.
+    public static func match(_ query: ElementQuery, in nodes: [FlatNode],
                              refs: [String: RefSignature]) -> MatchOutcome {
-        if case .ref(let name) = target {
+        if case .ref(let name) = query.target {
             guard let signature = refs[name] else { return .staleRef }
             let found = nodes.indices.filter { nodes[$0].signature == signature }
             return found.count == 1 ? .one(found[0]) : .staleRef
         }
-        var found = nodes.indices.filter { matches(nodes[$0], target, role: role) }
+        var found = nodes.indices.filter { matches(nodes[$0], query.target, role: query.role) }
         found = withoutNestedDuplicates(found, in: nodes)
-        if let index { return found.indices.contains(index) ? .one(found[index]) : .none }
+        if let index = query.index { return found.indices.contains(index) ? .one(found[index]) : .none }
         switch found.count {
         case 0: return .none
         case 1: return .one(found[0])

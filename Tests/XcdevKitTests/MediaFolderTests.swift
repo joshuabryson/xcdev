@@ -46,14 +46,16 @@ import XcdevTestSupport
         defer { try? FileManager.default.removeItem(atPath: base) }
         let main = try checkout("My App", head: "ref: refs/heads/main\n")
         let linked = try checkout("login", head: "ref: refs/heads/feature/login\n", linked: true)
-        let folder = MediaFolder.resolve(template: "media/{project}/{worktree}/{branch}/{device}", projectRoot: main,
-                                         worktreeRoot: linked, worktreeName: "login", device: "iphone",
-                                         home: "/Users/dev")
+        let folder = MediaFolder.resolve(template: "media/{project}/{worktree}/{branch}/{device}",
+                                         location: ProjectLocation(projectRoot: main, worktreeRoot: linked),
+                                         worktreeName: "login", device: "iphone", home: "/Users/dev")
         #expect(folder.directory == main + "/media/My-App/login/feature/login/iphone")
-        #expect(MediaFolder.resolve(template: "~/Captures/{worktree}", projectRoot: main, worktreeRoot: linked,
+        #expect(MediaFolder.resolve(template: "~/Captures/{worktree}",
+                                    location: ProjectLocation(projectRoot: main, worktreeRoot: linked),
                                     worktreeName: "login", device: nil, home: "/Users/dev").directory
                 == "/Users/dev/Captures/login")
-        #expect(MediaFolder.resolve(template: "/abs/{device}", projectRoot: main, worktreeRoot: linked,
+        #expect(MediaFolder.resolve(template: "/abs/{device}",
+                                    location: ProjectLocation(projectRoot: main, worktreeRoot: linked),
                                     worktreeName: "login", device: nil, home: "/h").directory == "/abs/nodevice")
     }
 
@@ -61,7 +63,8 @@ import XcdevTestSupport
         defer { try? FileManager.default.removeItem(atPath: base) }
         let main = try checkout("main", head: "ref: refs/heads/main\n")
         let linked = try checkout("odd", head: "ref: refs/heads/../x//my branch/./é\n", linked: true)
-        let folder = MediaFolder.resolve(template: ".m/{branch}", projectRoot: main, worktreeRoot: linked,
+        let folder = MediaFolder.resolve(template: ".m/{branch}",
+                                         location: ProjectLocation(projectRoot: main, worktreeRoot: linked),
                                          worktreeName: "odd", device: nil, home: "/h")
         #expect(folder.directory == main + "/.m/x/my-branch/é")
         #expect(folder.directory.hasPrefix(main + "/.m/"))
@@ -71,11 +74,14 @@ import XcdevTestSupport
         defer { try? FileManager.default.removeItem(atPath: base) }
         let main = try checkout("main", head: "0123456789abcdef0123456789abcdef01234567\n")
         #expect(GitHead.read(worktreeRoot: main) == .detached(commit: "0123456789abcdef0123456789abcdef01234567"))
-        let folder = MediaFolder.resolve(template: ".m/{branch}", projectRoot: main, worktreeRoot: main,
+        let folder = MediaFolder.resolve(template: ".m/{branch}",
+                                         location: ProjectLocation(projectRoot: main, worktreeRoot: main),
                                          worktreeName: "main", device: nil, home: "/h")
         #expect(folder.directory == main + "/.m/detached-0123456789ab")
-        let none = MediaFolder.resolve(template: ".m/{branch}", projectRoot: base + "/nogit",
-                                       worktreeRoot: base + "/nogit", worktreeName: "main", device: nil, home: "/h")
+        let none = MediaFolder.resolve(template: ".m/{branch}",
+                                       location: ProjectLocation(projectRoot: base + "/nogit",
+                                                                 worktreeRoot: base + "/nogit"),
+                                       worktreeName: "main", device: nil, home: "/h")
         #expect(none.directory == base + "/nogit/.m/nobranch")
     }
 
@@ -83,7 +89,8 @@ import XcdevTestSupport
         defer { try? FileManager.default.removeItem(atPath: base) }
         let main = try checkout("main", head: "../../../../etc\n")
         #expect(GitHead.read(worktreeRoot: main) == nil)
-        let folder = MediaFolder.resolve(template: ".m/{branch}", projectRoot: main, worktreeRoot: main,
+        let folder = MediaFolder.resolve(template: ".m/{branch}",
+                                         location: ProjectLocation(projectRoot: main, worktreeRoot: main),
                                          worktreeName: "main", device: nil, home: "/h")
         #expect(folder.directory == main + "/.m/nobranch")
         #expect(folder.directory.hasPrefix(main + "/.m/"))
@@ -103,7 +110,8 @@ import XcdevTestSupport
     /// The entry `ensureIgnored` adds for `template`, in a fresh main checkout.
     func ignored(_ template: String, home: String = "/Users/dev") throws -> (entry: String?, gitignore: String?) {
         let main = try checkout("main", head: "ref: refs/heads/main\n")
-        let folder = MediaFolder.resolve(template: template, projectRoot: main, worktreeRoot: main,
+        let folder = MediaFolder.resolve(template: template,
+                                         location: ProjectLocation(projectRoot: main, worktreeRoot: main),
                                          worktreeName: "main", device: "iphone", home: home)
         let entry = try folder.ensureIgnored()
         return (entry, try? String(contentsOfFile: main + "/.gitignore", encoding: .utf8))
@@ -112,7 +120,8 @@ import XcdevTestSupport
     @Test func theDefaultFolderIsIgnoredOnceInsideTheMainCheckout() throws {
         defer { try? FileManager.default.removeItem(atPath: base) }
         let main = try checkout("main", head: "ref: refs/heads/main\n")
-        let folder = MediaFolder.resolve(template: XcdevConfig.defaultMediaDir, projectRoot: main, worktreeRoot: main,
+        let folder = MediaFolder.resolve(template: XcdevConfig.defaultMediaDir,
+                                         location: ProjectLocation(projectRoot: main, worktreeRoot: main),
                                          worktreeName: "main", device: nil, home: "/h")
         #expect(try folder.ensureIgnored() == ".xcdev-media/")
         #expect(try folder.ensureIgnored() == nil)

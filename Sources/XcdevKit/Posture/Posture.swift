@@ -75,31 +75,38 @@ public struct FoldOptions: Sendable, Equatable {
     public static func parse(posture word: String?, angle: Double?, route: String?,
                              device: String?) throws -> FoldOptions {
         var options = FoldOptions(device: device)
-        if let word {
-            guard let posture = Posture(rawValue: word) else {
-                throw XcdError(.usage, "'\(word)' is not a posture",
-                               next: "use one of: closed, half, open, or --angle <degrees>")
-            }
-            options.posture = posture
-        }
-        if let angle {
-            guard word == nil else {
-                throw XcdError(.usage, "a posture and --angle can't be combined", next: "pass one of them")
-            }
-            guard (0...180).contains(angle) else {
-                throw XcdError(.usage, "--angle \(angle) is outside 0 to 180",
-                               next: "0 is closed, 90 half open, 180 open flat")
-            }
-            options.degrees = angle
-        }
-        if let route {
-            guard let id = PostureRouteID(rawValue: route) else {
-                throw XcdError(.usage, "'\(route)' is not a route",
-                               next: "use one of: " + PostureRouteID.allCases.map(\.rawValue).joined(separator: ", "))
-            }
-            options.route = id
-        }
+        if let word { options.posture = try parsedPosture(word) }
+        if let angle { options.degrees = try checkedAngle(angle, posture: word) }
+        if let route { options.route = try parsedRoute(route) }
         return options
+    }
+
+    private static func parsedPosture(_ word: String) throws -> Posture {
+        guard let posture = Posture(rawValue: word) else {
+            throw XcdError(.usage, "'\(word)' is not a posture",
+                           next: "use one of: closed, half, open, or --angle <degrees>")
+        }
+        return posture
+    }
+
+    /// `--angle`, which a posture word can't come with.
+    private static func checkedAngle(_ angle: Double, posture word: String?) throws -> Double {
+        guard word == nil else {
+            throw XcdError(.usage, "a posture and --angle can't be combined", next: "pass one of them")
+        }
+        guard (0...180).contains(angle) else {
+            throw XcdError(.usage, "--angle \(angle) is outside 0 to 180",
+                           next: "0 is closed, 90 half open, 180 open flat")
+        }
+        return angle
+    }
+
+    private static func parsedRoute(_ route: String) throws -> PostureRouteID {
+        guard let id = PostureRouteID(rawValue: route) else {
+            throw XcdError(.usage, "'\(route)' is not a route",
+                           next: "use one of: " + PostureRouteID.allCases.map(\.rawValue).joined(separator: ", "))
+        }
+        return id
     }
 }
 

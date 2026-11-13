@@ -271,12 +271,7 @@ extension UIService {
             throw XcdError(.platformUnsupported, "the Mac's pasteboard is the person's; xcd never reads or writes it",
                            next: "copy on the Mac yourself, or use a simulator device")
         }
-        guard let image = FileManager.default.contents(atPath: file), !image.isEmpty else {
-            throw XcdError(.usage, "\(file) doesn't exist or is empty", next: "pass a PNG or JPEG file")
-        }
-        guard image.count <= Self.maxImageBytes else {
-            throw XcdError(.usage, "\(file) is larger than 16 MB, the most xcd can copy", next: "pass a smaller image")
-        }
+        let image = try Self.pasteboardImage(file)
         let options = UIOptions(device: device, bundle: nil, system: true, role: nil, index: nil, timeout: .zero)
         let exchange = RunnerExchange(path: RunnerProtocol.pasteboardPath, request: PasteboardRequest(image: image),
                                       what: "copy", resend: true)
@@ -293,5 +288,16 @@ extension UIService {
         let name = (file as NSString).lastPathComponent
         return DeviceStateReport(action: "set the pasteboard to the image \(name) (\(image.count) bytes)",
                                  device: session.device, udid: session.udid, worktree: ctx.state.name)
+    }
+
+    /// The contents of the image file to copy, refused when it is missing, empty, or too large to send.
+    private static func pasteboardImage(_ file: String) throws -> Data {
+        guard let image = FileManager.default.contents(atPath: file), !image.isEmpty else {
+            throw XcdError(.usage, "\(file) doesn't exist or is empty", next: "pass a PNG or JPEG file")
+        }
+        guard image.count <= maxImageBytes else {
+            throw XcdError(.usage, "\(file) is larger than 16 MB, the most xcd can copy", next: "pass a smaller image")
+        }
+        return image
     }
 }

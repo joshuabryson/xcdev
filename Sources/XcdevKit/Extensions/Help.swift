@@ -95,24 +95,7 @@ public struct HelpService: Sendable {
     /// Reads .xcdev.yml without opening the worktree, so it writes nothing. `describePlugins: false` (bare `xcd`)
     /// lists plugins by name without running them; otherwise each is asked for `--xcd-describe` (3s deadline).
     public func overview(builtins: [BuiltinCommandInfo], describePlugins: Bool = true) async -> HelpReport {
-        var commands: [HelpReport.ProjectCommand] = []
-        var note: String?
-        do {
-            if let config = try await ExternalCommands(services: services).projectConfig() {
-                commands = (config.commands ?? [:]).sorted { $0.key < $1.key }.map { name, spec in
-                    HelpReport.ProjectCommand(name: name, summary: spec.description, run: spec.run,
-                                              needs: spec.needs ?? [])
-                }
-            } else {
-                note = "not inside a project with a .xcdev.yml, so no project commands are listed "
-                    + "(set one up: `xcd guide setup`)"
-            }
-        } catch let error as XcdError {
-            note = "project commands are unavailable: \(error.message) (\(error.code.rawValue)); "
-                + "\(error.next ?? "fix .xcdev.yml")"
-        } catch {
-            note = "project commands are unavailable: \(error)"
-        }
+        let (commands, note) = await projectCommands()
         let found = PluginFinder(environment: services.environment).plugins()
         let reserved = Set(builtins.flatMap { [$0.name] + $0.aliases }).union(commands.map(\.name))
         let reachable = found.filter { !reserved.contains($0.name) }
@@ -125,19 +108,30 @@ public struct HelpService: Sendable {
                           pluginsDescribed: describePlugins)
     }
 
+    /// The project's commands, or none and a note saying why (outside a project, or an invalid .xcdev.yml).
+    private func projectCommands() async -> (commands: [HelpReport.ProjectCommand], note: String?) {
+        do {
+            guard let config = try await ExternalCommands(services: services).projectConfig() else {
+                return ([], "not inside a project with a .xcdev.yml, so no project commands are listed "
+                            + "(set one up: `xcd guide setup`)")
+            }
+            let commands = (config.commands ?? [:]).sorted { $0.key < $1.key }.map { name, spec in
+                HelpReport.ProjectCommand(name: name, summary: spec.description, run: spec.run,
+                                          needs: spec.needs ?? [])
+            }
+            return (commands, nil)
+        } catch let error as XcdError {
+            return ([], "project commands are unavailable: \(error.message) (\(error.code.rawValue)); "
+                        + "\(error.next ?? "fix .xcdev.yml")")
+        } catch {
+            return ([], "project commands are unavailable: \(error)")
+        }
+    }
+
     /// Details of a project command or plugin named `name` (built-ins are the CLI's). Writes nothing.
     public func detail(_ name: String, builtins: [String]) async throws -> CommandHelpReport {
         let config = try await ExternalCommands(services: services).projectConfig()
-        if let spec = config?.commands?[name] {
-            var lines = ["xcd \(name) [args…]  (project command from .xcdev.yml)"]
-            if let description = spec.description { lines.append(description) }
-            lines.append("runs: \(ProjectCommandRunner.script(spec.run))  "
-                             + "(from the worktree root, with the XCD_* context variables)")
-            let needs = spec.needs ?? []
-            lines.append("needs: " + (needs.isEmpty ? "nothing" : needs.joined(separator: ", ")))
-            lines.append("timeout: " + DurationText.format(spec.timeoutDuration))
-            return CommandHelpReport(kind: "project command", name: name, help: lines.joined(separator: "\n"))
-        }
+        if let spec = config?.commands?[name] { return Self.projectCommandHelp(name, spec) }
         if let plugin = PluginFinder(environment: services.environment).plugin(named: name) {
             let summary = await PluginRunner(runner: services.runner).describe([plugin])[name]
             let help = [
@@ -153,5 +147,17 @@ public struct HelpService: Sendable {
         throw XcdError(.usage, "no command named '\(name)'",
                        next: close.isEmpty ? "run `xcd help` to see every command"
                                            : "did you mean \(suggestions)?")
+    }
+
+    /// `xcd help <name>` for the project command `spec`.
+    private static func projectCommandHelp(_ name: String, _ spec: ProjectCommandSpec) -> CommandHelpReport {
+        var lines = ["xcd \(name) [args…]  (project command from .xcdev.yml)"]
+        if let description = spec.description { lines.append(description) }
+        lines.append("runs: \(ProjectCommandRunner.script(spec.run))  "
+                         + "(from the worktree root, with the XCD_* context variables)")
+        let needs = spec.needs ?? []
+        lines.append("needs: " + (needs.isEmpty ? "nothing" : needs.joined(separator: ", ")))
+        lines.append("timeout: " + DurationText.format(spec.timeoutDuration))
+        return CommandHelpReport(kind: "project command", name: name, help: lines.joined(separator: "\n"))
     }
 }

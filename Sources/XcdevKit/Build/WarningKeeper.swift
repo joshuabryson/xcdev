@@ -23,17 +23,7 @@ struct WarningKeeper: Sendable {
         let file = WarningRecord.file(scheme: plan.scheme, device: plan.target.name, configuration: configuration,
                                       in: ctx.paths)
         var notes: [String] = []
-        let record: WarningRecord
-        do {
-            let updated = try await WarningRecord.update(at: file) {
-                $0.updated(compiled: logged, warnings: results.warnings)
-            }
-            record = updated.record
-            if updated.isNew { notes.append(Self.firstRecord) }
-        } catch {
-            record = (WarningRecord.load(file) ?? WarningRecord()).updated(compiled: logged, warnings: results.warnings)
-            notes.append("xcd could not keep this build's warnings: \(Self.sentence(error))")
-        }
+        let record = await Self.record(at: file, compiled: logged, warnings: results.warnings, notes: &notes)
         var known = KnownWarnings.of(sight, record: record, touched: nil)
         if known.count > 0 || record.files.keys.contains(where: { !record.isCurrent($0) }) {
             do {
@@ -44,6 +34,23 @@ struct WarningKeeper: Sendable {
         }
         known.notes = notes
         return known
+    }
+
+    /// The record at `file` with this build's warnings in it, saved. When it cannot be saved, the last saved record
+    /// updated in memory, with a note saying why.
+    private static func record(at file: String, compiled: Set<String>, warnings: [Diagnostic],
+                               notes: inout [String]) async -> WarningRecord {
+        do {
+            let updated = try await WarningRecord.update(at: file) {
+                $0.updated(compiled: compiled, warnings: warnings)
+            }
+            if updated.isNew { notes.append(firstRecord) }
+            return updated.record
+        } catch {
+            let record = (WarningRecord.load(file) ?? WarningRecord()).updated(compiled: compiled, warnings: warnings)
+            notes.append("xcd could not keep this build's warnings: \(sentence(error))")
+            return record
+        }
     }
 
     /// The kept files the log names, or nil when the log cannot be read. A byte that is not valid UTF-8, such as one in

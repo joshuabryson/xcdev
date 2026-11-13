@@ -295,8 +295,7 @@ public final class RunnerEngine {
     /// The index of the on-screen element the request waits for, nil when none is on screen; or why the wait can't go
     /// on.
     func presence(of request: TargetRequest, in scene: Scene) -> Result<Int?, RunnerFailure> {
-        switch TargetMatcher.match(request.target, role: request.role, index: request.index, in: scene.nodes,
-                                   refs: refs) {
+        switch TargetMatcher.match(request.query, in: scene.nodes, refs: refs) {
         case .one(let index):
             return .success(TreeBuilder.isOnScreen(scene.nodes[index], screen: scene.screen) ? index : nil)
         case .ambiguous(let found):

@@ -62,7 +62,7 @@ struct ProjectFilesParityTests {
                                                     worktreeRoot: root)
         let names = [URL(fileURLWithPath: container).deletingPathExtension().lastPathComponent, "Sample App"]
         let xcodebuild = try await detector("xcodebuild")
-            .detectWithXcodebuild(resolved, root: root, container: container, names: names, notes: [])
+            .detectWithXcodebuild(resolved, root: root, container: container, names: names)
         return (files, xcodebuild)
     }
 

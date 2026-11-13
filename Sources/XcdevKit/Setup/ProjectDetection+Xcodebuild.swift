@@ -1,54 +1,58 @@
 import Foundation
 
 extension ProjectDetector {
-    /// Tiers 2 and 3: `xcodebuild -list`, then `-showBuildSettings` for each scheme up to `maxSchemes`.
-    /// `projectRoot` is the main checkout, whose packages a new worktree can use.
+    /// Tiers 2 and 3: `xcodebuild -list`, then `-showBuildSettings` for each scheme up to `maxSchemes`. The notes are
+    /// these tiers' own. `projectRoot` is the main checkout, whose packages a new worktree can use.
     func detectWithXcodebuild(_ resolved: ProjectContainer, root: String, container: String, names: [String],
-                              notes: [String], projectRoot: String? = nil) async throws -> DetectedProject {
-        var notes = notes
+                              projectRoot: String? = nil) async throws -> DetectedProject {
+        var notes: [String] = []
         let created = Self.foldersXcodebuildMayCreate(resolved).filter { !FileManager.default.fileExists(atPath: $0) }
         defer { Self.removeEmpty(created) }
-        let listed = try await schemeList(resolved, root: root, container: container, projectRoot: projectRoot,
-                                          notes: &notes)
+        let packages = resolvedPackages(for: resolved, container: container, worktree: root, projectRoot: projectRoot)
+        let listed = try await schemeList(resolved, container: container, resolvedPackages: packages, notes: &notes)
         let schemes = Schemes.parseList(listed.output.stdout)
         let readOrder = Self.readOrder(schemes, names: names)
         let ordered = Array(readOrder.prefix(Self.maxSchemes))
         let results = try await buildSettings(of: ordered, in: resolved, extra: listed.extra)
-        var targetsByScheme: [String: [AppTarget]] = [:]
-        for scheme in ordered {
-            switch results[scheme] {
-            case .read(let targets)?: targetsByScheme[scheme] = targets
-            case .unreadable(let reason)?:
-                notes.append("could not read the build settings of scheme \"\(scheme)\" (\(reason)), "
-                             + "so its platforms are not included")
-            case nil: break
-            }
-        }
+        let read = Self.readSchemes(ordered, from: results, notes: &notes)
         if readOrder.count > ordered.count {
             let skipped = readOrder.dropFirst(ordered.count)
             notes.append("read the build settings of \(ordered.count) of \(schemes.count) schemes; not read: "
                          + skipped.joined(separator: ", ")
                          + " (set schemes.app in .xcdev.yml if the app is among them)")
         }
-        var detected = Self.assemble(container: container, schemes: schemes, read: ordered,
-                                     targetsByScheme: targetsByScheme, names: names)
+        var detected = Self.assemble(container: container, schemes: schemes, read: read, names: names)
         detected.notes = notes
         return detected
     }
 
-    /// `xcodebuild -list`, with a clone of the Swift packages already resolved for the project and package
-    /// resolution off when there are such packages; else, or when xcodebuild can't use them, resolving the packages
-    /// afresh. `extra` is what keeps the later xcodebuild runs to the same packages.
-    func schemeList(_ resolved: ProjectContainer, root: String, container: String, projectRoot: String?,
+    /// Each of `schemes` whose build settings were read, with its targets, in order, and a note for each that
+    /// could not be read.
+    static func readSchemes(_ schemes: [String], from results: [String: SchemeSettings],
+                            notes: inout [String]) -> [ProjectFileReader.Scheme] {
+        var read: [ProjectFileReader.Scheme] = []
+        for scheme in schemes {
+            switch results[scheme] {
+            case .read(let targets)?: read.append(ProjectFileReader.Scheme(name: scheme, targets: targets))
+            case .unreadable(let reason)?:
+                notes.append("could not read the build settings of scheme \"\(scheme)\" (\(reason)), "
+                             + "so its platforms are not included")
+            case nil: break
+            }
+        }
+        return read
+    }
+
+    /// `xcodebuild -list`, with a clone of `resolvedPackages` (Swift packages already resolved for the project) and
+    /// package resolution off when there are such packages; else, or when xcodebuild can't use them, resolving the
+    /// packages afresh. `extra` is what keeps the later xcodebuild runs to the same packages.
+    func schemeList(_ resolved: ProjectContainer, container: String, resolvedPackages: String?,
                     notes: inout [String]) async throws -> (output: ProcessOutput, extra: [String]) {
-        let paths = WorktreePaths(root: scratch)
-        let packages = paths.sourcePackages
-        if let resolvedPackages = Self.resolvedPackages(for: resolved, container: container, worktree: root,
-                                                        projectRoot: projectRoot, xcodeDerivedData: xcodeDerivedData),
-           try await clone(resolvedPackages, to: packages, container: container, notes: &notes) {
+        let packages = WorktreePaths(root: scratch).sourcePackages
+        if let resolvedPackages, try await clone(resolvedPackages, to: packages, container: container, notes: &notes) {
             do {
-                let output = try await listSchemes(resolved, container: container, paths: paths,
-                                                   extra: Self.noResolution, alreadyResolved: true)
+                let output = try await listSchemes(resolved, container: container, extra: Self.noResolution,
+                                                   alreadyResolved: true)
                 return (output, Self.noResolution)
             } catch let error as XcdError where error.code != .timeout {
                 // Most likely Package.resolved changed since those packages were resolved.
@@ -57,8 +61,7 @@ extension ProjectDetector {
                 try? FileManager.default.removeItem(atPath: packages)
             }
         }
-        let output = try await listSchemes(resolved, container: container, paths: paths, extra: [],
-                                           alreadyResolved: false)
+        let output = try await listSchemes(resolved, container: container, extra: [], alreadyResolved: false)
         return (output, [])
     }
 
@@ -89,8 +92,8 @@ extension ProjectDetector {
     /// recently resolved of Xcode's DerivedData folders whose info.plist names the container, else (for a new
     /// worktree) one that names the same container in the main checkout `projectRoot`. `container` is relative to
     /// the worktree.
-    static func resolvedPackages(for resolved: ProjectContainer, container: String, worktree: String,
-                                 projectRoot: String?, xcodeDerivedData: String) -> String? {
+    func resolvedPackages(for resolved: ProjectContainer, container: String, worktree: String,
+                          projectRoot: String?) -> String? {
         // workspace-state.json records the packages (identity, location, version), not the project they were
         // resolved for, so this folder can't be checked against the container. It is this worktree's own, from
         // `xcd build` of its configured project, almost always this container. If it isn't, and its packages don't
@@ -103,10 +106,10 @@ extension ProjectDetector {
         case .workspace(let location), .project(let location): path = location
         case .package: return nil
         }
-        if let found = xcodeResolved(path, in: xcodeDerivedData) { return found }
+        if let found = Self.xcodeResolved(path, in: xcodeDerivedData) { return found }
         guard let projectRoot else { return nil }
         let main = URL(fileURLWithPath: projectRoot).appendingPathComponent(container).standardizedFileURL.path
-        return main == path ? nil : xcodeResolved(main, in: xcodeDerivedData)
+        return main == path ? nil : Self.xcodeResolved(main, in: xcodeDerivedData)
     }
 
     /// The most recently resolved SourcePackages in Xcode's DerivedData for the workspace or project at `path`.
@@ -172,10 +175,11 @@ extension ProjectDetector {
         for folder in folders.reversed() { rmdir(folder) }
     }
 
-    /// `xcodebuild -list`. Without `alreadyResolved` it first resolves the Swift packages into
-    /// `paths.sourcePackages`, and a timeout says so, since that is what takes the time.
-    func listSchemes(_ resolved: ProjectContainer, container: String, paths: WorktreePaths, extra: [String],
+    /// `xcodebuild -list`. Without `alreadyResolved` it first resolves the Swift packages into the scratch folder's
+    /// `sourcePackages`, and a timeout says so, since that is what takes the time.
+    func listSchemes(_ resolved: ProjectContainer, container: String, extra: [String],
                      alreadyResolved: Bool) async throws -> ProcessOutput {
+        let paths = WorktreePaths(root: scratch)
         var invocation = Schemes.listInvocation(resolved, paths: paths, developerDir: developerDir,
                                                 timeout: Self.listTimeout)
         // -list rejects -derivedDataPath, and would otherwise write logs into Xcode's DerivedData.
