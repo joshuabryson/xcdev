@@ -1,0 +1,28 @@
+# An error is something broken. A warning is something worth fixing.
+
+included:
+  - Sources
+  - Tests
+  - Package.swift
+
+excluded:
+  # A test's sample app, not xcd's code.
+  - Tests/Fixtures
+  # Written by scripts/embed-guides.sh: the guides' Markdown, held as text.
+  - Sources/XcdevKit/Guides/GuideText+*.swift
+
+line_length:
+  warning: 120
+
+identifier_name:
+  min_length:
+    warning: 3
+  # Giving `excluded` replaces SwiftLint's own list, so `id` is named again.
+  excluded:
+    - id
+    - i
+    - x
+    - y
+
+trailing_comma:
+  mandatory_comma: true
