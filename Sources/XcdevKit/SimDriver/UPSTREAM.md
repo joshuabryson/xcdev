@@ -10,6 +10,8 @@ upstream paths.
 | `AXChannel.swift` | `FBSimulatorBridgeProtocol/BridgeAXTranslatorAttribute.swift`, `FBSimulatorBridgeProtocol/BridgeAXTranslatorAnswer.swift` |
 | `AXAttributes.swift` | `FBSimulatorBridgeProtocol/BridgeAXTranslatorAttribute.swift`, `FBSimulatorAX/Translation/AXRawTranslationReader.swift` |
 | `AXReader.swift` | `FBSimulatorAX/Translation/AXRawTranslationReader.swift` |
+| `HIDMessages.swift` | `FBSimulatorControl/HID/DTUHIDModels.swift` |
+| `HIDConnection.swift` | `FBSimulatorControl/HID/SimulatorDTUHIDConnection.swift` |
 | `TranslatorChannel.swift` | `FBSimulatorAX/Translation/AXTranslationTransport.swift`, `FBSimulatorAX/Translation/AXRawTranslationReader.swift`, `FBSimulatorBridgeProtocol/BridgeAXClientType.swift` |
 
 To find upstream fixes worth taking, list idb's commits to those paths since the recorded one:
