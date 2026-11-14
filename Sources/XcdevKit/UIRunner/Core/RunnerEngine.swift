@@ -9,6 +9,9 @@ public enum AppRunState: String, Codable, Sendable {
 public protocol DeviceDriving: AnyObject {
     func appState(_ bundleId: String) -> AppRunState
     func appSnapshot(_ bundleId: String) throws -> SnapshotNode
+    /// The same read, when the engine reads to find an element for an action: a driver may leave out what a lookup
+    /// does not need. The default is the full read.
+    func appSnapshot(_ bundleId: String, forLookup: Bool) throws -> SnapshotNode
     func systemSnapshot() throws -> SnapshotNode
     /// The system alert on screen, if any.
     func systemAlert() -> SnapshotNode?
@@ -43,6 +46,8 @@ public protocol DeviceDriving: AnyObject {
     func scroll(node: FlatNode, direction: SwipeDirection) throws -> Bool
     /// Whether typing brings a keyboard on screen that the engine should wait for. False on a Mac.
     var keyboardAppears: Bool { get }
+    /// Whether the element is still where the engine saw it, and uncovered, so a ref tap may skip the read.
+    func stillThere(_ node: FlatNode) -> Bool
 }
 
 public extension DeviceDriving {
@@ -53,6 +58,8 @@ public extension DeviceDriving {
     func focus(node: FlatNode) throws { try tap(x: node.frame.midX, y: node.frame.midY) }
     func scroll(node: FlatNode, direction: SwipeDirection) throws -> Bool { false }
     var keyboardAppears: Bool { true }
+    func appSnapshot(_ bundleId: String, forLookup: Bool) throws -> SnapshotNode { try appSnapshot(bundleId) }
+    func stillThere(_ node: FlatNode) -> Bool { false }
 }
 
 /// Handles the runner's requests. One instance lives for the runner's life and holds the ref table.
@@ -60,6 +67,9 @@ public final class RunnerEngine {
     let device: DeviceDriving
     /// Refs of the last tree returned, and of the candidates an ambiguous target listed since.
     public private(set) var refs: [String: RefSignature] = [:]
+    /// The elements those refs named when they were given out, and the screen they were on.
+    public private(set) var refNodes: [String: FlatNode] = [:]
+    private(set) var refScreen: ScreenRect?
     /// The number of the last ref given out. A number is never given to a second element, so a ref from an earlier
     /// tree either still names its element or is in no table.
     private var lastRef = 0
@@ -97,7 +107,7 @@ public final class RunnerEngine {
             let appState = device.appState(bundleId)
             state = appState.rawValue
             if appState == .foreground {
-                TreeBuilder.flatten(try device.appSnapshot(bundleId), source: .app, into: &nodes)
+                TreeBuilder.flatten(try device.appSnapshot(bundleId, forLookup: forAction), source: .app, into: &nodes)
                 var alertIndex: Int?
                 if let alert = device.systemAlert() {
                     alertIndex = nodes.count
@@ -154,20 +164,20 @@ public final class RunnerEngine {
         timeout.isNaN ? 0 : min(max(timeout, 0), 120)
     }
 
-    /// The elements at `indices`, each with its ref, and the table of those refs. An element that is in the ref
-    /// table keeps the ref it has there; any other gets the next number.
-    func withRefs(_ indices: [Int], in scene: Scene) -> (elements: [TreeElement], table: [String: RefSignature]) {
+    /// The elements at `indices`, each with its ref, and those refs with the nodes they name. An element that is in
+    /// the ref table keeps the ref it has there; any other gets the next number.
+    func withRefs(_ indices: [Int], in scene: Scene) -> (elements: [TreeElement], nodes: [String: FlatNode]) {
         var known: [RefSignature: String] = [:]
         for (ref, signature) in refs { known[signature] = ref }
-        var table: [String: RefSignature] = [:]
+        var nodes: [String: FlatNode] = [:]
         let elements = indices.map { index -> TreeElement in
             let signature = scene.nodes[index].signature
             // Taken out, so that a second element with the same signature can't get the same ref.
             let ref = known.removeValue(forKey: signature) ?? nextRef()
-            table[ref] = signature
+            nodes[ref] = scene.nodes[index]
             return TreeBuilder.element(scene.nodes[index], ref: ref, screen: scene.screen)
         }
-        return (elements, table)
+        return (elements, nodes)
     }
 
     func nextRef() -> String {
@@ -178,7 +188,9 @@ public final class RunnerEngine {
     /// Gives the displayed elements their refs and replaces the ref table with them.
     func elements(of scene: Scene, all: Bool) -> [TreeElement] {
         let listed = withRefs(TreeBuilder.displayed(scene.nodes, screen: scene.screen, all: all), in: scene)
-        refs = listed.table
+        refs = listed.nodes.mapValues(\.signature)
+        refNodes = listed.nodes
+        refScreen = scene.screen
         return listed.elements
     }
 
@@ -259,7 +271,9 @@ public final class RunnerEngine {
     /// a new one that is added to the table.
     func ambiguous(_ found: [Int], in scene: Scene) -> RunnerFailure {
         let listed = withRefs(found, in: scene)
-        refs.merge(listed.table) { _, new in new }
+        refs.merge(listed.nodes.mapValues(\.signature)) { _, new in new }
+        refNodes.merge(listed.nodes) { _, new in new }
+        refScreen = scene.screen
         return RunnerFailure(code: RunnerFailure.Code.ambiguous, message: "\(found.count) elements match",
                              candidates: listed.elements)
     }

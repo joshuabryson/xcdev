@@ -32,6 +32,21 @@ public final class FakeDevice: DeviceDriving {
     /// What `scroll(node:direction:)` answers: true means the device scrolled, so the engine does not drag.
     public var scrolls = false
     public var keyboardAppears = true
+    /// What `stillThere` answers, and the identifiers it was asked about.
+    public var stillThereAnswer = false
+    public var stillThereAsked: [String] = []
+    /// Each `forLookup` value an app snapshot was asked with.
+    public var lookups: [Bool] = []
+
+    public func stillThere(_ node: FlatNode) -> Bool {
+        stillThereAsked.append(node.identifier)
+        return stillThereAnswer
+    }
+
+    public func appSnapshot(_ bundleId: String, forLookup: Bool) throws -> SnapshotNode {
+        lookups.append(forLookup)
+        return try appSnapshot(bundleId)
+    }
 
     public func tap(node: FlatNode) throws {
         nodeEvents.append("tap node:\(node.identifier)")

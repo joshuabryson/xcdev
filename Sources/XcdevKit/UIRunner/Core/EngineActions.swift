@@ -120,11 +120,29 @@ extension RunnerEngine {
                 return ActionResult(element: nil, x: x, y: y, ms: 0)
             }
         }
+        if let result = pressWithoutRead(request, what: what, gesture: gesture) { return result }
         return onElement(request.query, scope, what: what) { node, scene in
             try gesture(node, ScreenPoint(x: node.frame.midX, y: node.frame.midY))
             return ActionResult(element: TreeBuilder.element(node, ref: nil, screen: scene.screen), x: node.frame.midX,
                                 y: node.frame.midY, ms: 0)
         }
+    }
+
+    /// A ref's element, when the device confirms it is still there and uncovered: the gesture goes to it with no read
+    /// first. Nil when it does not, and the usual look for the element follows.
+    private func pressWithoutRead(_ request: TargetRequest, what: String,
+                                  gesture: (FlatNode?, ScreenPoint) throws -> Void)
+        -> Result<ActionResult, RunnerFailure>? {
+        guard case .ref(let name) = request.target, let node = refNodes[name], let screen = refScreen,
+              device.stillThere(node) else { return nil }
+        let start = device.now()
+        let wasRunning = !appIsGone(request.scope)
+        let acted = performed(what, { Int((self.device.now() - start) * 1000) }, {
+            try gesture(node, ScreenPoint(x: node.frame.midX, y: node.frame.midY))
+            return ActionResult(element: TreeBuilder.element(node, ref: nil, screen: screen), x: node.frame.midX,
+                                y: node.frame.midY, ms: 0)
+        })
+        return acted.flatMap { finished($0, request.scope, what: what, appWasRunning: wasRunning) }
     }
 
     public func tap(_ request: TargetRequest) -> Result<ActionResult, RunnerFailure> {
