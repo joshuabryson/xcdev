@@ -143,14 +143,22 @@ extension TranslatorChannel {
     }
 }
 
-/// A translator element: the `AXPTranslationObject` an answer named, and its process, read once with `-pid`.
+/// A translator element: the `AXPTranslationObject` an answer named, and its process and object number, read once
+/// with `-pid` and `-objectID`. Every answer makes a new handle, so the element is told by its process and number.
 final class TranslationHandle: AXElementHandle {
+    private struct Identity: Hashable {
+        let pid: Int32
+        let objectID: UInt64
+    }
+
     let object: AnyObject
     let pid: Int32
+    let identity: AnyHashable
 
-    init(_ object: AnyObject, pid: Int32) {
+    init(_ object: AnyObject, pid: Int32, objectID: UInt64) {
         self.object = object
         self.pid = pid
+        identity = Identity(pid: pid, objectID: objectID)
     }
 }
 
@@ -167,7 +175,7 @@ private struct Translator: Sendable {
             "AXPTranslatorRequest", methods: ["setRequestType:", "setClientType:", "setParameters:"],
             classMethods: ["requestWithTranslation:"], in: framework)
         translationClass = try SimDriverRuntime.requireClass(
-            "AXPTranslationObject", methods: ["setBridgeDelegateToken:", "pid"], in: framework)
+            "AXPTranslationObject", methods: ["setBridgeDelegateToken:", "pid", "objectID"], in: framework)
         _ = try SimDriverRuntime.requireClass("AXPTranslatorResponse", methods: ["resultData"], in: framework)
     }
 
@@ -201,7 +209,8 @@ private struct Translator: Sendable {
         guard let response = response as? NSObject, response.responds(to: resultData) else { return nil }
         return TranslatorChannel.handles(in: messages.object(response, "resultData")) { object in
             guard (object as? NSObject)?.isKind(of: translationClass) == true else { return nil }
-            return TranslationHandle(object, pid: messages.int32(object, "pid"))
+            return TranslationHandle(
+                object, pid: messages.int32(object, "pid"), objectID: messages.uint64(object, "objectID"))
         }
     }
 }

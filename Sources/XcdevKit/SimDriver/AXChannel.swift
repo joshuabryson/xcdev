@@ -11,6 +11,13 @@ import Foundation
 public protocol AXElementHandle: AnyObject {
     /// The process the element belongs to.
     var pid: Int32 { get }
+    /// What tells this element from every other, however many handles name it: a reader keeps it to stop at an
+    /// element listed among its own ancestors. A handle is its own identity unless it says otherwise.
+    var identity: AnyHashable { get }
+}
+
+extension AXElementHandle {
+    public var identity: AnyHashable { ObjectIdentifier(self) }
 }
 
 /// What the translator is asked for. Raw values are the request types `-[AXPTranslator processTranslatorRequest:]`
