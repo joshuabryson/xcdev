@@ -13,6 +13,16 @@ struct SimAgentRecord: Codable, Sendable, Equatable {
     var process: ProcessIdentity { ProcessIdentity(pid: pid, startTime: startTime, arguments: []) }
 }
 
+/// One start of a clone's agent in `driver-starts.json`: its process, when it was started, and whether it has ended
+/// cleanly. An agent that died, stopped answering, or never became ready leaves its start unclean.
+struct AgentStart: Codable, Sendable, Equatable {
+    let pid: Int32
+    /// The kernel's start time of the process, as in `SimAgentRecord`.
+    let startTime: Double
+    let startedAt: Date
+    var clean: Bool
+}
+
 /// Each clone's sim agent, `xcd _sim-agent <udid>`, as other commands see it: its record, whether it is live, and how
 /// it is stopped. `SimAgent` is the agent itself.
 public enum SimAgents {
@@ -22,6 +32,8 @@ public enum SimAgents {
     static let acceptLimit = 0.2
     /// SIGTERM ends an agent at once; after this long it is killed.
     static let stopTimeout = Duration.seconds(5)
+    /// How many of a clone's starts `driver-starts.json` keeps.
+    static let startsKept = 8
 
     /// This process's executable, as `Services.xcdExecutable` names it.
     static var ownExecutable: String { Bundle.main.executablePath ?? CommandLine.arguments[0] }
@@ -72,17 +84,40 @@ public enum SimAgents {
         return true
     }
 
-    /// When the clone's agents were last started, for the crash-loop rule; empty when there is no log or it cannot be
-    /// read.
-    static func starts(_ files: DeviceFiles) -> [Date] {
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: files.driverStarts)) else { return [] }
-        return (try? JSONCoding.decoder.decode([Date].self, from: data)) ?? []
+    /// Reads the clone's starts under a lock on their log, lets `body` change them, and writes them back when it did,
+    /// keeping the newest `startsKept`. An agent marks its own start while a command may be adding one, so neither
+    /// loses the other's change. A log that cannot be read counts as empty.
+    @discardableResult
+    static func withStarts<Result>(in files: DeviceFiles, _ body: (inout [AgentStart]) -> Result) throws -> Result {
+        try Disk.makeFolder(files.folder)
+        let descriptor = open(files.driverStarts, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { close(descriptor) }                 // which lets go of the lock
+        while flock(descriptor, LOCK_EX) != 0 {
+            guard errno == EINTR else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        }
+        let data = (try? FileHandle(fileDescriptor: descriptor).readToEnd()) ?? Data()
+        let read = (try? JSONCoding.decoder.decode([AgentStart].self, from: data)) ?? []
+        var starts = read
+        let result = body(&starts)
+        guard starts != read else { return result }
+        let encoded = try JSONCoding.encoder(pretty: false).encode(Array(starts.suffix(startsKept)))
+        let written = encoded.withUnsafeBytes { pwrite(descriptor, $0.baseAddress, $0.count, 0) }
+        guard ftruncate(descriptor, off_t(max(written, 0))) == 0, written == encoded.count else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        return result
     }
 
-    static func saveStarts(_ starts: [Date], in files: DeviceFiles) throws {
-        try Disk.makeFolder(files.folder)
-        try JSONCoding.encoder(pretty: false).encode(starts).write(to: URL(fileURLWithPath: files.driverStarts),
-                                                                   options: .atomic)
+    /// Marks the start of the agent `process` clean: its clone was not booted, it was idle, or it was asked to end; or
+    /// a command retired it because another xcd or Xcode started it.
+    static func markClean(_ process: ProcessIdentity, in files: DeviceFiles) {
+        _ = try? withStarts(in: files) { starts in
+            for index in starts.indices
+            where starts[index].pid == process.pid && starts[index].startTime == process.startTime {
+                starts[index].clean = true
+            }
+        }
     }
 
     /// Stops the clone's agent with SIGTERM, then removes its socket and record, but only while the record still names

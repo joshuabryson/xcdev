@@ -17,7 +17,9 @@ public struct AgentSupervisor: Sendable {
     /// How long a new agent gets to answer `/health`, and how often it is asked.
     static let startWait = Duration.seconds(10)
     static let pollInterval = Duration.milliseconds(50)
-    /// Seconds after a clone's agent was started within which another start gives up: the agent keeps stopping.
+    /// A start gives up when this many of the clone's agents started within the last `crashWindow` seconds ended
+    /// uncleanly: they died, stopped answering, or never became ready.
+    static let crashLimit = 2
     static let crashWindow: TimeInterval = 60
 
     public init(provisioner: DeviceProvisioner, detached: any DetachedProcessLaunching, client: RunnerClient,
@@ -83,16 +85,24 @@ public struct AgentSupervisor: Sendable {
     }
 
     /// Runs under the clone's start lock: attaches to the live agent unless `restart`, else retires the old one and
-    /// starts another.
+    /// starts another. A new agent is a restart when this command replaced one or the clone had one before: its refs
+    /// start empty.
     func attachOrStart(_ target: Target, restart: Bool) async throws -> RunnerSession {
-        if !restart, SimAgents.live(target.files, fingerprint: fingerprint(target), inspector: detached.inspector) {
+        let current = fingerprint(target)
+        if !restart, SimAgents.live(target.files, fingerprint: current, inspector: detached.inspector) {
             return target.session(restarted: false)
         }
+        let old = SimAgents.record(target.files)
         let replaced = await SimAgents.stop(udid: target.udid, globalPaths: globalPaths, detached: detached) != nil
-        try recordStart(target)
+        // An agent of another xcd or Xcode is retired, not lost.
+        if !restart, let old, old.fingerprint != current { SimAgents.markClean(old.process, in: target.files) }
+        let logged = try checkStarts(target)
         let process = try detached.start(invocation(target), log: target.files.driverLog)
+        try SimAgents.withStarts(in: target.files) {
+            $0.append(AgentStart(pid: process.pid, startTime: process.startTime, startedAt: now(), clean: false))
+        }
         try await waitUntilReady(process, target)
-        return target.session(restarted: replaced)
+        return target.session(restarted: restart || replaced || logged)
     }
 
     /// The agent's command line. Its `XCDEV_HOME` is this command's, so it serves from the same device folder whatever
@@ -102,17 +112,19 @@ public struct AgentSupervisor: Sendable {
                    environment: ["XCDEV_HOME": globalPaths.base], workingDirectory: "/")
     }
 
-    /// Logs a start now, unless the clone's previous start was under a minute ago: then its agent keeps stopping, and
-    /// this gives up instead.
-    func recordStart(_ target: Target) throws {
-        if let previous = SimAgents.starts(target.files).last {
-            let elapsed = now().timeIntervalSince(previous)
-            if elapsed >= 0, elapsed < Self.crashWindow {
-                throw gaveUp(target, "the \(target.name) sim agent keeps stopping: it was started twice within a "
-                                 + "minute")
-            }
+    /// Whether the clone's starts log has an earlier agent. Throws instead when `crashLimit` agents started within the
+    /// last `crashWindow` seconds ended uncleanly: the agent keeps stopping. An agent the command starts once after a
+    /// failure is allowed; a second failure gives up.
+    func checkStarts(_ target: Target) throws -> Bool {
+        let starts = try SimAgents.withStarts(in: target.files) { $0 }
+        let failures = starts.filter { start in
+            let age = now().timeIntervalSince(start.startedAt)
+            return !start.clean && age >= 0 && age < Self.crashWindow
         }
-        try SimAgents.saveStarts([now()], in: target.files)
+        if failures.count >= Self.crashLimit {
+            throw gaveUp(target, "the \(target.name) sim agent keeps stopping: it stopped twice within a minute")
+        }
+        return !starts.isEmpty
     }
 
     /// Waits up to `startWait` for the new agent to answer `/health`, asking every `pollInterval`. An agent that ends

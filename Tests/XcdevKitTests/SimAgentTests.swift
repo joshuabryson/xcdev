@@ -15,6 +15,7 @@ import XcdevTestSupport
     let home = NSTemporaryDirectory() + "sim-agent-\(UUID().uuidString)"
     let clock = Shared(0.0)
     let booted = Shared(true)
+    let broken = Shared(false)
     var files: DeviceFiles { DeviceFiles(udid: Self.udid, globalPaths: GlobalPaths(base: home)) }
 
     /// An agent running on a thread of its own.
@@ -35,11 +36,11 @@ import XcdevTestSupport
     /// Starts an agent and returns once its record is on disk, which it writes once its socket listens.
     func start(record: SimAgentRecord = mine,
                handle: @escaping @Sendable (String, Data) -> Data = { _, _ in Data("{}".utf8) }) throws -> Running {
-        let (files, clock, booted) = (files, clock, booted)
+        let (files, clock, booted, broken) = (files, clock, booted, broken)
         let running = Running(code: Shared(nil), ended: DispatchSemaphore(value: 0))
         Thread {
             let agent = SimAgent(files: files, record: record, handle: handle, isBooted: { booted.value },
-                                 now: { clock.value }, watchInterval: 0.01)
+                                 isBroken: { broken.value }, now: { clock.value }, watchInterval: 0.01)
             running.code.set(agent.run())
             running.ended.signal()
         }.start()
@@ -186,6 +187,71 @@ import XcdevTestSupport
         _ = try send("/exit")
         #expect(agent.exitCode() == 0)
         #expect(SimAgents.record(files) == newer && Disk.exists(files.driverSocket))
+    }
+
+    // MARK: - How its start is marked
+
+    static func start(of record: SimAgentRecord, clean: Bool = false) -> AgentStart {
+        AgentStart(pid: record.pid, startTime: record.startTime, startedAt: Date(timeIntervalSince1970: 0),
+                   clean: clean)
+    }
+
+    /// Its clone not booted (its link broken too, as a shutdown breaks it), the idle limit, and `/exit` are clean ends:
+    /// each marks the agent's own start clean, and no other.
+    @Test func everyCleanEndMarksItsOwnStartClean() throws {
+        defer { Disk.remove(home) }
+        let other = AgentStart(pid: 1, startTime: 1, startedAt: Date(timeIntervalSince1970: 0), clean: false)
+        let (booted, broken, clock) = (booted, broken, clock)
+        let ends: [(String, () throws -> Void)] = [
+            ("not booted", { booted.set(false); broken.set(true) }),
+            ("idle", { clock.set(1_000) }),
+            ("exit", { _ = try send("/exit") }),
+        ]
+        for (way, end) in ends {
+            try SimAgents.withStarts(in: files) { $0 = [other, Self.start(of: Self.mine)] }
+            booted.set(true)
+            broken.set(false)
+            clock.set(0)
+            let agent = try start()
+            try end()
+            #expect(agent.exitCode() == 0, "\(way)")
+            #expect(try SimAgents.withStarts(in: files) { $0 } == [other, Self.start(of: Self.mine, clean: true)],
+                    "\(way)")
+        }
+    }
+
+    @Test func aBrokenLinkToABootedCloneLeavesItsStartUnclean() throws {
+        defer { Disk.remove(home) }
+        try SimAgents.withStarts(in: files) { $0 = [Self.start(of: Self.mine)] }
+        let agent = try start()
+        broken.set(true)
+        #expect(agent.exitCode() == 0)
+        #expect(try SimAgents.withStarts(in: files) { $0 } == [Self.start(of: Self.mine)])
+        #expect(!Disk.exists(files.driverRecord))
+    }
+
+    /// A command that finds the socket closed must find the mark too, so the mark comes before any thread is woken.
+    @Test func aCleanEndIsMarkedBeforeTheSocketCloses() throws {
+        defer { Disk.remove(home) }
+        try Disk.makeFolder(files.folder)
+        let listener = try AgentListener.open(at: files.driverSocket)
+        defer {
+            listener.closeSocket()
+            listener.closePipe()
+        }
+        let (order, woken) = (Shared<[String]>([]), DispatchSemaphore(value: 0))
+        let state = AgentState(listener: listener, lastRequest: 0, onCleanEnd: {
+            usleep(20_000)
+            order.change { $0.append("marked") }
+        })
+        Thread {
+            _ = listener.next(readLimit: 1, writeLimit: 1)
+            order.change { $0.append("woken") }
+            woken.signal()
+        }.start()
+        state.end("asked to exit", clean: true)
+        #expect(woken.wait(timeout: .now() + 1) == .success)
+        #expect(order.value == ["marked", "woken"])
     }
 
     // MARK: - Its files

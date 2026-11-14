@@ -25,6 +25,7 @@ final class SimAgent {
     private let record: SimAgentRecord
     private let handle: (String, Data) -> Data
     private let isBooted: @Sendable () -> Bool
+    private let isBroken: @Sendable () -> Bool
     private let now: @Sendable () -> Double
     private let idleLimit: Double
     private let watchInterval: Double
@@ -32,23 +33,28 @@ final class SimAgent {
     private(set) var ending = ""
 
     /// `record` is written to `driver.json`; `handle` answers a request's path and body; `isBooted` says whether the
-    /// agent can go on; `now` is a clock in seconds.
+    /// clone is booted, and `isBroken` whether the agent's link to it has died; `now` is a clock in seconds.
     init(files: DeviceFiles, record: SimAgentRecord, handle: @escaping (String, Data) -> Data,
-         isBooted: @escaping @Sendable () -> Bool, now: @escaping @Sendable () -> Double,
-         idleLimit: Double = 900, watchInterval: Double = 2) {
+         isBooted: @escaping @Sendable () -> Bool, isBroken: @escaping @Sendable () -> Bool = { false },
+         now: @escaping @Sendable () -> Double, idleLimit: Double = 900, watchInterval: Double = 2) {
         self.files = files
         self.record = record
         self.handle = handle
         self.isBooted = isBooted
+        self.isBroken = isBroken
         self.now = now
         self.idleLimit = idleLimit
         self.watchInterval = watchInterval
     }
 
-    /// Serves until the agent ends. Returns 0, or 1 when it could not listen or write its record.
+    /// Serves until the agent ends. Returns 0, or 1 when it could not listen or write its record. A clean end marks the
+    /// agent's start clean in `driver-starts.json` before its socket closes, so a command that finds the socket closed
+    /// finds the mark too.
     func run() -> Int32 {
         guard let listener = open() else { return 1 }
-        let state = AgentState(listener: listener, lastRequest: now())
+        let (files, process) = (files, record.process)
+        let state = AgentState(listener: listener, lastRequest: now(),
+                               onCleanEnd: { SimAgents.markClean(process, in: files) })
         let threads = DispatchGroup()
         accept(state, threads)
         watch(state, threads)
@@ -113,7 +119,7 @@ final class SimAgent {
             while let connection = state.listener.next(readLimit: Self.readLimit, writeLimit: Self.writeLimit) {
                 Self.take(connection, state: state, now: now)
             }
-            state.end("its socket stopped taking connections")
+            state.end("its socket stopped taking connections", clean: false)
             state.listener.closeSocket()
             threads.leave()
         }.start()
@@ -134,7 +140,7 @@ final class SimAgent {
         if envelope.path == exitPath {
             AgentSocket.write(exitReply, to: connection)
             close(connection)
-            state.end("asked to exit")
+            state.end("asked to exit", clean: true)
             return
         }
         switch state.claim(AgentState.Job(connection: connection, envelope: envelope), at: now()) {
@@ -148,16 +154,20 @@ final class SimAgent {
         }
     }
 
-    /// Ends the agent when it cannot go on, or after `idleLimit` seconds without a request.
+    /// Ends the agent when it cannot go on, or after `idleLimit` seconds without a request. A clone that is not booted
+    /// is a clean end, and is checked first, as a shutdown can break the link too; a broken link to a booted clone is
+    /// not.
     private func watch(_ state: AgentState, _ threads: DispatchGroup) {
-        let (isBooted, now, idleLimit, interval) = (isBooted, now, idleLimit, watchInterval)
+        let (isBooted, isBroken, now, idleLimit, interval) = (isBooted, isBroken, now, idleLimit, watchInterval)
         threads.enter()
         Thread {
             while !state.waitForEnd(seconds: interval) {
                 if !isBooted() {
-                    state.end("its clone is not booted, or its link to the clone broke")
+                    state.end("its clone is not booted", clean: true)
+                } else if isBroken() {
+                    state.end("its link to the clone broke", clean: false)
                 } else if state.idle(at: now(), limit: idleLimit) {
-                    state.end("no request for \(Int(idleLimit)) s")
+                    state.end("no request for \(Int(idleLimit)) s", clean: true)
                 }
             }
             threads.leave()
@@ -188,7 +198,7 @@ extension SimAgents {
     private static func serve(udid: String, developerDir: String) -> Int32 {
         let log = { (line: String) in StandardError.write("\(Date()) sim agent \(udid): \(line)\n") }
         log("starting")
-        let built: (driver: SimDriver, isBooted: @Sendable () -> Bool)
+        let built: LiveDriver
         do {
             built = try liveDriver(udid: udid, developerDir: developerDir)
         } catch {
@@ -202,7 +212,7 @@ extension SimAgents {
         let engine = RunnerEngine(device: built.driver)
         engine.runnerBundleId = "sim-agent"
         let agent = SimAgent(files: DeviceFiles(udid: udid, globalPaths: .live()), record: record,
-                             handle: engine.handle(path:body:), isBooted: built.isBooted,
+                             handle: engine.handle(path:body:), isBooted: built.isBooted, isBroken: built.isBroken,
                              now: { ProcessInfo.processInfo.systemUptime })
         let code = agent.run()
         log("ended: \(agent.ending)")
@@ -218,10 +228,17 @@ extension SimAgents {
                               developerDir: developerDir)
     }
 
-    /// The driver over the clone's services, and whether the agent can go on: the clone is booted, and neither a HID
-    /// connection nor the accessibility channel has died. The HID connections are warmed up before the agent serves.
-    private static func liveDriver(udid: String,
-                                   developerDir: String) throws -> (driver: SimDriver, isBooted: @Sendable () -> Bool) {
+    /// The driver over a clone's services; whether the clone is booted; and whether a HID connection or the
+    /// accessibility channel has died, which a shutdown does not explain.
+    private struct LiveDriver {
+        let driver: SimDriver
+        let isBooted: @Sendable () -> Bool
+        let isBroken: @Sendable () -> Bool
+    }
+
+    /// The driver over the clone's services, with its checks. The HID connections are warmed up before the agent
+    /// serves.
+    private static func liveDriver(udid: String, developerDir: String) throws -> LiveDriver {
         let runtime = try SimDriverRuntime.load(udid: udid, developerDir: developerDir)
         let reader = AXReader(channel: try TranslatorChannel.live(runtime))
         let sender = LiveHIDSender(runtime: runtime)
@@ -230,7 +247,8 @@ extension SimAgents {
         let driver = SimDriver(reader: reader, presence: .live(udid: udid, developerDir: developerDir, reader: reader),
                                sender: sender, scale: runtime.screenScale, portraitSize: runtime.screenSize)
         let (hidDead, channelDead) = (sender.dead, driver.dead)
-        return (driver, { runtime.isBooted && !hidDead.isSet && !channelDead.isSet })
+        return LiveDriver(driver: driver, isBooted: { runtime.isBooted },
+                          isBroken: { hidDead.isSet || channelDead.isSet })
     }
 }
 
@@ -258,8 +276,12 @@ final class AgentState: Sendable {
     /// Signalled when the agent ends.
     private let ended = DispatchSemaphore(value: 0)
 
-    init(listener: AgentListener, lastRequest: Double) {
+    /// What a clean end does before any thread is woken.
+    private let onCleanEnd: @Sendable () -> Void
+
+    init(listener: AgentListener, lastRequest: Double, onCleanEnd: @escaping @Sendable () -> Void) {
         self.listener = listener
+        self.onCleanEnd = onCleanEnd
         inner = Mutex(Inner(lastRequest: lastRequest))
     }
 
@@ -306,14 +328,16 @@ final class AgentState: Sendable {
         inner.withLock { !$0.busy && time - $0.lastRequest > limit }
     }
 
-    /// Ends the agent for `reason`, unless it is ending already, and wakes every thread that waits.
-    func end(_ reason: String) {
+    /// Ends the agent for `reason`, unless it is ending already, and wakes every thread that waits. A `clean` end (the
+    /// clone is not booted, the agent was idle, or it was asked to end) runs `onCleanEnd` first.
+    func end(_ reason: String, clean: Bool) {
         let first = inner.withLock { inner -> Bool in
             guard inner.reason == nil else { return false }
             inner.reason = reason
             return true
         }
         guard first else { return }
+        if clean { onCleanEnd() }
         ended.signal()
         jobs.signal()
         listener.wake()

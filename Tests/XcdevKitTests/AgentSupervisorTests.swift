@@ -123,6 +123,10 @@ import XcdevTestSupport
         #expect(start.log == files.driverLog)
         #expect(session == RunnerSession(device: "iphone", udid: session.udid, port: 0, token: "", restarted: false,
                                          socket: files.driverSocket))
+        // Its start is logged unclean until it ends cleanly.
+        let logged = AgentStart(pid: start.identity.pid, startTime: start.identity.startTime, startedAt: Self.started,
+                                clean: false)
+        #expect(try SimAgents.withStarts(in: files) { $0 } == [logged])
     }
 
     @Test func aLiveAgentIsAttachedUnderTheStartLock() async throws {
@@ -172,23 +176,6 @@ import XcdevTestSupport
         #expect(fake.detached.stops == [FakeDetachedProcesses.Stop(pid: 4_242, signal: SIGTERM)])
         #expect(order.value == ["stop", "start"] && session.restarted)
         #expect(SimAgents.record(fake.files(udid)) == nil && !Disk.exists(fake.files(udid).driverSocket))
-    }
-
-    @Test func aSecondStartWithinAMinuteGivesUp() async throws {
-        defer { worktree.remove() }
-        var fake = try setup()
-        let first = try await fake.agents.session(device: nil, in: &fake.ctx, restart: false)
-        fake.elapsed.set(.seconds(59))
-        let error = await #expect(throws: XcdError.self) {
-            _ = try await fake.agents.session(device: nil, in: &fake.ctx, restart: true)
-        }
-        #expect(error?.code == .runnerFailed && error?.message.contains("keeps stopping") == true)
-        #expect(error?.next == "run `xcd ui stop`, then `xcd doctor`")
-        #expect(error?.details == ["log: \(fake.files(first.udid).driverLog)"])
-        #expect(fake.detached.starts.count == 1)
-        fake.elapsed.set(.seconds(61))
-        _ = try await fake.agents.session(device: nil, in: &fake.ctx, restart: true)
-        #expect(fake.detached.starts.count == 2)
     }
 
     @Test func anAgentThatNeverOpensItsSocketFailsAfterTenSeconds() async throws {
