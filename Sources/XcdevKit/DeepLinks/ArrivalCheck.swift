@@ -81,14 +81,19 @@ enum ArrivalCheck {
 
     /// What to do about an element that did not show. An app that was not in front is where a link that opened
     /// somewhere else ends: Safari takes an https link unless the app's associated domains work on the simulator.
+    /// Safari can still be on its way when the time is up, so a web link names it with the app in front too.
     static func next(onScreen: [String], away: String?, web: Bool) -> String {
+        let safari = "an https link opens in Safari unless the app's associated domains work on this simulator"
+        let front = "see what is in front with `xcd ui tree --system`"
         if let away {
-            let why = web
-                ? ": an https link opens in Safari unless the app's associated domains work on this simulator" : ""
-            return away + why + "; see what is in front with `xcd ui tree --system`"
+            return away + (web ? ": \(safari)" : "") + "; \(front)"
         }
-        guard !onScreen.isEmpty else { return "run `xcd ui tree` to see what is on screen" }
-        return "on screen now: \(onScreen.prefix(8).joined(separator: ", ")); run `xcd ui tree`"
+        let seen = onScreen.isEmpty ? nil : "on screen now: \(onScreen.prefix(8).joined(separator: ", "))"
+        if web {
+            return (seen.map { "\($0); " } ?? "") + "\(safari), and Safari can be slow to come to the front; \(front)"
+        }
+        guard let seen else { return "run `xcd ui tree` to see what is on screen" }
+        return "\(seen); run `xcd ui tree`"
     }
 
     /// The result of a look that could not be made after `route` was delivered to `device`. A route with `expect`

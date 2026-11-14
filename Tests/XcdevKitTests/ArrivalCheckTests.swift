@@ -168,6 +168,21 @@ import XcdevTestSupport
                 == "the app is in the background; see what is in front with `xcd ui tree --system`")
     }
 
+    /// Safari can take longer than the wait to come to the front on a busy Mac, so the app is still in front when
+    /// the time is up. An https link that missed still names Safari.
+    @Test func aWebLinkWithTheAppStillInFrontStillNamesSafari() async throws {
+        defer { base.worktree.remove() }
+        var ctx = try context()
+        let empty = ArrivalSight.missing(onScreen: [], away: nil)
+        let svc = base.service(arrival: looker(.success(Self.missing), .success(empty)))
+        let web = try await svc.open(.route(name: "article", values: [:]), OpenOptions(), in: &ctx)
+        let safari = "an https link opens in Safari unless the app's associated domains work on this simulator, "
+            + "and Safari can be slow to come to the front; see what is in front with `xcd ui tree --system`"
+        #expect(web.failure?.code == .waitTimeout && web.failure?.next == "on screen now: Welcome, signIn; \(safari)")
+        let blank = try await svc.open(.route(name: "article", values: [:]), OpenOptions(), in: &ctx)
+        #expect(blank.failure?.next == safari)
+    }
+
     @Test func nothingOnScreenStillSaysWhatToRun() async throws {
         defer { base.worktree.remove() }
         var ctx = try context()
