@@ -26,7 +26,11 @@ import Testing
 
     @Test func aLiveAppBehindAnotherAppIsBackground() {
         #expect(presence(front: 12, apps: ["b": 10, "c": 12]).state(of: "b") == .background)
-        #expect(presence(front: nil, apps: ["b": 10]).state(of: "b") == .background)
+    }
+
+    @Test func anUnknownFrontmostReadsTheAppByPid() {
+        #expect(presence(front: nil, apps: ["b": 10]).state(of: "b") == .foreground)
+        #expect(presence(front: nil, apps: [:]).state(of: "b") == .notRunning)
     }
 
     @Test func anAppUnderASystemAlertIsForeground() {

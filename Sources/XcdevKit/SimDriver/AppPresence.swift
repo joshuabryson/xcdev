@@ -34,12 +34,13 @@ final class AppPresence {
     func springBoardPid() -> Int32? { pid(of: Self.springBoardLabel) }
 
     /// An app under a system alert is foreground: the alert is SpringBoard's, so SpringBoard is frontmost, but the
-    /// app stays what the user is working in.
+    /// app stays what the user is working in. When the frontmost lookup names nothing (a clone booted before the
+    /// accessibility switches were on), it cannot say the app is away, so a live app is read by its pid and is
+    /// foreground; otherwise every action would fail as "not foreground".
     func state(of bundleId: String) -> AppRunState {
         guard let pid = pid(of: bundleId) else { return .notRunning }
-        let front = frontmostPid()
-        if front == pid { return .foreground }
-        return front != nil && front == springBoardPid() && alertUp() ? .foreground : .background
+        guard let front = frontmostPid(), front != pid else { return .foreground }
+        return front == springBoardPid() && alertUp() ? .foreground : .background
     }
 
     // MARK: - The live listing
