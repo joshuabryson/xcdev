@@ -31,6 +31,8 @@ public final class FakeAXChannel: AXChannel {
     public private(set) var batches: [Int] = []
     /// The attribute list of each attributes request, in order.
     public private(set) var asked: [[Int]] = []
+    /// The kind of every request, answered or not, in order.
+    public private(set) var kinds: [AXRequestKind] = []
 
     public init() { /* every element is set by the test */ }
 
@@ -44,6 +46,7 @@ public final class FakeAXChannel: AXChannel {
     }
 
     private func answer(_ request: AXRequest) -> Any? {
+        kinds.append(request.kind)
         guard answering else {
             abandoned += 1
             return nil

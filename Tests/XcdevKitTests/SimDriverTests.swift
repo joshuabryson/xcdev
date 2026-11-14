@@ -257,6 +257,38 @@ import XcdevTestSupport
         #expect(try driver.appSnapshot("app").label == "Sample")
         #expect(!driver.channelDead)
     }
+
+    /// The frontmost lookups one read of the app makes, from `clock.now`.
+    func frontmostLookups(of driver: SimDriver) throws -> Int {
+        let before = channel.kinds.count
+        _ = try driver.appSnapshot("app")
+        return channel.kinds.dropFirst(before).filter { $0 == .frontmost }.count
+    }
+
+    /// The first read after a minute without one probes the service once, as after an abandoned request; a read
+    /// within the minute does not.
+    @Test func aReadAMinuteAfterTheLastProbesOnce() throws {
+        channel.frontmostElement = Self.app()
+        let driver = makeDriver()
+        let usual = try frontmostLookups(of: driver)
+        clock.now += 59.5
+        #expect(try frontmostLookups(of: driver) == usual)
+        clock.now += 60
+        #expect(try frontmostLookups(of: driver) == usual + 1)
+        #expect(try frontmostLookups(of: driver) == usual)
+        #expect(!driver.channelDead)
+    }
+
+    @Test func anUnansweredProbeAfterAMinuteMarksTheChannelDead() throws {
+        channel.frontmostElement = Self.app()
+        let driver = makeDriver()
+        _ = try driver.appSnapshot("app")
+        clock.now += 60
+        channel.answering = false
+        let stopped = SimDriverError(step: "read", detail: "the simulator's accessibility service stopped answering")
+        #expect(throws: stopped) { try driver.appSnapshot("app") }
+        #expect(driver.channelDead && channel.abandoned == 1)
+    }
 }
 
 /// SpringBoard's tree, system alerts, web pages, and what a person is told when a read fails.

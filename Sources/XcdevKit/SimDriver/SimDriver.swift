@@ -19,8 +19,10 @@ public final class SimDriver: DeviceDriving {
     /// An app whose tree is empty is read again every 0.25 s for up to 5 s (R11).
     static let emptyWait = 5.0
     static let emptyInterval = 0.25
-    /// Seconds the probe after an abandoned request gets.
+    /// Seconds the probe after an abandoned request, or after a gap, gets.
     static let probeTimeout = 1.0
+    /// The first read after this many seconds without one probes the service first (spec §3).
+    static let gapBeforeProbe = 60.0
     /// A read more than this many seconds after the last checks the rotation for a half turn.
     static let turnCheckAfter = 1.0
     /// Home is the consumer usage 0x40 on the button page, held 100 ms.
@@ -50,6 +52,8 @@ public final class SimDriver: DeviceDriving {
     private var contentPids: Set<Int32> = []
     /// The channel's abandoned count when the service last answered.
     private var answeredAt: Int
+    /// When a read last found the channel working.
+    private var checkedAt: Double?
     /// Set when the accessibility service stops answering; the agent's watch reads it on its own thread.
     let dead = DeadFlag()
 
@@ -287,14 +291,18 @@ extension SimDriver {
     private static let stopped = SimDriverError(
         step: "read", detail: "the simulator's accessibility service stopped answering")
 
-    /// Before a read: when a request was abandoned since the service last answered, one frontmost lookup gets 1 s.
-    /// A service that does not answer that either has stopped, and every read from then on throws.
+    /// Before a read: when a request was abandoned since the service last answered, or no read came for a minute, one
+    /// frontmost lookup gets 1 s. A service that does not answer that either has stopped, and every read from then on
+    /// throws.
     private func checkChannel() throws {
         guard !channelDead else { throw Self.stopped }
-        if reader.abandoned > answeredAt, !reader.answers(within: Self.probeTimeout) {
+        let time = now()
+        let afterGap = checkedAt.map { time - $0 >= Self.gapBeforeProbe } ?? false
+        if reader.abandoned > answeredAt || afterGap, !reader.answers(within: Self.probeTimeout) {
             dead.set()
             throw Self.stopped
         }
         answeredAt = reader.abandoned
+        checkedAt = time
     }
 }
