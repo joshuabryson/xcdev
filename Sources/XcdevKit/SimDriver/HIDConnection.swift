@@ -86,12 +86,14 @@ final class LiveHIDSender: HIDSending {
 }
 
 extension HIDSending {
-    /// One event on the keyboard and one on the digitizer that change nothing: a shift key going up and a touch ending
-    /// at the panel's centre, with no key or finger down. A connection makes its dtuhidd peer on its first message,
-    /// and the peer takes 0.2–0.8 s to open its devices; events sent before that are delivered back to back, so a
-    /// 30 ms hold would collapse. The agent sends these at its start, and waits 1 s before it serves.
+    /// One event on each connection the agent uses, each changing nothing: a shift key going up, a touch ending at the
+    /// panel's centre, and Home going up, with no key, finger, or button down. A connection makes its dtuhidd peer on
+    /// its first message, and the peer takes 0.2–0.8 s to open its devices; events sent before that are delivered back
+    /// to back, so a 30 ms hold, or Home's 100 ms, would collapse. The agent sends these at its start, and waits 1 s
+    /// before it serves.
     func warmUp() throws {
         try key(KeyTable.shiftUsage, down: false)
         try touch(.ended, fractionX: 0.5, fractionY: 0.5)
+        try button(usage: SimDriver.homeUsage, down: false)
     }
 }

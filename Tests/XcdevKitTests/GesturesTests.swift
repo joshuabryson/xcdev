@@ -60,10 +60,10 @@ import XcdevTestSupport
         #expect(sender.events.isEmpty)
     }
 
-    /// A shift key going up and a touch ending at the centre, with nothing down: they open the agent's connections
-    /// to dtuhidd without changing anything on the screen.
-    @Test func aWarmUpSendsOneHarmlessEventOnTheKeyboardAndTheDigitizer() throws {
+    /// A shift key going up, a touch ending at the centre, and Home going up, with nothing down: they open the agent's
+    /// three connections to dtuhidd without changing anything on the screen.
+    @Test func aWarmUpSendsOneHarmlessEventOnEachConnection() throws {
         try sender.warmUp()
-        #expect(sender.events == ["key 225 up", "touch ended 0.5,0.5"])
+        #expect(sender.events == ["key 225 up", "touch ended 0.5,0.5", "button 64 up"])
     }
 }
