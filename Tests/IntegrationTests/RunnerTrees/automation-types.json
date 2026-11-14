@@ -1,0 +1,803 @@
+{
+  "about": "Measured on 2026-11-14 by pairing translator attributes with the XCUITest runner's tree, node for node: 2,195 nodes over 13 states. The probe that read the translator side is recorded in the project's design notes (plan 12a's execution record), not in this repository. Nine of the states are the trees saved next to this file; the other four (sample-keyboard, sample-values, controls-values and web-editing: the keyboard up, values changed, and the web field being edited) were paired but are not saved as trees.",
+  "columns": "Translator attribute 61 (automationType) against the runner's elementType, for every node of the paired screens. elementType is the number ElementRole names the runner's role by; the runner's JSON carries only the role, so `other` is written as 1 and stands for any type ElementRole has no name for. passThrough is true where 0->1, 1->2, 2->4, else as is, already gives the runner's role; the other rows are the ones AXAttributes.elementType must add. `when` is the condition that row needs; the rules below, applied in order, give the runner's role for every one of the paired nodes.",
+  "measured": "2026-11-14 on an iPhone 18 Pro clone running iOS 27.2 (Xcode 27.2, CoreSimulator 1174.21, macOS 27.0.1): the installed xcd 0.1.0 (main 788847b) through the XCUITest runner, paired node by node with a depth-first read through -[SimDevice sendAccessibilityRequestAsync:] with AXPTranslatorRequest, client type 4 (XCTest).",
+  "screens": "Screens: the nine saved trees, plus four states that were paired but not saved: sample-keyboard (emailField focused), sample-values (switch on, emailField typed), controls-values (fields typed, stepper 1, segment L, slider dragged) and web-editing (the web search field focused).",
+  "pairedNodes": 2195,
+  "rules": [
+    {
+      "if": "automationType 2 on a node grafted from another process (a remote root's window)",
+      "elementType": 1
+    },
+    {
+      "if": "traits include TextEntry (1<<18) and SecureTextField (1<<24)",
+      "elementType": 50
+    },
+    {
+      "if": "traits include TextEntry (1<<18)",
+      "elementType": 49
+    },
+    {
+      "if": "automationType 20 and traits include Button (1<<0)",
+      "elementType": 9
+    },
+    {
+      "if": "traits include StaticText (1<<6)",
+      "elementType": 48
+    },
+    {
+      "if": "automationType 3",
+      "elementType": 7
+    },
+    {
+      "if": "automationType 14",
+      "elementType": 9
+    },
+    {
+      "if": "automationType nil or 0",
+      "elementType": 1
+    },
+    {
+      "if": "automationType 1",
+      "elementType": 2
+    },
+    {
+      "if": "automationType 2",
+      "elementType": 4
+    },
+    {
+      "if": "otherwise",
+      "elementType": "automationType as is"
+    }
+  ],
+  "rows": [
+    {
+      "automationType": 0,
+      "when": null,
+      "elementType": 1,
+      "role": "other",
+      "passThrough": true,
+      "count": 1475,
+      "screens": [
+        "controls-presented",
+        "controls-top",
+        "controls-values",
+        "home",
+        "lists",
+        "photos-alert",
+        "sample",
+        "sample-keyboard",
+        "sample-values",
+        "touch",
+        "touch-landscape-left",
+        "web",
+        "web-editing"
+      ],
+      "traitsSeen": [
+        "0x0",
+        "0x200000000",
+        "0x200001000",
+        "0x2200000000",
+        "0x2200001000",
+        "0x2200020000",
+        "0x2200030000",
+        "0x400000000800000",
+        "0x400000000800200",
+        "0x600000000"
+      ],
+      "examples": [
+        "Vertical scroll bar, 4 pages",
+        "Horizontal scroll bar, 1 page",
+        "Vertical scroll bar, 2 pages"
+      ]
+    },
+    {
+      "automationType": 0,
+      "when": "traits include TextEntry (1<<18)",
+      "elementType": 49,
+      "role": "textField",
+      "passThrough": false,
+      "count": 2,
+      "screens": [
+        "web",
+        "web-editing"
+      ],
+      "traitsSeen": [
+        "0x2200060000",
+        "0x2200260000"
+      ],
+      "examples": [
+        "Web search"
+      ]
+    },
+    {
+      "automationType": 1,
+      "when": null,
+      "elementType": 2,
+      "role": "application",
+      "passThrough": true,
+      "count": 13,
+      "screens": [
+        "controls-presented",
+        "controls-top",
+        "controls-values",
+        "home",
+        "lists",
+        "photos-alert",
+        "sample",
+        "sample-keyboard",
+        "sample-values",
+        "touch",
+        "touch-landscape-left",
+        "web",
+        "web-editing"
+      ],
+      "traitsSeen": [
+        "0x0"
+      ],
+      "examples": [
+        "SampleApp",
+        " "
+      ]
+    },
+    {
+      "automationType": 2,
+      "when": null,
+      "elementType": 4,
+      "role": "window",
+      "passThrough": true,
+      "count": 32,
+      "screens": [
+        "controls-presented",
+        "controls-top",
+        "controls-values",
+        "home",
+        "lists",
+        "photos-alert",
+        "sample",
+        "sample-keyboard",
+        "sample-values",
+        "touch",
+        "touch-landscape-left",
+        "web",
+        "web-editing"
+      ],
+      "traitsSeen": [
+        "0x0"
+      ],
+      "examples": []
+    },
+    {
+      "automationType": 2,
+      "when": "in grafted remote content",
+      "elementType": 1,
+      "role": "other",
+      "passThrough": false,
+      "count": 1,
+      "screens": [
+        "photos-alert"
+      ],
+      "traitsSeen": [
+        "0x0"
+      ],
+      "examples": []
+    },
+    {
+      "automationType": 3,
+      "when": null,
+      "elementType": 7,
+      "role": "alert",
+      "passThrough": false,
+      "count": 1,
+      "screens": [
+        "photos-alert"
+      ],
+      "traitsSeen": [
+        "0x100000200000000"
+      ],
+      "examples": [
+        "kTCCServicePhotos-staged-alert"
+      ]
+    },
+    {
+      "automationType": 9,
+      "when": null,
+      "elementType": 9,
+      "role": "button",
+      "passThrough": true,
+      "count": 137,
+      "screens": [
+        "controls-presented",
+        "controls-top",
+        "controls-values",
+        "lists",
+        "photos-alert",
+        "sample",
+        "sample-keyboard",
+        "sample-values",
+        "touch",
+        "touch-landscape-left",
+        "web",
+        "web-editing"
+      ],
+      "traitsSeen": [
+        "0x10200000001",
+        "0x200000001",
+        "0x200000009",
+        "0x200000021",
+        "0x200000101",
+        "0x210000001",
+        "0x210000009",
+        "0x220000001",
+        "0x2200020001"
+      ],
+      "examples": [
+        "signInButton",
+        "gearButton",
+        "disabledButton"
+      ]
+    },
+    {
+      "automationType": 14,
+      "when": null,
+      "elementType": 9,
+      "role": "button",
+      "passThrough": false,
+      "count": 1,
+      "screens": [
+        "controls-presented"
+      ],
+      "traitsSeen": [
+        "0x10200000001"
+      ],
+      "examples": [
+        "menuButton"
+      ]
+    },
+    {
+      "automationType": 19,
+      "when": null,
+      "elementType": 19,
+      "role": "keyboard",
+      "passThrough": true,
+      "count": 3,
+      "screens": [
+        "sample-keyboard",
+        "sample-values",
+        "web-editing"
+      ],
+      "traitsSeen": [
+        "0x200000000"
+      ],
+      "examples": []
+    },
+    {
+      "automationType": 20,
+      "when": null,
+      "elementType": 20,
+      "role": "key",
+      "passThrough": true,
+      "count": 105,
+      "screens": [
+        "sample-keyboard",
+        "sample-values",
+        "web-editing"
+      ],
+      "traitsSeen": [
+        "0x200000030",
+        "0x240000030"
+      ],
+      "examples": [
+        "Padding-Left",
+        "Q",
+        "W"
+      ]
+    },
+    {
+      "automationType": 20,
+      "when": "traits include Button (1<<0)",
+      "elementType": 9,
+      "role": "button",
+      "passThrough": false,
+      "count": 6,
+      "screens": [
+        "sample-keyboard",
+        "sample-values",
+        "web-editing"
+      ],
+      "traitsSeen": [
+        "0x200000031",
+        "0x200000039"
+      ],
+      "examples": [
+        "shift",
+        "Return"
+      ]
+    },
+    {
+      "automationType": 21,
+      "when": null,
+      "elementType": 21,
+      "role": "navigationBar",
+      "passThrough": true,
+      "count": 4,
+      "screens": [
+        "controls-presented",
+        "controls-top",
+        "controls-values",
+        "lists"
+      ],
+      "traitsSeen": [
+        "0x200000000"
+      ],
+      "examples": [
+        "Controls",
+        "Lists"
+      ]
+    },
+    {
+      "automationType": 22,
+      "when": null,
+      "elementType": 22,
+      "role": "tabBar",
+      "passThrough": true,
+      "count": 12,
+      "screens": [
+        "controls-presented",
+        "controls-top",
+        "controls-values",
+        "lists",
+        "photos-alert",
+        "sample",
+        "sample-keyboard",
+        "sample-values",
+        "touch",
+        "touch-landscape-left",
+        "web",
+        "web-editing"
+      ],
+      "traitsSeen": [
+        "0x200000000"
+      ],
+      "examples": [
+        "Tab Bar"
+      ]
+    },
+    {
+      "automationType": 24,
+      "when": null,
+      "elementType": 24,
+      "role": "toolbar",
+      "passThrough": true,
+      "count": 5,
+      "screens": [
+        "controls-presented",
+        "controls-top",
+        "controls-values",
+        "lists",
+        "web-editing"
+      ],
+      "traitsSeen": [
+        "0x200000000"
+      ],
+      "examples": [
+        "Toolbar"
+      ]
+    },
+    {
+      "automationType": 25,
+      "when": null,
+      "elementType": 25,
+      "role": "statusBar",
+      "passThrough": true,
+      "count": 1,
+      "screens": [
+        "home"
+      ],
+      "traitsSeen": [
+        "0x0"
+      ],
+      "examples": []
+    },
+    {
+      "automationType": 32,
+      "when": null,
+      "elementType": 32,
+      "role": "collectionView",
+      "passThrough": true,
+      "count": 8,
+      "screens": [
+        "controls-presented",
+        "controls-top",
+        "controls-values",
+        "lists",
+        "photos-alert",
+        "sample",
+        "sample-keyboard",
+        "sample-values"
+      ],
+      "traitsSeen": [
+        "0x200000000"
+      ],
+      "examples": [
+        "bigList"
+      ]
+    },
+    {
+      "automationType": 33,
+      "when": null,
+      "elementType": 33,
+      "role": "slider",
+      "passThrough": true,
+      "count": 2,
+      "screens": [
+        "controls-top",
+        "controls-values"
+      ],
+      "traitsSeen": [
+        "0x200001000"
+      ],
+      "examples": [
+        "levelSlider"
+      ]
+    },
+    {
+      "automationType": 34,
+      "when": null,
+      "elementType": 34,
+      "role": "pageIndicator",
+      "passThrough": true,
+      "count": 1,
+      "screens": [
+        "home"
+      ],
+      "traitsSeen": [
+        "0x200001000"
+      ],
+      "examples": [
+        "Page control"
+      ]
+    },
+    {
+      "automationType": 37,
+      "when": null,
+      "elementType": 37,
+      "role": "segmentedControl",
+      "passThrough": true,
+      "count": 3,
+      "screens": [
+        "controls-presented",
+        "controls-top",
+        "controls-values"
+      ],
+      "traitsSeen": [
+        "0x200000000"
+      ],
+      "examples": [
+        "sizeSegments"
+      ]
+    },
+    {
+      "automationType": 40,
+      "when": null,
+      "elementType": 40,
+      "role": "switch",
+      "passThrough": true,
+      "count": 8,
+      "screens": [
+        "photos-alert",
+        "sample",
+        "sample-keyboard",
+        "sample-values"
+      ],
+      "traitsSeen": [
+        "0x20000200000001"
+      ],
+      "examples": [
+        "rememberMe"
+      ]
+    },
+    {
+      "automationType": 42,
+      "when": null,
+      "elementType": 42,
+      "role": "link",
+      "passThrough": true,
+      "count": 2,
+      "screens": [
+        "web",
+        "web-editing"
+      ],
+      "traitsSeen": [
+        "0x2200020002"
+      ],
+      "examples": [
+        "A web link"
+      ]
+    },
+    {
+      "automationType": 42,
+      "when": "traits include StaticText (1<<6)",
+      "elementType": 48,
+      "role": "text",
+      "passThrough": false,
+      "count": 2,
+      "screens": [
+        "web",
+        "web-editing"
+      ],
+      "traitsSeen": [
+        "0x2200020042"
+      ],
+      "examples": [
+        "A web link"
+      ]
+    },
+    {
+      "automationType": 43,
+      "when": null,
+      "elementType": 43,
+      "role": "image",
+      "passThrough": true,
+      "count": 80,
+      "screens": [
+        "controls-presented",
+        "controls-top",
+        "controls-values",
+        "home",
+        "lists",
+        "photos-alert",
+        "sample",
+        "sample-keyboard",
+        "sample-values",
+        "touch",
+        "touch-landscape-left",
+        "web",
+        "web-editing"
+      ],
+      "traitsSeen": [
+        "0x200000004",
+        "0x4"
+      ],
+      "examples": [
+        "house.fill",
+        "slider.horizontal.3",
+        "hand.tap.fill"
+      ]
+    },
+    {
+      "automationType": 44,
+      "when": null,
+      "elementType": 44,
+      "role": "icon",
+      "passThrough": true,
+      "count": 25,
+      "screens": [
+        "home"
+      ],
+      "traitsSeen": [
+        "0x0",
+        "0x200400200",
+        "0x400000"
+      ],
+      "examples": [
+        "Maps",
+        "Calendar",
+        "Photos"
+      ]
+    },
+    {
+      "automationType": 46,
+      "when": null,
+      "elementType": 46,
+      "role": "scrollView",
+      "passThrough": true,
+      "count": 6,
+      "screens": [
+        "lists",
+        "photos-alert",
+        "sample-keyboard",
+        "sample-values",
+        "web-editing"
+      ],
+      "traitsSeen": [
+        "0x200000000"
+      ],
+      "examples": [
+        "carousel"
+      ]
+    },
+    {
+      "automationType": 48,
+      "when": null,
+      "elementType": 48,
+      "role": "text",
+      "passThrough": true,
+      "count": 129,
+      "screens": [
+        "controls-presented",
+        "controls-top",
+        "controls-values",
+        "home",
+        "lists",
+        "photos-alert",
+        "sample",
+        "sample-keyboard",
+        "sample-values",
+        "touch",
+        "touch-landscape-left",
+        "web",
+        "web-editing"
+      ],
+      "traitsSeen": [
+        "0x200000040",
+        "0x200010000",
+        "0x200010040",
+        "0x2200020040",
+        "0x2200030040",
+        "0x400000000800240"
+      ],
+      "examples": [
+        "SampleApp",
+        "Remember me",
+        "tapCount"
+      ]
+    },
+    {
+      "automationType": 49,
+      "when": "traits include TextEntry (1<<18)",
+      "elementType": 49,
+      "role": "textField",
+      "passThrough": true,
+      "count": 6,
+      "screens": [
+        "controls-top",
+        "controls-values",
+        "photos-alert",
+        "sample",
+        "sample-keyboard",
+        "sample-values"
+      ],
+      "traitsSeen": [
+        "0x2200040000",
+        "0x2200240000"
+      ],
+      "examples": [
+        "emailField",
+        "nameField"
+      ]
+    },
+    {
+      "automationType": 50,
+      "when": "traits include TextEntry (1<<18) and SecureTextField (1<<24)",
+      "elementType": 50,
+      "role": "secureTextField",
+      "passThrough": true,
+      "count": 2,
+      "screens": [
+        "controls-top",
+        "controls-values"
+      ],
+      "traitsSeen": [
+        "0x2201040000"
+      ],
+      "examples": [
+        "secretField"
+      ]
+    },
+    {
+      "automationType": 51,
+      "when": null,
+      "elementType": 51,
+      "role": "datePicker",
+      "passThrough": true,
+      "count": 3,
+      "screens": [
+        "controls-presented",
+        "controls-top",
+        "controls-values"
+      ],
+      "traitsSeen": [
+        "0x200000000"
+      ],
+      "examples": [
+        "whenDate"
+      ]
+    },
+    {
+      "automationType": 52,
+      "when": "traits include TextEntry (1<<18)",
+      "elementType": 49,
+      "role": "textField",
+      "passThrough": false,
+      "count": 2,
+      "screens": [
+        "controls-top",
+        "controls-values"
+      ],
+      "traitsSeen": [
+        "0x2200040000"
+      ],
+      "examples": [
+        "notesField"
+      ]
+    },
+    {
+      "automationType": 58,
+      "when": null,
+      "elementType": 58,
+      "role": "webView",
+      "passThrough": true,
+      "count": 6,
+      "screens": [
+        "web",
+        "web-editing"
+      ],
+      "traitsSeen": [
+        "0x200000000",
+        "0x2200000000"
+      ],
+      "examples": [
+        "webArea"
+      ]
+    },
+    {
+      "automationType": 75,
+      "when": null,
+      "elementType": 75,
+      "role": "cell",
+      "passThrough": true,
+      "count": 107,
+      "screens": [
+        "controls-presented",
+        "controls-top",
+        "controls-values",
+        "lists",
+        "photos-alert",
+        "sample",
+        "sample-keyboard",
+        "sample-values"
+      ],
+      "traitsSeen": [
+        "0x2200000000",
+        "0x2200010000"
+      ],
+      "examples": []
+    },
+    {
+      "automationType": 79,
+      "when": null,
+      "elementType": 79,
+      "role": "stepper",
+      "passThrough": true,
+      "count": 3,
+      "screens": [
+        "controls-presented",
+        "controls-top",
+        "controls-values"
+      ],
+      "traitsSeen": [
+        "0x200001000"
+      ],
+      "examples": [
+        "countStepper"
+      ]
+    },
+    {
+      "automationType": 83,
+      "when": null,
+      "elementType": 1,
+      "role": "other",
+      "passThrough": true,
+      "count": 2,
+      "screens": [
+        "web",
+        "web-editing"
+      ],
+      "traitsSeen": [
+        "0x0"
+      ],
+      "examples": []
+    }
+  ]
+}

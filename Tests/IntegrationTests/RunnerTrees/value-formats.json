@@ -1,0 +1,834 @@
+{
+  "about": "Measured on 2026-11-14 by pairing translator attributes with the XCUITest runner's tree, node for node: 2,195 nodes over 13 states. The probe that read the translator side is recorded in the project's design notes (plan 12a's execution record), not in this repository. Nine of the states are the trees saved next to this file; the other four (sample-keyboard, sample-values, controls-values and web-editing: the keyboard up, values changed, and the web field being edited) were paired but are not saved as trees.",
+  "columns": "Attribute 53 (value) as the translator returns it, its kind and raw value, next to the runner's value for the same node, for each control of the probe screens and the states measured. attribute53 and attribute42 are null when the answer had no such key; runnerValue and runnerPlaceholder are null when the runner's JSON has no such key. The runner's value is after xcd's TreeWalk, which turns a value equal to the placeholder into \"\". The rules are what AXAttributes.valueText must do. The Calendar icon's date is written as <date>, as the saved trees write it.",
+  "measured": "2026-11-14 on an iPhone 18 Pro clone running iOS 27.2 (Xcode 27.2, CoreSimulator 1174.21, macOS 27.0.1): the installed xcd 0.1.0 (main 788847b) through the XCUITest runner, paired node by node with a depth-first read through -[SimDevice sendAccessibilityRequestAsync:] with AXPTranslatorRequest, client type 4 (XCTest).",
+  "screens": "Screens: the nine saved trees, plus four states that were paired but not saved: sample-keyboard (emailField focused), sample-values (switch on, emailField typed), controls-values (fields typed, stepper 1, segment L, slider dragged) and web-editing (the web search field focused).",
+  "rules": [
+    {
+      "raw": "nil",
+      "gives": "nil"
+    },
+    {
+      "raw": "a String, on web content (traits include 1<<17)",
+      "gives": "the string as is (TreeWalk then turns one equal to the placeholder into \"\")"
+    },
+    {
+      "raw": "a String equal to attribute 42 on a native text field or secure text field (traits include 1<<18, not 1<<17)",
+      "gives": "nil (the field is empty; the translator answers with its placeholder)"
+    },
+    {
+      "raw": "any other String",
+      "gives": "the string as is (a switch's \"0\" and \"1\" are strings)"
+    },
+    {
+      "raw": "an NSNumber (objCType f) on a slider",
+      "gives": "round(value * 100) followed by \"%\"; 0.27062 is 27%, 0.33729 is 34%"
+    },
+    {
+      "raw": "an NSNumber (objCType q, 0 or 1) on a button whose traits include TabButton (1<<28)",
+      "gives": "nil"
+    },
+    {
+      "raw": "an NSNumber (objCType q, 0 or 1) on any other button (a segment)",
+      "gives": "\"\""
+    }
+  ],
+  "rows": [
+    {
+      "control": "emailField",
+      "role": "textField",
+      "attribute53": {
+        "kind": "string",
+        "value": "Email"
+      },
+      "attribute42": {
+        "kind": "string",
+        "value": "Email"
+      },
+      "runnerValue": null,
+      "runnerPlaceholder": "Email",
+      "traits": "0x2200040000",
+      "screen": "sample"
+    },
+    {
+      "control": "rememberMe",
+      "role": "switch",
+      "attribute53": {
+        "kind": "string",
+        "value": "0"
+      },
+      "attribute42": null,
+      "runnerValue": "0",
+      "runnerPlaceholder": null,
+      "traits": "0x20000200000001",
+      "screen": "sample"
+    },
+    {
+      "control": "(inner switch of rememberMe)",
+      "role": "switch",
+      "attribute53": {
+        "kind": "string",
+        "value": "0"
+      },
+      "attribute42": null,
+      "runnerValue": "0",
+      "runnerPlaceholder": null,
+      "traits": "0x20000200000001",
+      "screen": "sample"
+    },
+    {
+      "control": "Vertical scroll bar, 4 pages",
+      "role": "other",
+      "attribute53": {
+        "kind": "string",
+        "value": "0%"
+      },
+      "attribute42": null,
+      "runnerValue": "0%",
+      "runnerPlaceholder": null,
+      "traits": "0x200001000",
+      "screen": "sample"
+    },
+    {
+      "control": "Sample",
+      "role": "button",
+      "attribute53": {
+        "class": "__NSCFNumber",
+        "kind": "number",
+        "objCType": "q",
+        "value": 1
+      },
+      "attribute42": null,
+      "runnerValue": null,
+      "runnerPlaceholder": null,
+      "traits": "0x210000009",
+      "screen": "sample"
+    },
+    {
+      "control": "Controls",
+      "role": "button",
+      "attribute53": {
+        "class": "__NSCFNumber",
+        "kind": "number",
+        "objCType": "q",
+        "value": 0
+      },
+      "attribute42": null,
+      "runnerValue": null,
+      "runnerPlaceholder": null,
+      "traits": "0x210000001",
+      "screen": "sample"
+    },
+    {
+      "control": "nameField",
+      "role": "textField",
+      "attribute53": {
+        "kind": "string",
+        "value": "Name"
+      },
+      "attribute42": {
+        "kind": "string",
+        "value": "Name"
+      },
+      "runnerValue": null,
+      "runnerPlaceholder": "Name",
+      "traits": "0x2200040000",
+      "screen": "controls-top"
+    },
+    {
+      "control": "secretField",
+      "role": "secureTextField",
+      "attribute53": {
+        "kind": "string",
+        "value": "Password"
+      },
+      "attribute42": {
+        "kind": "string",
+        "value": "Password"
+      },
+      "runnerValue": null,
+      "runnerPlaceholder": "Password",
+      "traits": "0x2201040000",
+      "screen": "controls-top"
+    },
+    {
+      "control": "notesField",
+      "role": "textField",
+      "attribute53": {
+        "kind": "string",
+        "value": "Notes"
+      },
+      "attribute42": {
+        "kind": "string",
+        "value": "Notes"
+      },
+      "runnerValue": null,
+      "runnerPlaceholder": "Notes",
+      "traits": "0x2200040000",
+      "screen": "controls-top"
+    },
+    {
+      "control": "levelSlider",
+      "role": "slider",
+      "attribute53": {
+        "class": "__NSCFNumber",
+        "kind": "number",
+        "objCType": "f",
+        "value": 0.5
+      },
+      "attribute42": null,
+      "runnerValue": "50%",
+      "runnerPlaceholder": null,
+      "traits": "0x200001000",
+      "screen": "controls-top"
+    },
+    {
+      "control": "countStepper",
+      "role": "stepper",
+      "attribute53": {
+        "kind": "string",
+        "value": "0"
+      },
+      "attribute42": null,
+      "runnerValue": "0",
+      "runnerPlaceholder": null,
+      "traits": "0x200001000",
+      "screen": "controls-top"
+    },
+    {
+      "control": "countStepper-Decrement",
+      "role": "button",
+      "attribute53": {
+        "kind": "string",
+        "value": "0"
+      },
+      "attribute42": null,
+      "runnerValue": "0",
+      "runnerPlaceholder": null,
+      "traits": "0x200000001",
+      "screen": "controls-top"
+    },
+    {
+      "control": "countStepper-Increment",
+      "role": "button",
+      "attribute53": {
+        "kind": "string",
+        "value": "0"
+      },
+      "attribute42": null,
+      "runnerValue": "0",
+      "runnerPlaceholder": null,
+      "traits": "0x200000001",
+      "screen": "controls-top"
+    },
+    {
+      "control": "sizeSegments",
+      "role": "segmentedControl",
+      "attribute53": null,
+      "attribute42": null,
+      "runnerValue": null,
+      "runnerPlaceholder": null,
+      "traits": "0x200000000",
+      "screen": "controls-top"
+    },
+    {
+      "control": "S",
+      "role": "button",
+      "attribute53": {
+        "class": "__NSCFNumber",
+        "kind": "number",
+        "objCType": "q",
+        "value": 0
+      },
+      "attribute42": null,
+      "runnerValue": "",
+      "runnerPlaceholder": null,
+      "traits": "0x200000001",
+      "screen": "controls-top"
+    },
+    {
+      "control": "M",
+      "role": "button",
+      "attribute53": {
+        "class": "__NSCFNumber",
+        "kind": "number",
+        "objCType": "q",
+        "value": 1
+      },
+      "attribute42": null,
+      "runnerValue": "",
+      "runnerPlaceholder": null,
+      "traits": "0x200000009",
+      "screen": "controls-top"
+    },
+    {
+      "control": "L",
+      "role": "button",
+      "attribute53": {
+        "class": "__NSCFNumber",
+        "kind": "number",
+        "objCType": "q",
+        "value": 0
+      },
+      "attribute42": null,
+      "runnerValue": "",
+      "runnerPlaceholder": null,
+      "traits": "0x200000001",
+      "screen": "controls-top"
+    },
+    {
+      "control": "flavorMenu",
+      "role": "button",
+      "attribute53": null,
+      "attribute42": null,
+      "runnerValue": null,
+      "runnerPlaceholder": null,
+      "traits": "0x10200000001",
+      "screen": "controls-top"
+    },
+    {
+      "control": "whenDate",
+      "role": "datePicker",
+      "attribute53": null,
+      "attribute42": null,
+      "runnerValue": null,
+      "runnerPlaceholder": null,
+      "traits": "0x200000000",
+      "screen": "controls-top"
+    },
+    {
+      "control": "Date Picker",
+      "role": "button",
+      "attribute53": {
+        "kind": "string",
+        "value": "Nov 14, 2023"
+      },
+      "attribute42": null,
+      "runnerValue": "Nov 14, 2023",
+      "runnerPlaceholder": null,
+      "traits": "0x200000001",
+      "screen": "controls-top"
+    },
+    {
+      "control": "Sample",
+      "role": "button",
+      "attribute53": {
+        "class": "__NSCFNumber",
+        "kind": "number",
+        "objCType": "q",
+        "value": 0
+      },
+      "attribute42": null,
+      "runnerValue": null,
+      "runnerPlaceholder": null,
+      "traits": "0x210000001",
+      "screen": "controls-top"
+    },
+    {
+      "control": "Controls",
+      "role": "button",
+      "attribute53": {
+        "class": "__NSCFNumber",
+        "kind": "number",
+        "objCType": "q",
+        "value": 1
+      },
+      "attribute42": null,
+      "runnerValue": null,
+      "runnerPlaceholder": null,
+      "traits": "0x210000009",
+      "screen": "controls-top"
+    },
+    {
+      "control": "showAlert",
+      "role": "button",
+      "attribute53": null,
+      "attribute42": null,
+      "runnerValue": null,
+      "runnerPlaceholder": null,
+      "traits": "0x200000001",
+      "screen": "controls-presented"
+    },
+    {
+      "control": "menuButton",
+      "role": "button",
+      "attribute53": null,
+      "attribute42": null,
+      "runnerValue": null,
+      "runnerPlaceholder": null,
+      "traits": "0x10200000001",
+      "screen": "controls-presented"
+    },
+    {
+      "control": "pushDetail",
+      "role": "button",
+      "attribute53": null,
+      "attribute42": null,
+      "runnerValue": null,
+      "runnerPlaceholder": null,
+      "traits": "0x200000001",
+      "screen": "controls-presented"
+    },
+    {
+      "control": "Vertical scroll bar, 2 pages",
+      "role": "other",
+      "attribute53": {
+        "kind": "string",
+        "value": "100%"
+      },
+      "attribute42": null,
+      "runnerValue": "100%",
+      "runnerPlaceholder": null,
+      "traits": "0x200001000",
+      "screen": "controls-presented"
+    },
+    {
+      "control": "Web heading",
+      "role": "other",
+      "attribute53": {
+        "kind": "string",
+        "value": "1"
+      },
+      "attribute42": {
+        "kind": "string",
+        "value": ""
+      },
+      "runnerValue": "1",
+      "runnerPlaceholder": "",
+      "traits": "0x2200030000",
+      "screen": "web"
+    },
+    {
+      "control": "Web heading",
+      "role": "text",
+      "attribute53": {
+        "kind": "string",
+        "value": "Web heading"
+      },
+      "attribute42": {
+        "kind": "string",
+        "value": ""
+      },
+      "runnerValue": "Web heading",
+      "runnerPlaceholder": "",
+      "traits": "0x2200030040",
+      "screen": "web"
+    },
+    {
+      "control": "Web search",
+      "role": "textField",
+      "attribute53": {
+        "kind": "string",
+        "value": "Search the web"
+      },
+      "attribute42": {
+        "kind": "string",
+        "value": "Search the web"
+      },
+      "runnerValue": "",
+      "runnerPlaceholder": "Search the web",
+      "traits": "0x2200060000",
+      "screen": "web"
+    },
+    {
+      "control": "Web button",
+      "role": "button",
+      "attribute53": {
+        "kind": "string",
+        "value": ""
+      },
+      "attribute42": {
+        "kind": "string",
+        "value": ""
+      },
+      "runnerValue": "",
+      "runnerPlaceholder": "",
+      "traits": "0x2200020001",
+      "screen": "web"
+    },
+    {
+      "control": "A web link",
+      "role": "link",
+      "attribute53": {
+        "kind": "string",
+        "value": ""
+      },
+      "attribute42": {
+        "kind": "string",
+        "value": ""
+      },
+      "runnerValue": "",
+      "runnerPlaceholder": "",
+      "traits": "0x2200020002",
+      "screen": "web"
+    },
+    {
+      "control": "A web link",
+      "role": "text",
+      "attribute53": {
+        "kind": "string",
+        "value": "A web link"
+      },
+      "attribute42": {
+        "kind": "string",
+        "value": ""
+      },
+      "runnerValue": "A web link",
+      "runnerPlaceholder": "",
+      "traits": "0x2200020042",
+      "screen": "web"
+    },
+    {
+      "control": "Calendar",
+      "role": "icon",
+      "attribute53": null,
+      "attribute42": null,
+      "runnerValue": null,
+      "runnerPlaceholder": null,
+      "traits": "0x0",
+      "screen": "home"
+    },
+    {
+      "control": "Calendar",
+      "role": "icon",
+      "attribute53": {
+        "kind": "string",
+        "value": "<date>"
+      },
+      "attribute42": null,
+      "runnerValue": "<date>",
+      "runnerPlaceholder": null,
+      "traits": "0x400000",
+      "screen": "home"
+    },
+    {
+      "control": "emailField",
+      "role": "textField",
+      "attribute53": {
+        "kind": "string",
+        "value": "Email"
+      },
+      "attribute42": {
+        "kind": "string",
+        "value": "Email"
+      },
+      "runnerValue": null,
+      "runnerPlaceholder": "Email",
+      "traits": "0x2200240000",
+      "screen": "sample-keyboard"
+    },
+    {
+      "control": "house",
+      "role": "button",
+      "attribute53": {
+        "class": "__NSCFNumber",
+        "kind": "number",
+        "objCType": "q",
+        "value": 1
+      },
+      "attribute42": null,
+      "runnerValue": null,
+      "runnerPlaceholder": null,
+      "traits": "0x210000009",
+      "screen": "sample-keyboard"
+    },
+    {
+      "control": "slider.horizontal.3",
+      "role": "button",
+      "attribute53": {
+        "class": "__NSCFNumber",
+        "kind": "number",
+        "objCType": "q",
+        "value": 0
+      },
+      "attribute42": null,
+      "runnerValue": null,
+      "runnerPlaceholder": null,
+      "traits": "0x210000001",
+      "screen": "sample-keyboard"
+    },
+    {
+      "control": "emailField",
+      "role": "textField",
+      "attribute53": {
+        "kind": "string",
+        "value": "a@b.co"
+      },
+      "attribute42": {
+        "kind": "string",
+        "value": "Email"
+      },
+      "runnerValue": "a@b.co",
+      "runnerPlaceholder": "Email",
+      "traits": "0x2200240000",
+      "screen": "sample-values"
+    },
+    {
+      "control": "rememberMe",
+      "role": "switch",
+      "attribute53": {
+        "kind": "string",
+        "value": "1"
+      },
+      "attribute42": null,
+      "runnerValue": "1",
+      "runnerPlaceholder": null,
+      "traits": "0x20000200000001",
+      "screen": "sample-values"
+    },
+    {
+      "control": "(inner switch of rememberMe)",
+      "role": "switch",
+      "attribute53": {
+        "kind": "string",
+        "value": "1"
+      },
+      "attribute42": null,
+      "runnerValue": "1",
+      "runnerPlaceholder": null,
+      "traits": "0x20000200000001",
+      "screen": "sample-values"
+    },
+    {
+      "control": "nameField",
+      "role": "textField",
+      "attribute53": {
+        "kind": "string",
+        "value": "Ann"
+      },
+      "attribute42": {
+        "kind": "string",
+        "value": "Name"
+      },
+      "runnerValue": "Ann",
+      "runnerPlaceholder": "Name",
+      "traits": "0x2200040000",
+      "screen": "controls-values"
+    },
+    {
+      "control": "secretField",
+      "role": "secureTextField",
+      "attribute53": {
+        "kind": "string",
+        "value": "••••"
+      },
+      "attribute42": {
+        "kind": "string",
+        "value": "Password"
+      },
+      "runnerValue": "••••",
+      "runnerPlaceholder": "Password",
+      "traits": "0x2201040000",
+      "screen": "controls-values"
+    },
+    {
+      "control": "notesField",
+      "role": "textField",
+      "attribute53": {
+        "kind": "string",
+        "value": "two words"
+      },
+      "attribute42": null,
+      "runnerValue": "two words",
+      "runnerPlaceholder": null,
+      "traits": "0x2200040000",
+      "screen": "controls-values"
+    },
+    {
+      "control": "Horizontal scroll bar, 1 page",
+      "role": "other",
+      "attribute53": {
+        "kind": "string",
+        "value": "0%"
+      },
+      "attribute42": null,
+      "runnerValue": "0%",
+      "runnerPlaceholder": null,
+      "traits": "0x2200001000",
+      "screen": "controls-values"
+    },
+    {
+      "control": "levelSlider",
+      "role": "slider",
+      "attribute53": {
+        "class": "__NSCFNumber",
+        "kind": "number",
+        "objCType": "f",
+        "value": 0.27062222361564636
+      },
+      "attribute42": null,
+      "runnerValue": "27%",
+      "runnerPlaceholder": null,
+      "traits": "0x200001000",
+      "screen": "controls-values"
+    },
+    {
+      "control": "countStepper",
+      "role": "stepper",
+      "attribute53": {
+        "kind": "string",
+        "value": "1"
+      },
+      "attribute42": null,
+      "runnerValue": "1",
+      "runnerPlaceholder": null,
+      "traits": "0x200001000",
+      "screen": "controls-values"
+    },
+    {
+      "control": "countStepper-Decrement",
+      "role": "button",
+      "attribute53": {
+        "kind": "string",
+        "value": "1"
+      },
+      "attribute42": null,
+      "runnerValue": "1",
+      "runnerPlaceholder": null,
+      "traits": "0x200000001",
+      "screen": "controls-values"
+    },
+    {
+      "control": "countStepper-Increment",
+      "role": "button",
+      "attribute53": {
+        "kind": "string",
+        "value": "1"
+      },
+      "attribute42": null,
+      "runnerValue": "1",
+      "runnerPlaceholder": null,
+      "traits": "0x200000001",
+      "screen": "controls-values"
+    },
+    {
+      "control": "M",
+      "role": "button",
+      "attribute53": {
+        "class": "__NSCFNumber",
+        "kind": "number",
+        "objCType": "q",
+        "value": 0
+      },
+      "attribute42": null,
+      "runnerValue": "",
+      "runnerPlaceholder": null,
+      "traits": "0x200000001",
+      "screen": "controls-values"
+    },
+    {
+      "control": "L",
+      "role": "button",
+      "attribute53": {
+        "class": "__NSCFNumber",
+        "kind": "number",
+        "objCType": "q",
+        "value": 1
+      },
+      "attribute42": null,
+      "runnerValue": "",
+      "runnerPlaceholder": null,
+      "traits": "0x200000009",
+      "screen": "controls-values"
+    },
+    {
+      "control": "house",
+      "role": "button",
+      "attribute53": {
+        "class": "__NSCFNumber",
+        "kind": "number",
+        "objCType": "q",
+        "value": 0
+      },
+      "attribute42": null,
+      "runnerValue": null,
+      "runnerPlaceholder": null,
+      "traits": "0x210000001",
+      "screen": "controls-values"
+    },
+    {
+      "control": "slider.horizontal.3",
+      "role": "button",
+      "attribute53": {
+        "class": "__NSCFNumber",
+        "kind": "number",
+        "objCType": "q",
+        "value": 1
+      },
+      "attribute42": null,
+      "runnerValue": null,
+      "runnerPlaceholder": null,
+      "traits": "0x210000009",
+      "screen": "controls-values"
+    },
+    {
+      "control": "Web search",
+      "role": "textField",
+      "attribute53": {
+        "kind": "string",
+        "value": "Search the web"
+      },
+      "attribute42": {
+        "kind": "string",
+        "value": "Search the web"
+      },
+      "runnerValue": "",
+      "runnerPlaceholder": "Search the web",
+      "traits": "0x2200260000",
+      "screen": "web-editing"
+    },
+    {
+      "control": "Vertical scroll bar, 2 pages",
+      "role": "other",
+      "attribute53": {
+        "kind": "string",
+        "value": "8%"
+      },
+      "attribute42": null,
+      "runnerValue": "8%",
+      "runnerPlaceholder": null,
+      "traits": "0x200001000",
+      "screen": "web-editing"
+    },
+    {
+      "control": "kTCCServicePhotos-deny-button",
+      "role": "button",
+      "attribute53": null,
+      "attribute42": null,
+      "runnerValue": null,
+      "runnerPlaceholder": null,
+      "traits": "0x200000001",
+      "screen": "photos-alert"
+    },
+    {
+      "control": "levelSlider",
+      "role": "slider",
+      "attribute53": {
+        "class": "__NSCFNumber",
+        "kind": "number",
+        "objCType": "f",
+        "value": 0.33728888630867004
+      },
+      "attribute42": null,
+      "runnerValue": "34%",
+      "runnerPlaceholder": null,
+      "traits": "0x200001000",
+      "screen": "controls-values, slider dragged again (read one after the other, not paired)"
+    },
+    {
+      "control": "levelSlider",
+      "role": "slider",
+      "attribute53": {
+        "class": "__NSCFNumber",
+        "kind": "number",
+        "objCType": "f",
+        "value": 0.42213737964630127
+      },
+      "attribute42": null,
+      "runnerValue": "42%",
+      "runnerPlaceholder": null,
+      "traits": "0x200001000",
+      "screen": "controls-values, slider dragged again (read one after the other, not paired)"
+    }
+  ]
+}
