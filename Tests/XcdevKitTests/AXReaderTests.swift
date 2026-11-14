@@ -165,6 +165,53 @@ import XcdevTestSupport
         #expect(try reader.application(pid: 11) == nil)
     }
 
+    /// A web view with no children, and the page another process holds for it: a root (type 0) over a heading and a
+    /// field that is being edited.
+    func webFixture() -> (app: FakeAXElement, page: FakeAXElement) {
+        let editing = FakeAXElement(pid: 20, values: [61: 0, 33: "Web field", 77: UInt64(0x2200260000), 28: true])
+        let idle = FakeAXElement(pid: 20, values: [61: 0, 33: "Web idle", 77: UInt64(0x2200060000), 28: true])
+        let heading = FakeAXElement(pid: 20, values: [61: 2, 33: "Web heading", 28: true])
+        let page = FakeAXElement(pid: 20, values: [61: 83, 33: "page"], children: [heading, editing, idle])
+        let web = element("web", type: 58)
+        web.values[21] = NSValue(rect: CGRect(x: 0, y: 100, width: 402, height: 600))
+        return (element("app", children: [web]), page)
+    }
+
+    @Test func aWebViewsPageIsJoinedUnderIt() throws {
+        let (app, page) = webFixture()
+        var asked: [ScreenRect] = []
+        let node = try AXReader(channel: channel).read(app, attributes: AXAttributes.full) { frame in
+            asked.append(frame)
+            return page
+        }
+        #expect(asked == [ScreenRect(x: 0, y: 100, w: 402, h: 600)])
+        let joined = node.children[0].children
+        #expect(joined.map(\.label) == ["page"] && joined[0].elementType == 1)
+        #expect(joined[0].children.map(\.label) == ["Web heading", "Web field", "Web idle"])
+    }
+
+    @Test func everyNodeOfJoinedContentIsGrafted() throws {
+        let (app, page) = webFixture()
+        let node = try AXReader(channel: channel).read(app, attributes: AXAttributes.full) { _ in page }
+        let leaves = node.children[0].children[0].children
+        // Type 2 reads as other in grafted content, and focus is the editing bit, not attribute 28.
+        #expect(leaves.map(\.elementType) == [1, 49, 49])
+        #expect(leaves.map(\.focused) == [false, true, false])
+        // Nodes of the app itself keep attribute 28.
+        #expect(node.focused == nil && node.children[0].focused == nil)
+    }
+
+    @Test func aWebViewWithChildrenOrWithoutAPageIsLeftAlone() throws {
+        let (app, page) = webFixture()
+        let withChild = element("web", type: 58, children: [element("own")])
+        let kept = try AXReader(channel: channel).read(element("app", children: [withChild]),
+                                                       attributes: AXAttributes.full) { _ in page }
+        #expect(kept.children[0].children.map(\.label) == ["own"])
+        let declined = try AXReader(channel: channel).read(app, attributes: AXAttributes.full) { _ in nil }
+        #expect(declined.children[0].children.isEmpty)
+        #expect(try AXReader(channel: channel).read(app, attributes: AXAttributes.full).children[0].children.isEmpty)
+    }
+
     @Test func noFrontmostApplicationIsNil() throws {
         #expect(try AXReader(channel: channel).frontmost() == nil)
     }

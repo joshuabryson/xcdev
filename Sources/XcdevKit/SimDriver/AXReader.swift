@@ -68,17 +68,24 @@ final class AXReader {
         let slot: Int
         let handle: any AXElementHandle
         let ancestors: Set<AnyHashable>
+        /// Whether the element is part of another process's window the tree took in.
+        let grafted: Bool
     }
 
     /// The tree below `root`, read a level at a time. An element listed among its own ancestors is not read again; one
     /// listed in two places is read at both. An element that does not answer is a node of type `other`, so one silent
-    /// element never fails a read. `grafted` says the root came from another process's window. The read throws once
-    /// its 10 s are spent.
+    /// element never fails a read. `grafted` says the root came from another process's window, as do all below it. The
+    /// read throws once its 10 s are spent.
     func read(_ root: any AXElementHandle, attributes wanted: [Int], grafted: Bool = false) throws -> SnapshotNode {
+        try readTree(root, attributes: wanted, grafted: grafted) { _ in nil }
+    }
+
+    /// `read`, where a web view with no children of its own takes the root `remote` names for its frame as its child.
+    func readTree(_ root: any AXElementHandle, attributes wanted: [Int], grafted: Bool,
+                  remote: (ScreenRect) -> (any AXElementHandle)?) throws -> SnapshotNode {
         let started = clock()
         var tree = Tree(nodes: [Self.silent], childSlots: [[]])
-        var level = [Pending(slot: 0, handle: root, ancestors: [root.identity])]
-        var rootGrafted = grafted
+        var level = [Pending(slot: 0, handle: root, ancestors: [root.identity], grafted: grafted)]
         while !level.isEmpty {
             let remaining = Self.readBudget - (clock() - started)
             guard remaining > 0 else { throw Self.timedOut }
@@ -86,8 +93,7 @@ final class AXReader {
             let requests = level.map { AXRequest(kind: .attributes, element: $0.handle, parameters: parameters) }
             let answers = channel.sendAll(requests, timeout: min(Self.requestTimeout, remaining))
             guard Self.readBudget - (clock() - started) > 0 else { throw Self.timedOut }
-            level = addLevel(level, answers: answers, to: &tree, grafted: rootGrafted)
-            rootGrafted = false
+            level = addLevel(level, answers: answers, to: &tree, remote: remote)
         }
         return tree.node(0)
     }
@@ -115,15 +121,22 @@ final class AXReader {
 
     /// Fills the level's nodes from their answers, and returns the children still to read. Those of an element that
     /// did not answer are not known; an element among its own ancestors is left out.
-    private func addLevel(_ level: [Pending], answers: [Any?], to tree: inout Tree, grafted: Bool) -> [Pending] {
+    private func addLevel(_ level: [Pending], answers: [Any?], to tree: inout Tree,
+                          remote: (ScreenRect) -> (any AXElementHandle)?) -> [Pending] {
         var next: [Pending] = []
         for (pending, raw) in zip(level, answers) {
             guard let answer = AXAnswer(raw) else { continue }
-            tree.nodes[pending.slot] = node(from: answer, grafted: grafted)
-            for case let child as any AXElementHandle in answer[AXAttributes.children] as? [Any] ?? []
-            where !pending.ancestors.contains(child.identity) {
-                let ancestors = pending.ancestors.union([child.identity])
-                next.append(Pending(slot: tree.addChild(of: pending.slot), handle: child, ancestors: ancestors))
+            let node = node(from: answer, grafted: pending.grafted)
+            tree.nodes[pending.slot] = node
+            var children = (answer[AXAttributes.children] as? [Any] ?? []).compactMap { $0 as? any AXElementHandle }
+            var graftedChildren = pending.grafted
+            if children.isEmpty, let page = webRoot(for: node, remote: remote) {
+                children = [page]
+                graftedChildren = true
+            }
+            for child in children where !pending.ancestors.contains(child.identity) {
+                next.append(Pending(slot: tree.addChild(of: pending.slot), handle: child,
+                                    ancestors: pending.ancestors.union([child.identity]), grafted: graftedChildren))
             }
         }
         return next
@@ -158,6 +171,7 @@ final class AXReader {
             frame: ScreenRect(x: rect.origin.x, y: rect.origin.y, w: rect.size.width, h: rect.size.height),
             enabled: (answer[AXAttributes.enabled] as? NSNumber)?.boolValue ?? true,
             selected: (answer[AXAttributes.selected] as? NSNumber)?.boolValue ?? false, children: [],
-            focused: (answer[AXAttributes.focused] as? NSNumber)?.boolValue)
+            focused: grafted ? traits & AXAttributes.editing != 0
+                : (answer[AXAttributes.focused] as? NSNumber)?.boolValue)
     }
 }

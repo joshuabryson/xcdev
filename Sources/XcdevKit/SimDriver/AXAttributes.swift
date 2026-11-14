@@ -28,6 +28,11 @@ enum AXAttributes {
     /// What a lookup needs: no value, placeholder or role, but the traits the element type depends on.
     static let lookup = [61, 33, 25, 21, 27, 28, 66, 77, 8]
 
+    /// Set while the element is being edited. Grafted web content answers attribute 28 true whatever it is doing.
+    static let editing: UInt64 = 1 << 21
+    /// An element of this type with no children is where another process's web content is joined.
+    static let webView = 58
+
     private static let button: UInt64 = 1 << 0
     private static let staticText: UInt64 = 1 << 6
     private static let webContent: UInt64 = 1 << 17
