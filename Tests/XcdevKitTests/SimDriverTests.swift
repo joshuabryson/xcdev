@@ -189,6 +189,52 @@ import XcdevTestSupport
         #expect(hits.count == 4 && driver.orientation == "portrait")
     }
 
+    final class Side { var right = false }
+
+    /// A landscape app whose Go button, centred at (140, 70), answers the hit at the panel point of landscape-left,
+    /// (332, 140), or of landscape-right, (70, 734), as `side` says; `hits` counts every hit test.
+    func landscapeApp(side: Side, hits: Counter) {
+        let button = Self.node(9, "Go", CGRect(x: 100, y: 50, width: 80, height: 40))
+        channel.frontmostElement = Self.app(frame: CGRect(x: 0, y: 0, width: 874, height: 402), content: [button])
+        channel.hits = { x, y in
+            hits.count += 1
+            let aimed: (x: Double, y: Double) = side.right ? (70, 734) : (332, 140)
+            return x == aimed.x && y == aimed.y ? button : nil
+        }
+    }
+
+    /// A half turn keeps the size, so a read more than 1 s after the last checks the rotation with one hit.
+    @Test func aHalfTurnIsFoundByACheckAfterASecond() throws {
+        let side = Side()
+        let hits = Counter()
+        landscapeApp(side: side, hits: hits)
+        let driver = makeDriver()
+        _ = try driver.appSnapshot("app")
+        clock.now += 1.5
+        _ = try driver.appSnapshot("app")
+        #expect(hits.count == 2 && driver.orientation == "landscape-left")
+        side.right = true
+        clock.now += 1.5
+        _ = try driver.appSnapshot("app")
+        #expect(hits.count == 5 && driver.orientation == "landscape-right")
+        try driver.tap(x: 140, y: 70)
+        let aimed = PanelGeometry(portraitWidth: 402, portraitHeight: 874, rotation: .landscapeRight)
+            .fraction(x: 140, y: 70)
+        #expect(sender.events.first == "touch began \(aimed.x),\(aimed.y)")
+    }
+
+    /// The engine's polls come 0.1 s apart, and none of them pays for the check.
+    @Test func aReadWithinASecondOfTheLastChecksNoTurn() throws {
+        let hits = Counter()
+        landscapeApp(side: Side(), hits: hits)
+        let driver = makeDriver()
+        for _ in 0..<3 {
+            _ = try driver.appSnapshot("app")
+            clock.now += 0.9
+        }
+        #expect(hits.count == 1)
+    }
+
     // MARK: - A service that stops answering
 
     @Test func anUnansweringServiceMarksTheChannelDead() throws {
@@ -211,7 +257,10 @@ import XcdevTestSupport
         #expect(try driver.appSnapshot("app").label == "Sample")
         #expect(!driver.channelDead)
     }
+}
 
+/// SpringBoard's tree, system alerts, web pages, and what a person is told when a read fails.
+extension SimDriverTests {
     // MARK: - SpringBoard, alerts, and web pages
 
     static func springBoard(_ content: [FakeAXElement]? = nil) -> FakeAXElement {
@@ -236,6 +285,20 @@ import XcdevTestSupport
         // An alert already in SpringBoard's tree is not added a second time.
         channel.frontmostElement = Self.springBoard([Self.node(3, "Alert", Self.goFrame, pid: 5)])
         #expect(try driver.systemSnapshot().children.count == 1)
+    }
+
+    /// Only a frontmost SpringBoard, or none, can have a system overlay over it (R15). A page at the centre of the
+    /// app in front is that app's.
+    @Test func aFrontAppsPageIsNoSystemOverlay() throws {
+        let web = CGRect(x: 0, y: 100, width: 402, height: 700)
+        channel.frontmostElement = Self.app(content: [Self.node(58, "", web)])
+        channel.applications[5] = Self.springBoard()
+        channel.hits = { _, _ in Self.node(9, "Read more", CGRect(x: 20, y: 200, width: 100, height: 30), pid: 30) }
+        let driver = makeDriver()
+        #expect(try driver.systemSnapshot().children.count == 1)
+        // With nothing in front, what is over SpringBoard is looked for.
+        channel.frontmostElement = nil
+        #expect(try driver.systemSnapshot().children.count == 2)
     }
 
     @Test func anAlertComesFromSpringBoardsTreeFirst() throws {

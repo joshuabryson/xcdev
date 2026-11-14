@@ -159,10 +159,11 @@ final class AXReader {
     private static let timedOut = SimDriverError(
         step: "read", detail: "the accessibility service did not answer within 10 s")
 
-    /// What an element that gave no answer reads as.
+    /// What an element that gave no answer reads as. Like every node this reader makes, it says whether it has focus:
+    /// the engine takes a nil focus for a device that cannot say, and pastes.
     fileprivate static let silent = SnapshotNode(
         elementType: 1, identifier: "", label: "", value: nil, placeholder: nil,
-        frame: ScreenRect(x: 0, y: 0, w: 0, h: 0), enabled: true, selected: false, children: [])
+        frame: ScreenRect(x: 0, y: 0, w: 0, h: 0), enabled: true, selected: false, children: [], focused: false)
 
     private func attributes(_ numbers: [Int]) -> [String: Any] {
         ["attributes": numbers.map { NSNumber(value: $0) }]
@@ -186,6 +187,6 @@ final class AXReader {
             enabled: (answer[AXAttributes.enabled] as? NSNumber)?.boolValue ?? true,
             selected: (answer[AXAttributes.selected] as? NSNumber)?.boolValue ?? false, children: [],
             focused: grafted ? traits & AXAttributes.editing != 0
-                : (answer[AXAttributes.focused] as? NSNumber)?.boolValue)
+                : (answer[AXAttributes.focused] as? NSNumber)?.boolValue ?? false)
     }
 }

@@ -22,6 +22,8 @@ public final class SimDriver: DeviceDriving {
     static let emptyInterval = 0.25
     /// Seconds the probe after an abandoned request gets.
     static let probeTimeout = 1.0
+    /// A read more than this many seconds after the last checks the rotation for a half turn.
+    static let turnCheckAfter = 1.0
     /// Home is the consumer usage 0x40 on the button page, held 100 ms.
     static let homeUsage = 0x40
     static let homeHold = 0.1
@@ -38,8 +40,9 @@ public final class SimDriver: DeviceDriving {
     private let presence: AppPresence
     private let clock: () -> Double
     private let waitFor: (Double) -> Void
-    /// The app size the rotation was last calibrated for.
+    /// The app size the rotation was last calibrated for, and when the app was last read.
     private var calibratedSize: (width: Double, height: Double)?
+    private var lastRead: Double?
     /// From the last app read: the app's process, its root's frame, the frontmost application, and the processes of
     /// the web pages joined into its tree.
     private var appPid: Int32?
@@ -167,19 +170,31 @@ extension SimDriver {
 // MARK: - Rotation
 
 extension SimDriver {
-    /// Learns the rotation when the app's size changes, from one element at a known place (R1). A probe no rotation
-    /// explains keeps the last rotation. The size is tried again on the next read when there was nothing to probe, or
-    /// when the rotation kept cannot give its shape, a landscape one for a portrait screen or the reverse.
+    /// Learns the rotation from one element at a known place (R1) when the app's size changes. A half turn keeps the
+    /// size, so a read more than 1 s after the last also hit-tests the probe where the kept rotation puts it, and
+    /// calibrates when that misses. A probe no rotation explains keeps the last rotation. The size is tried again on
+    /// the next read when there was nothing to probe, or when the rotation kept cannot give its shape, a landscape one
+    /// for a portrait screen or the reverse.
     private func calibrate(for tree: SnapshotNode) {
         let size = (width: tree.frame.w, height: tree.frame.h)
-        if let calibratedSize, calibratedSize == size { return }
-        guard let probe = Self.probe(below: tree, screen: tree.frame) else { return }
+        let readAt = now()
+        defer { lastRead = readAt }
+        let sameSize = calibratedSize.map { $0 == size } ?? false
+        if sameSize, let previous = lastRead, readAt - previous <= Self.turnCheckAfter { return }
+        guard let probe = Self.probe(below: tree, screen: tree.frame), !(sameSize && aims(at: probe)) else { return }
         let found = PanelGeometry.calibrate(
             screen: tree.frame, probe: probe, hit: { try? reader.hit(panelX: $0, panelY: $1) },
             portraitWidth: geometry.portraitWidth, portraitHeight: geometry.portraitHeight)
         if let found { geometry.rotation = found }
         let landscape = geometry.rotation == .landscapeLeft || geometry.rotation == .landscapeRight
         if landscape == (size.width > size.height) { calibratedSize = size }
+    }
+
+    /// Whether the hit where the kept rotation puts the probe's centre finds the probe.
+    private func aims(at probe: SnapshotNode) -> Bool {
+        guard let found = element(atX: probe.frame.midX, y: probe.frame.midY) else { return false }
+        return found.elementType == probe.elementType && found.identifier == probe.identifier
+            && found.label == probe.label
     }
 
     /// The first node below `node`, in reading order, with an identifier or label, no children, and a frame wholly on
@@ -203,16 +218,18 @@ extension SimDriver {
 
 extension SimDriver {
     /// SpringBoard's tree: the frontmost application when SpringBoard is in front, else SpringBoard by pid. An overlay
-    /// another process shows over it is added, unless SpringBoard's tree already holds an alert.
+    /// another process shows over it is added, unless SpringBoard's tree already holds an alert. It is looked for
+    /// only with SpringBoard in front or nothing named: an alert puts SpringBoard in front (R15), and what is at the
+    /// centre of another app is that app's, its web pages included.
     public func systemSnapshot() throws -> SnapshotNode {
         guard let springBoard = presence.springBoardPid() else {
             throw SimDriverError(step: "app list", detail: "the simulator's process list names no SpringBoard")
         }
         let (root, front) = try root(of: springBoard)
         var tree = try reader.read(root, attributes: AXAttributes.full)
-        let shown = Set([front?.pid].compactMap { $0 })
-        if !Self.holdsAlert(tree),
-           let overlay = SystemOverlay.collect(appPid: springBoard, contentPids: shown, screen: tree.frame,
+        let overSpringBoard = front.map { $0.pid == springBoard } ?? true
+        if overSpringBoard, !Self.holdsAlert(tree),
+           let overlay = SystemOverlay.collect(appPid: springBoard, contentPids: [], screen: tree.frame,
                                                hit: { element(atX: $0, y: $1) }) {
             tree.children.append(overlay)
         }
@@ -253,9 +270,11 @@ extension SimDriver {
 
 extension SimDriver {
     /// Whether the ref's element is still the one at its centre: an element of the app with the same role,
-    /// identifier, and label. Anything over it, or a move, makes the hit answer something else.
+    /// identifier, and label. Anything over it, or a move, makes the hit answer something else. The app must be in
+    /// front: an alert puts SpringBoard there (R15), and a hit outside the alert's box can still name the app's
+    /// element.
     public func stillThere(_ node: FlatNode) -> Bool {
-        guard !channelDead, reader.abandoned == answeredAt, let appPid,
+        guard !channelDead, reader.abandoned == answeredAt, let appPid, (try? reader.frontmost())?.pid == appPid,
               let found = element(atX: node.frame.midX, y: node.frame.midY) else { return false }
         return found.pid == appPid && ElementRole.name(for: found.elementType) == node.role
             && found.identifier == node.identifier && found.label == node.label

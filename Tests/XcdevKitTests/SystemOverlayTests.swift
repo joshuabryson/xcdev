@@ -33,6 +33,8 @@ import Testing
         #expect(alert?.frame == phone)
         let order = alert?.children.map { [$0.frame.y, $0.frame.x] } ?? []
         #expect(order == order.sorted { $0.lexicographicallyPrecedes($1) })
+        // No part of an alert has keyboard focus, and saying so keeps the engine from pasting into it.
+        #expect(alert?.focused == false && alert?.children.allSatisfy { $0.focused == false } == true)
     }
 
     @Test func theAlertIsTheUnionOfWhatWasFound() {

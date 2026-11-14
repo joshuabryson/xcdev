@@ -61,6 +61,18 @@ extension SimDriverTests {
         #expect(sender.events.filter { $0.hasPrefix("touch") }.last == "touch ended 0.0,\(10.0 / 874.0)")
     }
 
+    /// Every node, the grid's alert too, says whether it has focus. With none focused and no keyboard up there is
+    /// nowhere to type, as the runner says, rather than a paste of whatever the pasteboard holds.
+    @Test func typingUnderAGridAlertWithNoKeyboardIsNothingFocused() {
+        channel.frontmostElement = Self.app()
+        channel.hits = { _, _ in Self.node(9, "Allow", Self.phone, pid: 40) }
+        let engine = RunnerEngine(device: makeDriver())
+        let scope = ActionScope(bundleId: "app", system: false, timeout: 1, tree: false)
+        let typed = engine.enterText(TypeRequest(scope: scope, text: "hi", into: nil, clear: false, submit: false))
+        #expect(throws: RunnerEngine.nothingFocused) { try typed.get() }
+        #expect(sender.events.allSatisfy { $0.hasPrefix("pause") })
+    }
+
     // MARK: - Ref taps without a read
 
     @Test func stillThereComparesTheHitWithTheRef() throws {
@@ -91,6 +103,18 @@ extension SimDriverTests {
         // After a request went unanswered, the next read probes the service first, so no hit is trusted before it.
         channel.hits = { _, _ in button }
         channel.abandoned = 1
+        #expect(!driver.stillThere(goButton))
+    }
+
+    /// An alert puts SpringBoard in front (R15), and a hit outside the alert's box can still name the app's element.
+    @Test func aRefUnderAnAlertIsNotStillThere() throws {
+        let root = Self.app()
+        channel.frontmostElement = root
+        let driver = makeDriver()
+        let goButton = try goNode(readBy: driver)
+        channel.hits = { _, _ in root.children[0].children[0] }
+        #expect(driver.stillThere(goButton))
+        channel.frontmostElement = Self.springBoard()
         #expect(!driver.stillThere(goButton))
     }
 

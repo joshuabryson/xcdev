@@ -37,8 +37,17 @@ import XcdevTestSupport
         let node = try AXReader(channel: channel).read(FakeAXElement(pid: 10), attributes: AXAttributes.full)
         #expect(node == SnapshotNode(elementType: 1, identifier: "", label: "", value: nil, placeholder: nil,
                                      frame: ScreenRect(x: 0, y: 0, w: 0, h: 0), enabled: true, selected: false,
-                                     children: [], focused: nil))
+                                     children: [], focused: false))
         #expect(node.handle == nil)
+    }
+
+    /// The engine takes a nil focus for "the device can't say" and pastes; this reader always says.
+    @Test func anElementWithoutFocusReadsUnfocused() throws {
+        let unasked = try AXReader(channel: channel).read(element("plain"), attributes: AXAttributes.lookup)
+        #expect(unasked.focused == false)
+        let root = element("root")
+        let reader = AXReader(channel: SilentChannel(silent: FakeAXElement(pid: 10), root: root))
+        #expect(try reader.read(root, attributes: AXAttributes.full).children.map(\.focused) == [false])
     }
 
     @Test func automationTypesBecomeXCUITestElementTypes() {
@@ -197,8 +206,8 @@ import XcdevTestSupport
         // Type 2 reads as other in grafted content, and focus is the editing bit, not attribute 28.
         #expect(leaves.map(\.elementType) == [1, 49, 49])
         #expect(leaves.map(\.focused) == [false, true, false])
-        // Nodes of the app itself keep attribute 28.
-        #expect(node.focused == nil && node.children[0].focused == nil)
+        // Nodes of the app itself keep attribute 28, false when absent.
+        #expect(node.focused == false && node.children[0].focused == false)
     }
 
     @Test func aWebViewWithChildrenOrWithoutAPageIsLeftAlone() throws {

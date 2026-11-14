@@ -52,10 +52,11 @@ enum SystemOverlay {
                     })
     }
 
+    /// A node of the alert. None has keyboard focus; saying so keeps the engine from pasting into an alert.
     private static func node(type: Int, identifier: String, label: String, frame: ScreenRect,
                              children: [SnapshotNode] = []) -> SnapshotNode {
         SnapshotNode(elementType: type, identifier: identifier, label: label, value: nil, placeholder: nil,
-                     frame: frame, enabled: true, selected: false, children: children)
+                     frame: frame, enabled: true, selected: false, children: children, focused: false)
     }
 
     // MARK: - From SpringBoard's tree
