@@ -61,8 +61,8 @@ final class SimDriverRuntime: @unchecked Sendable {
     }
 
     /// `-[SimDevice sendAccessibilityRequestAsync:completionQueue:completionHandler:]`: `done` gets the
-    /// `AXPTranslatorResponse` on `queue`.
-    func sendAccessibility(_ request: AnyObject, queue: DispatchQueue, done: @escaping (AnyObject?) -> Void) {
+    /// `AXPTranslatorResponse` on `queue`, as a value it may send on (see `ObjCMessages.Done`).
+    func sendAccessibility(_ request: AnyObject, queue: DispatchQueue, done: @escaping (sending AnyObject?) -> Void) {
         messages.sendAsync(device, "sendAccessibilityRequestAsync:completionQueue:completionHandler:",
                            request, queue: queue, done: done)
     }
@@ -96,8 +96,9 @@ final class SimDriverRuntime: @unchecked Sendable {
     }
 }
 
-/// `objc_msgSend`, cast to each shape the sim driver sends, so every call is typed.
-struct ObjCMessages {
+/// `objc_msgSend`, cast once to each shape the sim driver sends, so every call is typed. C function pointers are
+/// Sendable, so this is too, and so is what holds it.
+struct ObjCMessages: Sendable {
     typealias Get = @convention(c) (AnyObject, Selector) -> Unmanaged<AnyObject>?
     typealias GetWith = @convention(c) (AnyObject, Selector, AnyObject?) -> Unmanaged<AnyObject>?
     typealias SetObject = @convention(c) (AnyObject, Selector, AnyObject) -> Void
@@ -106,55 +107,76 @@ struct ObjCMessages {
     typealias GetInt32 = @convention(c) (AnyObject, Selector) -> Int32
     typealias GetFloat = @convention(c) (AnyObject, Selector) -> Float
     typealias GetSize = @convention(c) (AnyObject, Selector) -> CGSize
-    typealias Done = @convention(block) (AnyObject?) -> Void
+    /// The response is `sending`: CoreSimulator hands it to the block and does nothing more with it, so the answer
+    /// read from it can move to the thread waiting for it. The compiler takes this from the cast; it cannot check it.
+    typealias Done = @convention(block) (sending AnyObject?) -> Void
     /// The block is `@escaping`: CoreSimulator keeps it until the answer comes, and Swift traps a non-escaping one
     /// that is kept.
     typealias SendAsync = @convention(c) (AnyObject, Selector, AnyObject, DispatchQueue, @escaping Done) -> Void
 
-    let msgSend: UnsafeMutableRawPointer
+    private let get: Get
+    private let getWith: GetWith
+    private let setObject: SetObject
+    private let setUInt64: SetUInt64
+    private let getUInt64: GetUInt64
+    private let getInt32: GetInt32
+    private let getFloat: GetFloat
+    private let getSize: GetSize
+    private let sendWithBlock: SendAsync
+
+    init(msgSend: UnsafeMutableRawPointer) {
+        get = unsafeBitCast(msgSend, to: Get.self)
+        getWith = unsafeBitCast(msgSend, to: GetWith.self)
+        setObject = unsafeBitCast(msgSend, to: SetObject.self)
+        setUInt64 = unsafeBitCast(msgSend, to: SetUInt64.self)
+        getUInt64 = unsafeBitCast(msgSend, to: GetUInt64.self)
+        getInt32 = unsafeBitCast(msgSend, to: GetInt32.self)
+        getFloat = unsafeBitCast(msgSend, to: GetFloat.self)
+        getSize = unsafeBitCast(msgSend, to: GetSize.self)
+        sendWithBlock = unsafeBitCast(msgSend, to: SendAsync.self)
+    }
 
     /// A getter's object, which the receiver still owns.
     func object(_ receiver: AnyObject, _ selector: String) -> AnyObject? {
-        unsafeBitCast(msgSend, to: Get.self)(receiver, NSSelectorFromString(selector))?.takeUnretainedValue()
+        get(receiver, NSSelectorFromString(selector))?.takeUnretainedValue()
     }
 
     /// A factory method's object, as from `+requestWithTranslation:`, which the caller does not own.
     func object(_ receiver: AnyObject, _ selector: String, _ argument: AnyObject?) -> AnyObject? {
-        unsafeBitCast(msgSend, to: GetWith.self)(receiver, NSSelectorFromString(selector), argument)?
-            .takeUnretainedValue()
+        getWith(receiver, NSSelectorFromString(selector), argument)?.takeUnretainedValue()
     }
 
     /// `+new`, whose object the caller owns.
     func new(_ cls: AnyClass) -> AnyObject? {
-        unsafeBitCast(msgSend, to: Get.self)(cls as AnyObject, NSSelectorFromString("new"))?.takeRetainedValue()
+        get(cls as AnyObject, NSSelectorFromString("new"))?.takeRetainedValue()
     }
 
     func set(_ receiver: AnyObject, _ selector: String, _ value: AnyObject) {
-        unsafeBitCast(msgSend, to: SetObject.self)(receiver, NSSelectorFromString(selector), value)
+        setObject(receiver, NSSelectorFromString(selector), value)
     }
 
     func set(_ receiver: AnyObject, _ selector: String, _ value: UInt64) {
-        unsafeBitCast(msgSend, to: SetUInt64.self)(receiver, NSSelectorFromString(selector), value)
+        setUInt64(receiver, NSSelectorFromString(selector), value)
     }
 
     func uint64(_ receiver: AnyObject, _ selector: String) -> UInt64 {
-        unsafeBitCast(msgSend, to: GetUInt64.self)(receiver, NSSelectorFromString(selector))
+        getUInt64(receiver, NSSelectorFromString(selector))
     }
 
     func int32(_ receiver: AnyObject, _ selector: String) -> Int32 {
-        unsafeBitCast(msgSend, to: GetInt32.self)(receiver, NSSelectorFromString(selector))
+        getInt32(receiver, NSSelectorFromString(selector))
     }
 
     func float(_ receiver: AnyObject, _ selector: String) -> Float {
-        unsafeBitCast(msgSend, to: GetFloat.self)(receiver, NSSelectorFromString(selector))
+        getFloat(receiver, NSSelectorFromString(selector))
     }
 
     func size(_ receiver: AnyObject, _ selector: String) -> CGSize {
-        unsafeBitCast(msgSend, to: GetSize.self)(receiver, NSSelectorFromString(selector))
+        getSize(receiver, NSSelectorFromString(selector))
     }
 
     func sendAsync(_ receiver: AnyObject, _ selector: String, _ argument: AnyObject, queue: DispatchQueue,
-                   done: @escaping (AnyObject?) -> Void) {
-        unsafeBitCast(msgSend, to: SendAsync.self)(receiver, NSSelectorFromString(selector), argument, queue, done)
+                   done: @escaping (sending AnyObject?) -> Void) {
+        sendWithBlock(receiver, NSSelectorFromString(selector), argument, queue, done)
     }
 }

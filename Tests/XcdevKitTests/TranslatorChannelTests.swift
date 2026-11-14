@@ -56,7 +56,7 @@ import XcdevTestSupport
     }
 
     @Test func aBatchGivesNilForEachRequestThatDidNotAnswerAndDropsItsLateAnswer() {
-        let late = Shared<(@Sendable (Any?) -> Void)?>(nil)
+        let late = Shared<(@Sendable (sending Any?) -> Void)?>(nil)
         let channel = TranslatorChannel { request, answer in
             let index = request.parameters["index"] as? Int ?? -1
             if index == 1 { late.set(answer) } else { answer(index) }
@@ -67,6 +67,21 @@ import XcdevTestSupport
         late.value?("too late")
         #expect(channel.send(numbered(3), timeout: 0.05) as? Int == 3)
         #expect(channel.abandoned == 1)
+    }
+
+    @Test func aSecondAnswerToOneRequestIsDropped() {
+        let answers = DispatchQueue(label: "TranslatorChannelTests.second")
+        let channel = TranslatorChannel { request, answer in
+            let index = request.parameters["index"] as? Int ?? -1
+            if index == 0 {
+                answer("first")
+                answer("second")
+            } else {
+                answers.asyncAfter(deadline: .now() + .milliseconds(20)) { answer("later") }
+            }
+        }
+        let got = channel.sendAll([numbered(0), numbered(1)], timeout: 1)
+        #expect(got.map { $0 as? String } == ["first", "later"] && channel.abandoned == 0)
     }
 
     @Test func anEmptyBatchSendsNothing() {

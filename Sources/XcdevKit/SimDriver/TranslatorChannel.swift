@@ -15,8 +15,9 @@ import Synchronization
 /// A sent request cannot be withdrawn. One not answered in time is counted as abandoned: the service still answers
 /// it, one at a time, ahead of anything sent after it.
 final class TranslatorChannel: AXChannel {
-    /// Sends one request and hands its answer, at most once and on any thread, to the closure it is given.
-    typealias Send = (AXRequest, @escaping @Sendable (Any?) -> Void) -> Void
+    /// Sends one request and hands its answer, at most once and on any thread, to the closure it is given. The answer
+    /// is `sending`: it moves to the thread waiting for it, so nothing else may keep using it.
+    typealias Send = (AXRequest, @escaping @Sendable (sending Any?) -> Void) -> Void
 
     private let rawSend: Send
     /// Never falls, so a caller can tell whether a request was abandoned since it last looked.
@@ -46,28 +47,45 @@ final class TranslatorChannel: AXChannel {
 }
 
 /// One batch's answers, taken from any thread until its sender stops waiting. An answer after that is dropped.
-private final class Batch: @unchecked Sendable {
-    // SAFETY: `answers`, `answered`, `waiting` and `closed` are only read or written under `lock`.
-    private let lock = NSLock()
-    private let allIn = DispatchSemaphore(value: 0)
-    private var answers: [Any?]
-    private var answered: [Bool]
-    private var waiting: Int
-    private var closed = false
+private final class Batch: Sendable {
+    /// One request's answer. A slot is Sendable, so the batch's lock can store it: a closure cannot store a captured
+    /// non-Sendable answer in a `Mutex`, even one passed in as `sending`.
+    private final class Slot: Sendable {
+        private let answer: Mutex<Any?>
 
-    init(count: Int) {
-        answers = Array(repeating: nil, count: count)
-        answered = Array(repeating: false, count: count)
-        waiting = count
+        init(_ answer: sending Any?) { self.answer = Mutex(answer) }
+
+        /// Moves the answer out.
+        func take() -> Any? {
+            answer.withLock { stored in
+                let answer = stored
+                stored = nil
+                return answer
+            }
+        }
     }
 
-    func take(_ answer: Any?, at index: Int) {
-        let last = lock.withLock {
-            guard !closed, !answered[index] else { return false }
-            answered[index] = true
-            answers[index] = answer
-            waiting -= 1
-            return waiting == 0
+    private struct State {
+        /// nil until the request at that index answers.
+        var slots: [Slot?]
+        var waiting: Int
+        var closed = false
+    }
+
+    private let state: Mutex<State>
+    private let allIn = DispatchSemaphore(value: 0)
+
+    init(count: Int) {
+        state = Mutex(State(slots: Array(repeating: nil, count: count), waiting: count))
+    }
+
+    func take(_ answer: sending Any?, at index: Int) {
+        let slot = Slot(answer)
+        let last = state.withLock { state in
+            guard !state.closed, state.slots[index] == nil else { return false }
+            state.slots[index] = slot
+            state.waiting -= 1
+            return state.waiting == 0
         }
         if last { allIn.signal() }
     }
@@ -75,10 +93,11 @@ private final class Batch: @unchecked Sendable {
     /// Waits up to `timeout` seconds for every answer, then takes no more: the answers, and how many never came.
     func close(after timeout: Double) -> (answers: [Any?], unanswered: Int) {
         _ = allIn.wait(timeout: .now() + timeout)
-        return lock.withLock {
-            closed = true
-            return (answers, waiting)
+        let (slots, unanswered) = state.withLock { state in
+            state.closed = true
+            return (state.slots, state.waiting)
         }
+        return (slots.map { $0?.take() }, unanswered)
     }
 }
 
@@ -133,7 +152,7 @@ final class TranslationHandle: AXElementHandle {
 }
 
 /// AccessibilityPlatformTranslation's request and element classes, checked for every method the channel sends them.
-private struct Translator {
+private struct Translator: Sendable {
     let messages: ObjCMessages
     let requestClass: AnyClass
     let translationClass: AnyClass
