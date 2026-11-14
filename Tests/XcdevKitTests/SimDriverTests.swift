@@ -20,7 +20,7 @@ import XcdevTestSupport
         let (channel, sender, clock) = (channel, sender, clock)
         let presence = AppPresence(frontmostPid: { channel.frontmostElement?.pid },
                                    listApps: { ["app": 10, AppPresence.springBoardLabel: 5] }, alive: { _ in true },
-                                   alertUp: { false })
+                                   alertUp: { _ in false })
         return SimDriver(reader: AXReader(channel: channel), presence: presence, sender: sender, scale: 3,
                          portraitSize: (width: 402, height: 874), now: { clock.now },
                          pause: { clock.now += $0; sender.pause($0) })

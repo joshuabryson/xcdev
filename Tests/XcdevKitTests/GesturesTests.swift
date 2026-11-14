@@ -59,4 +59,11 @@ import XcdevTestSupport
         #expect(throws: Dead.self) { try gestures.tap((x: 1, y: 1), geometry: upright) }
         #expect(sender.events.isEmpty)
     }
+
+    /// A shift key going up and a touch ending at the centre, with nothing down: they open the agent's connections
+    /// to dtuhidd without changing anything on the screen.
+    @Test func aWarmUpSendsOneHarmlessEventOnTheKeyboardAndTheDigitizer() throws {
+        try sender.warmUp()
+        #expect(sender.events == ["key 225 up", "touch ended 0.5,0.5"])
+    }
 }

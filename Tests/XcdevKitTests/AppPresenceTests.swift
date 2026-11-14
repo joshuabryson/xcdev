@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import XcdevKit
+import XcdevTestSupport
 
 /// Whether an app is in front, behind, or gone, from the processes a simulator lists.
 @Suite struct AppPresenceTests {
@@ -13,7 +14,7 @@ import Testing
         -> AppPresence {
         let rows = apps.merging([Self.springBoard: 5]) { first, _ in first }
         return AppPresence(frontmostPid: { front }, listApps: { listed.count += 1; return rows },
-                           alive: { Set(rows.values).contains($0) }, alertUp: { alertUp })
+                           alive: { Set(rows.values).contains($0) }, alertUp: { _ in alertUp })
     }
 
     @Test func theAppInFrontIsForeground() {
@@ -49,7 +50,7 @@ import Testing
         var rows = ["b": Int32(10), Self.springBoard: 5]
         var alive: Set<Int32> = [10, 5]
         let presence = AppPresence(frontmostPid: { 11 }, listApps: { rows }, alive: { alive.contains($0) },
-                                   alertUp: { false })
+                                   alertUp: { _ in false })
         #expect(presence.pid(of: "b") == 10)
         alive = [11, 5]
         rows["b"] = 11
@@ -73,7 +74,7 @@ import Testing
     @Test func aListingThatFailsLeavesTheAppNotRunning() {
         struct Failure: Error {}
         let presence = AppPresence(frontmostPid: { 10 }, listApps: { throw Failure() }, alive: { _ in true },
-                                   alertUp: { false })
+                                   alertUp: { _ in false })
         #expect(presence.pid(of: "b") == nil && presence.state(of: "b") == .notRunning)
     }
 
@@ -89,5 +90,30 @@ import Testing
         #expect(AppPresence.parse(launchctl: output) == [
             "com.apple.SpringBoard": 17657, "com.example.Trove": 23001,
         ])
+    }
+
+    /// A `simctl spawn` that hangs must not hold the agent's only queue.
+    @Test func aListingThatHangsFailsAtItsDeadline() throws {
+        #expect(try AppPresence.listing("/bin/echo", ["listed"], environment: nil, limit: 1) == Data("listed\n".utf8))
+        let started = ProcessInfo.processInfo.systemUptime
+        let error = #expect(throws: SimDriverError.self) {
+            try AppPresence.listing("/bin/sleep", ["5"], environment: nil, limit: 0.1)
+        }
+        #expect(error?.step == "app list")
+        #expect(ProcessInfo.processInfo.systemUptime - started < 1)
+    }
+
+    /// The live alert check: SpringBoard is the frontmost application, and its tree holds an alert.
+    @Test func theLiveAlertCheckLooksInSpringBoardsFrontmostTree() {
+        let channel = FakeAXChannel()
+        let reader = AXReader(channel: channel)
+        let alert = SimDriverTests.node(3, "Alert", SimDriverTests.goFrame, pid: 5)
+        channel.frontmostElement = SimDriverTests.springBoard([alert])
+        #expect(AppPresence.alertInFront(reader, springBoard: 5))
+        #expect(!AppPresence.alertInFront(reader, springBoard: 6))
+        channel.frontmostElement = SimDriverTests.springBoard()
+        #expect(!AppPresence.alertInFront(reader, springBoard: 5))
+        channel.frontmostElement = nil
+        #expect(!AppPresence.alertInFront(reader, springBoard: 5))
     }
 }

@@ -10,27 +10,28 @@ import Synchronization
 /// One connection to a clone's dtuhidd feature over sim2host XPC, with a synchronous send: the message, then a barrier
 /// that proves it left xcd. Built the way `VendorEventConnection` builds the hinge route's.
 final class HIDConnection {
-    /// Whether the event handler has seen the connection invalidated, shared with the `@Sendable` handler.
-    private final class Invalidation: Sendable { let flag = Mutex(false) }
-
     static let barrierLimit = 3.0
 
     private let connection: xpc_connection_t
-    private let invalidation = Invalidation()
+    /// Whether the event handler has seen this connection invalidated, shared with the `@Sendable` handler.
+    private let invalidation = DeadFlag()
 
-    init(runtime: SimDriverRuntime, feature: String) throws {
+    /// `senderDead` is set too when this connection is invalidated: it stands for every connection of a sender.
+    init(runtime: SimDriverRuntime, feature: String, senderDead: DeadFlag) throws {
         let port = try runtime.servicePort(feature)
         connection = xpc_connection_create_from_endpoint(runtime.symbols.endpointFromPort(port))
         runtime.symbols.enableSim2Host(connection)
         let invalidation = invalidation
         xpc_connection_set_event_handler(connection) { event in
-            if event === XPC_ERROR_CONNECTION_INVALID { invalidation.flag.withLock { $0 = true } }
+            guard event === XPC_ERROR_CONNECTION_INVALID else { return }
+            invalidation.set()
+            senderDead.set()
         }
         xpc_connection_resume(connection)
     }
 
     /// True once the connection has been invalidated; no later send can arrive.
-    var invalidated: Bool { invalidation.flag.withLock { $0 } }
+    var invalidated: Bool { invalidation.isSet }
 
     /// Sends, then waits up to 3 s for the barrier. Throws `SimDriverError(step: "barrier", …)` when it does not come.
     func send(_ message: xpc_object_t) throws {
@@ -51,11 +52,14 @@ final class HIDConnection {
 final class LiveHIDSender: HIDSending {
     private let runtime: SimDriverRuntime
     private let connections = Mutex<[String: HIDConnection]>([:])
+    /// Set when any connection this sender opened is invalidated. It is apart from `connections`, so the agent's watch
+    /// reads it on its own thread without waiting for a connection being opened.
+    let dead = DeadFlag()
 
     init(runtime: SimDriverRuntime) { self.runtime = runtime }
 
     /// True when any connection this sender opened is invalidated: the HID side is dead.
-    var invalidated: Bool { connections.withLock { $0.values.contains { $0.invalidated } } }
+    var invalidated: Bool { dead.isSet }
 
     func touch(_ phase: TouchPhase, fractionX: Double, fractionY: Double) throws {
         try connection(HIDMessages.digitizer).send(HIDMessages.touch(phase, x: fractionX, y: fractionY))
@@ -74,9 +78,20 @@ final class LiveHIDSender: HIDSending {
     private func connection(_ feature: String) throws -> HIDConnection {
         try connections.withLock { open in
             if let existing = open[feature] { return existing }
-            let made = try HIDConnection(runtime: runtime, feature: feature)
+            let made = try HIDConnection(runtime: runtime, feature: feature, senderDead: dead)
             open[feature] = made
             return made
         }
+    }
+}
+
+extension HIDSending {
+    /// One event on the keyboard and one on the digitizer that change nothing: a shift key going up and a touch ending
+    /// at the panel's centre, with no key or finger down. A connection makes its dtuhidd peer on its first message,
+    /// and the peer takes 0.2–0.8 s to open its devices; events sent before that are delivered back to back, so a
+    /// 30 ms hold would collapse. The agent sends these at its start, and waits 1 s before it serves.
+    func warmUp() throws {
+        try key(KeyTable.shiftUsage, down: false)
+        try touch(.ended, fractionX: 0.5, fractionY: 0.5)
     }
 }

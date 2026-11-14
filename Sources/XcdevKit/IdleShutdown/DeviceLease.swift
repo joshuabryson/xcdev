@@ -1,8 +1,10 @@
 import Foundation
 
-/// Where a clone's idle session is kept: `<XCDEV_HOME>/devices/<udid>/`.
+/// Where a clone's idle session and its sim agent are kept: `<XCDEV_HOME>/devices/<udid>/`.
 public struct DeviceFiles: Sendable, Equatable {
     public let folder, lease, lock, watchdog, startLock: String
+    /// The sim agent's socket, its record, its log, the lock its start holds, and its recent starts.
+    public let driverSocket, driverRecord, driverLog, driverStartLock, driverStarts: String
 
     public init(udid: String, globalPaths: GlobalPaths) {
         folder = globalPaths.devicesDirectory + "/" + udid
@@ -10,6 +12,11 @@ public struct DeviceFiles: Sendable, Equatable {
         lock = folder + "/lease.lock"
         watchdog = folder + "/watchdog.json"
         startLock = folder + "/start.lock"
+        driverSocket = folder + "/driver.sock"
+        driverRecord = folder + "/driver.json"
+        driverLog = folder + "/driver.log"
+        driverStartLock = folder + "/driver-start.lock"
+        driverStarts = folder + "/driver-starts.json"
     }
 }
 

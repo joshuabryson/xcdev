@@ -1,10 +1,9 @@
 import Foundation
-import Synchronization
 
 /// `DeviceDriving` for an iPhone or iPad simulator, from the Mac: it reads through the simulator's accessibility
 /// translator, and touches and types through its HID daemon. One lives in the sim agent for the agent's life.
 ///
-/// Every call must come from one thread, the engine's, except `channelDead`, which any thread may read.
+/// Every call must come from one thread, the engine's, except `channelDead` and `dead`, which any thread may read.
 public final class SimDriver: DeviceDriving {
     /// What a read says of an app whose root never gained children: its accessibility is off, or it is still
     /// launching. xcd finds it by `emptyTreeWords`, which hold no quote: the engine wraps a thrown failure as
@@ -51,7 +50,8 @@ public final class SimDriver: DeviceDriving {
     private var contentPids: Set<Int32> = []
     /// The channel's abandoned count when the service last answered.
     private var answeredAt: Int
-    private let dead = Mutex(false)
+    /// Set when the accessibility service stops answering; the agent's watch reads it on its own thread.
+    let dead = DeadFlag()
 
     /// `scale` is the device type's screen scale, and `portraitSize` its screen in points, upright.
     init(reader: AXReader, presence: AppPresence, sender: any HIDSending, scale: Double,
@@ -261,7 +261,7 @@ extension SimDriver {
         return tree.children.first
     }
 
-    private static func holdsAlert(_ node: SnapshotNode) -> Bool {
+    static func holdsAlert(_ node: SnapshotNode) -> Bool {
         node.elementType == alertType || node.children.contains(where: holdsAlert)
     }
 }
@@ -282,7 +282,7 @@ extension SimDriver {
 
     /// Whether the accessibility service stopped answering. The agent then exits, and the next command starts a
     /// fresh one.
-    public var channelDead: Bool { dead.withLock { $0 } }
+    public var channelDead: Bool { dead.isSet }
 
     private static let stopped = SimDriverError(
         step: "read", detail: "the simulator's accessibility service stopped answering")
@@ -292,7 +292,7 @@ extension SimDriver {
     private func checkChannel() throws {
         guard !channelDead else { throw Self.stopped }
         if reader.abandoned > answeredAt, !reader.answers(within: Self.probeTimeout) {
-            dead.withLock { $0 = true }
+            dead.set()
             throw Self.stopped
         }
         answeredAt = reader.abandoned
