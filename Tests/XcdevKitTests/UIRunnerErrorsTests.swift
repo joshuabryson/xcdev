@@ -1,7 +1,7 @@
 import Testing
 @testable import XcdevKit
 
-/// The Mac driver's refusals and its timeout, as xcd errors with their own `next:`.
+/// The Mac driver's and the sim agent's refusals and failures, as xcd errors with their own `next:`.
 @Suite struct UIRunnerErrorsTests {
     func error(_ code: String, _ message: String) -> XcdError {
         UIRunnerErrors.error(RunnerFailure(code: code, message: message), target: "id:name", timeout: .seconds(1))
@@ -37,5 +37,17 @@ import Testing
                 == "run `xcd ui screenshot` to see the window, or ask the user whether a system prompt is up")
         let keyboard = error(RunnerFailure.Code.notHittable, "the element is covered by the keyboard")
         #expect(keyboard.next == "dismiss the keyboard first (tap its Return or Done key), then retry")
+    }
+
+    /// The sim agent refuses what only the runner does for now, and names the runner in its message.
+    @Test func whatTheSimAgentCannotDoYetSaysToUseTheRunner() {
+        let refused = error(RunnerFailure.Code.unsupported,
+                            "rotation goes through the runner for now; use `--driver runner`")
+        #expect(refused.code == .platformUnsupported
+                && refused.message == "rotation goes through the runner for now; use `--driver runner`")
+        #expect(refused.next == "use `--driver runner`")
+        let absent = error(RunnerFailure.Code.unsupported, "this device has no action button")
+        #expect(absent.next
+                == "pick a device from .xcdev.yml that can do this with `--device <name>`, or leave this step out")
     }
 }

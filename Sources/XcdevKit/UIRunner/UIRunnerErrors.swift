@@ -114,8 +114,13 @@ enum UIRunnerErrors {
     }
 
     static func unsupported(_ failure: RunnerFailure, target _: String, _: Duration) -> XcdError {
-        XcdError(.platformUnsupported, failure.message,
-                 next: "pick a device from .xcdev.yml that can do this with `--device <name>`, or leave this step out")
+        // The sim agent's refusals: the runner does what the agent cannot yet.
+        if failure.message.contains(SimDriver.useRunner) {
+            return XcdError(.platformUnsupported, failure.message, next: SimDriver.useRunner)
+        }
+        return XcdError(.platformUnsupported, failure.message,
+                        next: "pick a device from .xcdev.yml that can do this with `--device <name>`, or leave this "
+                            + "step out")
     }
 
     static func badRequest(_ failure: RunnerFailure, target _: String, _: Duration) -> XcdError {
@@ -136,6 +141,12 @@ enum UIRunnerErrors {
             return XcdError(.runnerFailed, MacDriver.notAnswering,
                             next: "run `xcd ui screenshot` to see the window, or ask the user whether a system prompt "
                                 + "is up")
+        }
+        // The sim agent's read of an app whose accessibility is off, or not up yet after its launch.
+        if failure.message.contains(SimDriver.emptyTreeWords) {
+            return XcdError(.runnerFailed, SimDriver.emptyTree,
+                            next: "relaunch the app with `xcd run` or `xcd launch`; xcd turns on its accessibility "
+                                + "before every launch it makes")
         }
         // XCTest's own words when text is typed with no field focused.
         if failure.issues.contains(where: { $0.localizedCaseInsensitiveContains("keyboard focus") }) {

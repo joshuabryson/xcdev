@@ -23,6 +23,10 @@ public final class FakeAXChannel: AXChannel {
     /// The element at a point, given as x and y.
     public var hits: (Double, Double) -> FakeAXElement? = { _, _ in nil }
     public var abandoned = 0
+    /// While false, every request goes unanswered: it comes back nil and counts as abandoned.
+    public var answering = true
+    /// Runs before an element's attributes are answered, e.g. to change what a later read sees.
+    public var onAttributes: ((FakeAXElement) -> Void)?
     /// The size of each `sendAll` call, in order.
     public private(set) var batches: [Int] = []
     /// The attribute list of each attributes request, in order.
@@ -40,6 +44,10 @@ public final class FakeAXChannel: AXChannel {
     }
 
     private func answer(_ request: AXRequest) -> Any? {
+        guard answering else {
+            abandoned += 1
+            return nil
+        }
         switch request.kind {
         case .frontmost:
             return frontmostElement
@@ -52,6 +60,7 @@ public final class FakeAXChannel: AXChannel {
             let attributes = (request.parameters["attributes"] as? [NSNumber])?.map(\.intValue) ?? []
             asked.append(attributes)
             guard let element = request.element as? FakeAXElement else { return nil }
+            onAttributes?(element)
             let answer = NSMutableDictionary()
             for attribute in attributes {
                 let value: Any? = attribute == 8 ? element.children : element.values[attribute]

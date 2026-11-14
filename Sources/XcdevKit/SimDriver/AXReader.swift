@@ -36,8 +36,22 @@ final class AXReader {
 
     /// The frontmost application; nil when none is named.
     func frontmost() throws -> (any AXElementHandle)? {
-        let request = AXRequest(kind: .frontmost, element: nil, parameters: ["displayId": NSNumber(value: 0)])
-        return channel.send(request, timeout: Self.requestTimeout) as? any AXElementHandle
+        channel.send(frontmostRequest, timeout: Self.requestTimeout) as? any AXElementHandle
+    }
+
+    private var frontmostRequest: AXRequest {
+        AXRequest(kind: .frontmost, element: nil, parameters: ["displayId": NSNumber(value: 0)])
+    }
+
+    /// Requests the channel gave up waiting for; the count never falls.
+    var abandoned: Int { channel.abandoned }
+
+    /// Whether the service still answers: a frontmost lookup comes back within `timeout` seconds, whatever it names.
+    /// One that does not is abandoned like any other request.
+    func answers(within timeout: Double) -> Bool {
+        let before = channel.abandoned
+        _ = channel.send(frontmostRequest, timeout: timeout)
+        return channel.abandoned == before
     }
 
     /// The application with this process id; nil when the translator names none.
