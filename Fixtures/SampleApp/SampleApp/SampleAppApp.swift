@@ -59,9 +59,15 @@ struct SampleAppApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environmentObject(arrival)
-                .onOpenURL { arrival.receive($0) }
+            Group {
+                if ProcessInfo.processInfo.arguments.contains("-probeScreens") {
+                    ProbeRoot()
+                } else {
+                    ContentView()
+                }
+            }
+            .environmentObject(arrival)
+            .onOpenURL { arrival.receive($0) }
         }
     }
 }
