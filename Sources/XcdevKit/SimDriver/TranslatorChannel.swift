@@ -120,7 +120,10 @@ extension TranslatorChannel {
                     return
                 }
                 runtime.sendAccessibility(built, queue: queue) { response in
-                    answer(translator.answer(from: response))
+                    // The one claim here the compiler cannot check: the answer may move to the waiting thread. It is
+                    // safe because CoreSimulator does nothing more with the response once it has called this block.
+                    nonisolated(unsafe) let read = translator.answer(from: response)
+                    answer(read)
                 }
             }
         }

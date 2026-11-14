@@ -61,8 +61,8 @@ final class SimDriverRuntime: @unchecked Sendable {
     }
 
     /// `-[SimDevice sendAccessibilityRequestAsync:completionQueue:completionHandler:]`: `done` gets the
-    /// `AXPTranslatorResponse` on `queue`, as a value it may send on (see `ObjCMessages.Done`).
-    func sendAccessibility(_ request: AnyObject, queue: DispatchQueue, done: @escaping (sending AnyObject?) -> Void) {
+    /// `AXPTranslatorResponse` on `queue`.
+    func sendAccessibility(_ request: AnyObject, queue: DispatchQueue, done: @escaping (AnyObject?) -> Void) {
         messages.sendAsync(device, "sendAccessibilityRequestAsync:completionQueue:completionHandler:",
                            request, queue: queue, done: done)
     }
@@ -107,9 +107,9 @@ struct ObjCMessages: Sendable {
     typealias GetInt32 = @convention(c) (AnyObject, Selector) -> Int32
     typealias GetFloat = @convention(c) (AnyObject, Selector) -> Float
     typealias GetSize = @convention(c) (AnyObject, Selector) -> CGSize
-    /// The response is `sending`: CoreSimulator hands it to the block and does nothing more with it, so the answer
-    /// read from it can move to the thread waiting for it. The compiler takes this from the cast; it cannot check it.
-    typealias Done = @convention(block) (sending AnyObject?) -> Void
+    /// A plain parameter, never `sending`: Objective-C passes a block's object arguments at +0, and a `sending` one
+    /// is owned, so the block would release every response once too many.
+    typealias Done = @convention(block) (AnyObject?) -> Void
     /// The block is `@escaping`: CoreSimulator keeps it until the answer comes, and Swift traps a non-escaping one
     /// that is kept.
     typealias SendAsync = @convention(c) (AnyObject, Selector, AnyObject, DispatchQueue, @escaping Done) -> Void
@@ -176,7 +176,7 @@ struct ObjCMessages: Sendable {
     }
 
     func sendAsync(_ receiver: AnyObject, _ selector: String, _ argument: AnyObject, queue: DispatchQueue,
-                   done: @escaping (sending AnyObject?) -> Void) {
+                   done: @escaping (AnyObject?) -> Void) {
         sendWithBlock(receiver, NSSelectorFromString(selector), argument, queue, done)
     }
 }

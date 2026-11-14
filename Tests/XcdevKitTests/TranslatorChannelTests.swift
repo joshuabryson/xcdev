@@ -135,4 +135,41 @@ import XcdevTestSupport
         #expect(try #require(AXAnswer(answers[1])).values.isEmpty)
         #expect(channel.batches == [2] && channel.asked == [[33, 8], [25]])
     }
+
+    /// The completion block `ObjCMessages.sendAsync` makes is called as Objective-C calls a block, with the answer at
+    /// +0, so it must not release the answer. Loads no private framework: `objc_msgSend` is libobjc's.
+    @Test func theCompletionBlockLeavesTheAnswersRetainCountAlone() throws {
+        let messages = ObjCMessages(msgSend: try PrivateSymbols.symbol("objc_msgSend"))
+        let answer = NSObject()
+        // An extra retain, never given back, so an over-release shows as a count and cannot free the object.
+        _ = Unmanaged.passRetained(answer)
+        let standIn = AccessibilityStandIn(answer: answer)
+        let before = CFGetRetainCount(answer)
+        var delivered = false
+        autoreleasepool {
+            messages.sendAsync(standIn, AccessibilityStandIn.selector, NSObject(),
+                               queue: DispatchQueue(label: "TranslatorChannelTests.completion")) { response in
+                delivered = response === answer
+            }
+        }
+        // Read outside `#expect`, which holds its own reference while it evaluates.
+        let after = CFGetRetainCount(answer)
+        #expect(delivered)
+        #expect(after == before)
+    }
+}
+
+/// An Objective-C method shaped like `-[SimDevice sendAccessibilityRequestAsync:completionQueue:completionHandler:]`.
+/// It calls the handler on the queue with its answer, which the caller keeps owning, as CoreSimulator does.
+private final class AccessibilityStandIn: NSObject {
+    static let selector = "sendRequest:completionQueue:completionHandler:"
+    let answer: NSObject
+
+    init(answer: NSObject) { self.answer = answer }
+
+    @objc(sendRequest:completionQueue:completionHandler:)
+    func send(_ request: AnyObject, completionQueue queue: DispatchQueue,
+              completionHandler handler: @escaping @convention(block) (AnyObject?) -> Void) {
+        queue.sync { handler(answer) }
+    }
 }
