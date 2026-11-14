@@ -16,7 +16,7 @@ let package = Package(
         .target(
             name: "XcdevKit",
             dependencies: [.product(name: "Yams", package: "Yams")],
-            exclude: ["UIRunner/Project"],
+            exclude: ["UIRunner/Project", "SimDriver/UPSTREAM.md"],
             linkerSettings: [.linkedFramework("IOKit")]
         ),
         .executableTarget(

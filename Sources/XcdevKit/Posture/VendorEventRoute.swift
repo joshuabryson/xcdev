@@ -63,13 +63,6 @@ struct PrivateSymbols {
 
 /// One connection to a clone's HID bridge daemon. Lives in one task; `close` cancels it.
 final class VendorEventConnection {
-    /// An Objective-C `NSError **` out-parameter.
-    typealias ErrorOut = UnsafeMutablePointer<Unmanaged<NSError>?>?
-    typealias MsgSend1 = @convention(c) (AnyObject, Selector, AnyObject, ErrorOut) -> Unmanaged<AnyObject>?
-    typealias MsgSend0 = @convention(c) (AnyObject, Selector, ErrorOut) -> Unmanaged<AnyObject>?
-    typealias MsgSendGet = @convention(c) (AnyObject, Selector) -> Unmanaged<AnyObject>?
-    typealias MsgSendPort = @convention(c) (AnyObject, Selector, AnyObject, ErrorOut) -> mach_port_t
-
     /// A reference to the last event's text, so the `@Sendable` event handler shares it without capturing `self`.
     private final class LastEvent: Sendable { let text = Mutex<String?>(nil) }
 
@@ -79,8 +72,8 @@ final class VendorEventConnection {
 
     init(udid: String, developerDir: String, feature: String) throws {
         let symbols = try PrivateSymbols.load()
-        let device = try Self.device(udid: udid, developerDir: developerDir, msgSend: symbols.objcMsgSend)
-        let port = try Self.servicePort(device, feature: feature, msgSend: symbols.objcMsgSend)
+        let device = try SimDeviceLookup.device(udid: udid, developerDir: developerDir, msgSend: symbols.objcMsgSend)
+        let port = try SimDeviceLookup.servicePort(device, feature: feature, msgSend: symbols.objcMsgSend)
         connection = xpc_connection_create_from_endpoint(symbols.endpointFromPort(port))
         symbols.enableSim2Host(connection)
         let events = lastEvent
@@ -92,9 +85,32 @@ final class VendorEventConnection {
         xpc_connection_resume(connection)
     }
 
+    /// Sends, then waits up to 3 s for the barrier, which proves only that the message left xcd.
+    func send(_ message: xpc_object_t) async throws {
+        xpc_connection_send_message(connection, message)
+        let barrier = Signal()
+        xpc_connection_send_barrier(connection) { barrier.fire() }
+        guard await barrier.wait(timeout: .seconds(3)) else {
+            let detail = lastEvent.text.withLock { $0 } ?? "the daemon did not take the message within 3 s"
+            throw VendorEventError(step: "barrier", detail: detail)
+        }
+    }
+
+    func close() { xpc_connection_cancel(connection) }
+}
+
+/// Finds a clone's `SimDevice` and the mach ports of its services, for the direct posture route and the sim driver.
+/// Its failures are `VendorEventError`s, which the sim driver reports as its own.
+enum SimDeviceLookup {
+    /// An Objective-C `NSError **` out-parameter.
+    typealias ErrorOut = UnsafeMutablePointer<Unmanaged<NSError>?>?
+    typealias MsgSend1 = @convention(c) (AnyObject, Selector, AnyObject, ErrorOut) -> Unmanaged<AnyObject>?
+    typealias MsgSend0 = @convention(c) (AnyObject, Selector, ErrorOut) -> Unmanaged<AnyObject>?
+    typealias MsgSendGet = @convention(c) (AnyObject, Selector) -> Unmanaged<AnyObject>?
+    typealias MsgSendPort = @convention(c) (AnyObject, Selector, AnyObject, ErrorOut) -> mach_port_t
+
     /// CoreSimulator's `SimDevice` for the clone, from the default set, where every xcd clone lives.
-    private static func device(udid: String, developerDir: String,
-                               msgSend: UnsafeMutableRawPointer) throws -> AnyObject {
+    static func device(udid: String, developerDir: String, msgSend: UnsafeMutableRawPointer) throws -> AnyObject {
         guard let contextClass: AnyClass = NSClassFromString("SimServiceContext") else {
             throw VendorEventError(step: "SimServiceContext",
                                    detail: "the class is not in CoreSimulator; this needs an xcd change")
@@ -118,9 +134,9 @@ final class VendorEventConnection {
         return device
     }
 
-    /// The mach port of the daemon's vendor-event service inside the clone.
-    private static func servicePort(_ device: AnyObject, feature: String,
-                                    msgSend: UnsafeMutableRawPointer) throws -> mach_port_t {
+    /// The mach port of the service named `feature` inside the clone, such as the daemon's vendor-event service.
+    static func servicePort(_ device: AnyObject, feature: String,
+                            msgSend: UnsafeMutableRawPointer) throws -> mach_port_t {
         var error: Unmanaged<NSError>?
         let lookup = unsafeBitCast(msgSend, to: MsgSendPort.self)
         let port = lookup(device, NSSelectorFromString("lookup:error:"), feature as NSString, &error)
@@ -134,19 +150,6 @@ final class VendorEventConnection {
     private static func text(_ error: Unmanaged<NSError>?) -> String {
         error?.takeUnretainedValue().localizedDescription ?? "no error given"
     }
-
-    /// Sends, then waits up to 3 s for the barrier, which proves only that the message left xcd.
-    func send(_ message: xpc_object_t) async throws {
-        xpc_connection_send_message(connection, message)
-        let barrier = Signal()
-        xpc_connection_send_barrier(connection) { barrier.fire() }
-        guard await barrier.wait(timeout: .seconds(3)) else {
-            let detail = lastEvent.text.withLock { $0 } ?? "the daemon did not take the message within 3 s"
-            throw VendorEventError(step: "barrier", detail: detail)
-        }
-    }
-
-    func close() { xpc_connection_cancel(connection) }
 }
 
 /// A one-shot flag an XPC callback fires and an async caller awaits with a timeout, without blocking a thread.

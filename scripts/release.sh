@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the universal (arm64 + x86_64) release of xcd and the Homebrew formula for it.
 #   scripts/release.sh <version>      e.g. scripts/release.sh 0.1.0
-# Writes dist/xcdev-<version>-macos.tar.gz (xcd, LICENSE, README.md) and dist/xcdev.rb.
+# Writes dist/xcdev-<version>-macos.tar.gz (xcd, LICENSE, THIRD_PARTY_NOTICES, README.md) and dist/xcdev.rb.
 # GITHUB_REPOSITORY (owner/repo, set by GitHub Actions) goes into the formula's URLs.
 set -eu
 version=${1:?usage: scripts/release.sh <version>}
@@ -27,9 +27,10 @@ dist="$root/dist"
 stage="$dist/xcdev-$version"
 rm -rf "$stage"
 mkdir -p "$stage"
-cp "$bin/xcd" LICENSE README.md "$stage/"
+cp "$bin/xcd" LICENSE THIRD_PARTY_NOTICES README.md "$stage/"
 tarball="$dist/xcdev-$version-macos.tar.gz"
-COPYFILE_DISABLE=1 tar --no-mac-metadata --uid 0 --gid 0 -czf "$tarball" -C "$stage" xcd LICENSE README.md
+COPYFILE_DISABLE=1 tar --no-mac-metadata --uid 0 --gid 0 -czf "$tarball" -C "$stage" \
+    xcd LICENSE THIRD_PARTY_NOTICES README.md
 sha=$(shasum -a 256 "$tarball" | cut -d ' ' -f 1)
 sed -e "s|@VERSION@|$version|g" -e "s|@SHA256@|$sha|g" -e "s|@REPOSITORY@|$repo|g" \
     packaging/homebrew/xcdev.rb.template > "$dist/xcdev.rb"

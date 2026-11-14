@@ -72,4 +72,16 @@ import Testing
         for placeholder in ["@VERSION@", "@SHA256@", "@REPOSITORY@"] { #expect(text.contains(placeholder)) }
         #expect(text.contains(#"bin.install_symlink "xcd" => "xcdev""#))
     }
+
+    /// The adapted idb code's licence travels with every copy of the binary.
+    @Test func theReleaseShipsTheThirdPartyNotices() throws {
+        let notices = try String(contentsOfFile: Self.repo + "/THIRD_PARTY_NOTICES", encoding: .utf8)
+        #expect(notices.contains("MIT License"))
+        #expect(notices.contains("Copyright (c) Meta Platforms, Inc. and affiliates."))
+        let formula = try String(contentsOfFile: Self.repo + "/packaging/homebrew/xcdev.rb.template", encoding: .utf8)
+        #expect(formula.contains(#"prefix.install "THIRD_PARTY_NOTICES""#))
+        let release = try String(contentsOfFile: Self.repo + "/scripts/release.sh", encoding: .utf8)
+        #expect(release.contains(#"cp "$bin/xcd" LICENSE THIRD_PARTY_NOTICES README.md "$stage/""#))
+        #expect(release.contains("xcd LICENSE THIRD_PARTY_NOTICES README.md\n"))
+    }
 }
