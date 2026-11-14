@@ -93,7 +93,16 @@ public struct Services: Sendable {
         RunnerSupervisor(provisioner: provisioner, builder: runnerBuilder, detached: detached,
                          client: RunnerClient(transport: runnerTransport), globalPaths: globalPaths)
     }
-    public var ui: UIService { UIService(supervisor: runners, client: RunnerClient(transport: runnerTransport)) }
+    /// Starts and finds the clones' sim agents, as this xcd.
+    public var agents: AgentSupervisor {
+        AgentSupervisor(provisioner: provisioner, detached: detached, client: RunnerClient(transport: AgentTransport()),
+                        globalPaths: globalPaths, executable: xcdExecutable)
+    }
+    public var ui: UIService {
+        let agents = self.agents
+        return UIService(supervisor: runners, client: RunnerClient(transport: runnerTransport), agents: agents,
+                         agentClient: agents.client)
+    }
     public var deviceState: DeviceStateService { DeviceStateService(provisioner: provisioner) }
     public var posture: PostureService { PostureService(provisioner: provisioner, globalPaths: globalPaths) }
     public var hooks: HookRunner { HookRunner(runner: runner, output: output, progress: progress) }

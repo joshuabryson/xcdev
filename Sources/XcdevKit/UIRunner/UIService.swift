@@ -44,6 +44,11 @@ struct RunnerExchange<Request: Encodable> {
 public struct UIService: Sendable {
     public let supervisor: RunnerSupervisor
     public let client: RunnerClient
+    /// Starts, finds, and replaces the clones' sim agents, and `agentClient` carries requests to them.
+    public let agents: AgentSupervisor
+    public let agentClient: RunnerClient
+    /// The driver this command asked for; nil leaves the choice to xcd.
+    public let requestedDriver: UIDriver?
     /// Finds the crash report of an app that an action ended.
     public let crashes: CrashReportLocator
     let now: @Sendable () -> Date
@@ -56,8 +61,10 @@ public struct UIService: Sendable {
     /// Whether the Mac's screen is locked, which makes every window read meaningless.
     let screenLocked: @Sendable () -> Bool
 
-    public init(supervisor: RunnerSupervisor, client: RunnerClient, crashes: CrashReportLocator = CrashReportLocator(),
-                now: @escaping @Sendable () -> Date = { Date() },
+    /// Without `agents`, the agents are started from this xcd's executable, over the runner supervisor's simulators.
+    public init(supervisor: RunnerSupervisor, client: RunnerClient, agents: AgentSupervisor? = nil,
+                agentClient: RunnerClient = RunnerClient(transport: AgentTransport()), requestedDriver: UIDriver? = nil,
+                crashes: CrashReportLocator = CrashReportLocator(), now: @escaping @Sendable () -> Date = { Date() },
                 accessibility: @escaping @Sendable () -> any AccessibilityAPI = { SystemAccessibility() },
                 hostApp: @escaping @Sendable () -> String = { MacHostApp.live() },
                 running: @escaping @Sendable (String) -> [Int32] = {
@@ -66,6 +73,11 @@ public struct UIService: Sendable {
                 screenLocked: @escaping @Sendable () -> Bool = { MacScreenLock.isLocked() }) {
         self.supervisor = supervisor
         self.client = client
+        self.agents = agents ?? AgentSupervisor(provisioner: supervisor.provisioner, detached: supervisor.detached,
+                                                client: agentClient, globalPaths: supervisor.globalPaths,
+                                                executable: SimAgents.ownExecutable)
+        self.agentClient = agentClient
+        self.requestedDriver = requestedDriver
         self.crashes = crashes
         self.now = now
         self.accessibility = accessibility
@@ -172,17 +184,17 @@ public struct UIService: Sendable {
         // The runner keeps looking for `timeout`; give the HTTP request that long plus time to snapshot, act, and
         // reply.
         let httpTimeout = options.effectiveTimeout + exchange.slack
-        func call(_ session: RunnerSession) async throws -> Result<Payload, RunnerFailure> {
-            try await client.call(exchange.path, exchange.request, to: session.endpoint, timeout: httpTimeout)
-        }
         if let mac = try await macSession(options, in: ctx) {
             return (mac.session, try mac.perform(exchange.path, exchange.request))
         }
-        let session = try await supervisor.session(device: options.device, in: &ctx)
+        let (session, client) = try await driverSession(options, restart: false, in: &ctx)
+        func call(_ session: RunnerSession) async throws -> Result<Payload, RunnerFailure> {
+            try await client.call(exchange.path, exchange.request, to: session.endpoint, timeout: httpTimeout)
+        }
         do {
             return (session, try await call(session))
         } catch is RunnerUnreachable {
-            let fresh = try await supervisor.session(device: options.device, in: &ctx, restart: true)
+            let fresh = try await driverSession(options, restart: true, in: &ctx).session
             guard exchange.resend else {
                 throw XcdError(.runnerFailed, "the UI runner stopped answering during the \(exchange.what), so it may "
                                    + "or may not have happened",
@@ -194,6 +206,21 @@ public struct UIService: Sendable {
                 throw XcdError(.runnerFailed, "the UI runner stopped answering again right after a restart",
                                next: "run `xcd ui stop`, then `xcd doctor`")
             }
+        }
+    }
+
+    /// The session this command drives its clone through, and the client that carries its requests: the runner's, or
+    /// the agent's. A live agent is found without simctl; a restart always takes the full path, which replaces it.
+    func driverSession(_ options: UIOptions, restart: Bool,
+                       in ctx: inout WorktreeContext) async throws -> (session: RunnerSession, client: RunnerClient) {
+        switch requestedDriver ?? .runner {
+        case .runner:
+            return (try await supervisor.session(device: options.device, in: &ctx, restart: restart), client)
+        case .agent:
+            if !restart, let live = try agents.fastSession(device: options.device, in: ctx) {
+                return (live, agentClient)
+            }
+            return (try await agents.session(device: options.device, in: &ctx, restart: restart), agentClient)
         }
     }
 }

@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-/// What a `ui` command needs to talk to its clone's runner.
+/// What a `ui` command needs to talk to its clone's runner, or to its sim agent.
 public struct RunnerSession: Sendable, Equatable {
     public let device: String
     public let udid: String
@@ -9,8 +9,25 @@ public struct RunnerSession: Sendable, Equatable {
     public let token: String
     /// True when this command had to replace a runner that had stopped working.
     public let restarted: Bool
+    /// The sim agent's socket, when the agent drives the clone.
+    public var socket: String?
 
-    public var endpoint: RunnerEndpoint { RunnerEndpoint(port: port, token: token) }
+    public var endpoint: RunnerEndpoint {
+        socket.map { RunnerEndpoint(socket: $0) } ?? RunnerEndpoint(port: port, token: token)
+    }
+}
+
+extension DeviceProvisioner {
+    /// The clone a `ui` command drives, booted and leased, and the worktree's Xcode. It is cloned first and its
+    /// platform checked, so a watch or TV device is rejected without being booted.
+    func uiClone(_ name: String,
+                 in ctx: inout WorktreeContext) async throws -> (device: ProvisionedDevice, xcode: XcodeInstall) {
+        let device = try await ensure(name, in: &ctx)
+        try Runners.requireIOS(device, name: name)
+        _ = try await simctl(for: ctx).boot(udid: device.udid)
+        await leased(name, device, in: ctx)
+        return (device, try await ensureXcode(&ctx))
+    }
 }
 
 /// Starts, finds, checks, restarts, and stops the UI runner of a worktree's clone.
@@ -57,12 +74,7 @@ public struct RunnerSupervisor: Sendable {
         // The clone as it is before this command touches it decides how long the start may take.
         let catalog = try? await provisioner.simctl(for: ctx).catalog()
         let warm = isWarm(ctx.state.devices[name].flatMap { catalog?.device(udid: $0.udid) })
-        // Clone first and check the platform, so a watch or TV device is rejected without being booted.
-        let device = try await provisioner.ensure(name, in: &ctx)
-        try Runners.requireIOS(device, name: name)
-        _ = try await provisioner.simctl(for: ctx).boot(udid: device.udid)
-        await provisioner.leased(name, device, in: ctx)
-        let xcode = try await provisioner.ensureXcode(&ctx)
+        let (device, xcode) = try await provisioner.uiClone(name, in: &ctx)
         let target = Target(name: name, udid: device.udid, key: builder.key(for: xcode),
                             developerDir: xcode.developerDir, paths: ctx.paths, timeout: Self.startTimeout(warm: warm))
         let lock = Runners.lockPath(globalPaths: globalPaths, worktreeRoot: ctx.location.worktreeRoot, device: name)

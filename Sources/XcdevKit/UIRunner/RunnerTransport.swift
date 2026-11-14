@@ -9,14 +9,25 @@ public struct RunnerUnreachable: Error, Sendable, Equatable {
     }
 }
 
-/// Where a clone's runner listens on 127.0.0.1, and the token it expects.
+/// Where a clone's runner listens on 127.0.0.1, and the token it expects; or, for a clone driven by its sim agent, the
+/// agent's Unix socket.
 public struct RunnerEndpoint: Sendable, Equatable {
     public let port: Int
     public let token: String
+    /// The sim agent's socket; nil for a runner.
+    public let socket: String?
 
     public init(port: Int, token: String) {
         self.port = port
         self.token = token
+        socket = nil
+    }
+
+    /// A sim agent's endpoint. It has no port, and no token: the socket's file mode lets only its owner connect.
+    public init(socket: String) {
+        port = 0
+        token = ""
+        self.socket = socket
     }
 }
 

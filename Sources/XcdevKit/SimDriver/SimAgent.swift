@@ -209,13 +209,12 @@ extension SimAgents {
         return code
     }
 
-    /// This process's record. Its executable is found as `Services.xcdExecutable` finds it, so the fingerprint is the
-    /// one the command that started it compares.
+    /// This process's record. The fingerprint resolves the executable's links, so it is the one the command that
+    /// started the agent compares, whichever form of the path either of them was given.
     private static func ownRecord(developerDir: String) -> SimAgentRecord? {
         guard let process = SystemProcessInspector().identity(of: getpid()) else { return nil }
-        let executable = Bundle.main.executablePath ?? CommandLine.arguments[0]
         return SimAgentRecord(pid: process.pid, startTime: process.startTime,
-                              fingerprint: fingerprint(executable: executable, developerDir: developerDir),
+                              fingerprint: fingerprint(executable: ownExecutable, developerDir: developerDir),
                               developerDir: developerDir)
     }
 

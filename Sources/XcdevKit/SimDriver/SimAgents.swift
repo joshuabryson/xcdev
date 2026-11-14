@@ -23,12 +23,18 @@ public enum SimAgents {
     /// SIGTERM ends an agent at once; after this long it is killed.
     static let stopTimeout = Duration.seconds(5)
 
-    /// What an agent was started from: the executable's path, size, and modification time, and the Xcode.
+    /// This process's executable, as `Services.xcdExecutable` names it.
+    static var ownExecutable: String { Bundle.main.executablePath ?? CommandLine.arguments[0] }
+
+    /// What an agent was started from: the executable's path, size, and modification time, and the Xcode. The path's
+    /// links are resolved first, so the command that starts an agent through the installed link (`Services`'s
+    /// `xcdExecutable`) and the agent that names itself by its own path (`ownExecutable`) compute the same one.
     static func fingerprint(executable: String, developerDir: String) -> String {
+        let path = Disk.realPath(executable) ?? executable
         var info = stat()
-        guard stat(executable, &info) == 0 else { return [executable, "missing", developerDir].joined(separator: "|") }
+        guard stat(path, &info) == 0 else { return [path, "missing", developerDir].joined(separator: "|") }
         let modified = "\(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec)"
-        return [executable, String(info.st_size), modified, developerDir].joined(separator: "|")
+        return [path, String(info.st_size), modified, developerDir].joined(separator: "|")
     }
 
     /// Nil when there is no record or it cannot be read.
@@ -64,6 +70,19 @@ public enum SimAgents {
         }
         close(connection)
         return true
+    }
+
+    /// When the clone's agents were last started, for the crash-loop rule; empty when there is no log or it cannot be
+    /// read.
+    static func starts(_ files: DeviceFiles) -> [Date] {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: files.driverStarts)) else { return [] }
+        return (try? JSONCoding.decoder.decode([Date].self, from: data)) ?? []
+    }
+
+    static func saveStarts(_ starts: [Date], in files: DeviceFiles) throws {
+        try Disk.makeFolder(files.folder)
+        try JSONCoding.encoder(pretty: false).encode(starts).write(to: URL(fileURLWithPath: files.driverStarts),
+                                                                   options: .atomic)
     }
 
     /// Stops the clone's agent with SIGTERM, then removes its socket and record, but only while the record still names
