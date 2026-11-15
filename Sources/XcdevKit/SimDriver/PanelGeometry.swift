@@ -16,7 +16,7 @@ enum Rotation: String, Equatable, CaseIterable {
 }
 
 /// Interface points to the portrait panel's points and fractions. The digitizer takes fractions of the portrait panel
-/// in every rotation (2026-11-12 spike).
+/// in every rotation.
 struct PanelGeometry: Equatable {
     let portraitWidth: Double
     let portraitHeight: Double

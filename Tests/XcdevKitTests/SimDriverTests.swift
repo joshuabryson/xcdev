@@ -319,8 +319,8 @@ extension SimDriverTests {
         #expect(try driver.systemSnapshot().children.count == 1)
     }
 
-    /// Only a frontmost SpringBoard, or none, can have a system overlay over it (R15). A page at the centre of the
-    /// app in front is that app's.
+    /// Only a frontmost SpringBoard, or none, can have a system overlay over it: an alert puts SpringBoard in front.
+    /// A page at the centre of the app in front is that app's.
     @Test func aFrontAppsPageIsNoSystemOverlay() throws {
         let web = CGRect(x: 0, y: 100, width: 402, height: 700)
         channel.frontmostElement = Self.app(content: [Self.node(58, "", web)])

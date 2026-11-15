@@ -16,12 +16,13 @@ public final class SimDriver: DeviceDriving {
     /// The first read within 1 s of a gesture reads until two reads agree on every frame, for at most 1 s.
     static let settleWindow = 1.0
     static let settleLimit = 1.0
-    /// An app whose tree is empty is read again every 0.25 s for up to 5 s (R11).
+    /// An app whose tree is empty is read again every 0.25 s for up to 5 s: one just launched may not have it up yet.
     static let emptyWait = 5.0
     static let emptyInterval = 0.25
     /// Seconds the probe after an abandoned request, or after a gap, gets.
     static let probeTimeout = 1.0
-    /// The first read after this many seconds without one probes the service first (spec §3).
+    /// The first read after this many seconds without one probes the service first, so a service that stopped
+    /// answering meanwhile costs the probe's 1 s instead of a read's 5 s request timeouts.
     static let gapBeforeProbe = 60.0
     /// A read more than this many seconds after the last checks the rotation for a half turn.
     static let turnCheckAfter = 1.0
@@ -126,7 +127,7 @@ extension SimDriver {
     }
 
     /// The app's tree once it has one. A root without children is an app whose accessibility is off or not up yet,
-    /// whatever the frontmost lookup says (R11), so it is read again every 0.25 s for up to 5 s.
+    /// whatever the frontmost lookup says, so it is read again every 0.25 s for up to 5 s.
     private func readyApp(_ pid: Int32, attributes: [Int]) throws -> SnapshotNode {
         let started = now()
         while true {
@@ -140,7 +141,7 @@ extension SimDriver {
     }
 
     /// One read of the app. Its root is the frontmost application when that is the app, else the app by pid, as under
-    /// a system alert, which puts SpringBoard in front (R15). A web view takes the page shown at its centre.
+    /// a system alert, which puts SpringBoard in front. A web view takes the page shown at its centre.
     private func readApp(_ pid: Int32, attributes: [Int]) throws -> SnapshotNode {
         let (root, front) = try root(of: pid)
         self.front = front
@@ -174,11 +175,12 @@ extension SimDriver {
 // MARK: - Rotation
 
 extension SimDriver {
-    /// Learns the rotation from one element at a known place (R1) when the app's size changes. A half turn keeps the
-    /// size, so a read more than 1 s after the last also hit-tests the probe where the kept rotation puts it, and
-    /// calibrates when that misses. A probe no rotation explains keeps the last rotation. The size is tried again on
-    /// the next read when there was nothing to probe, or when the rotation kept cannot give its shape, a landscape one
-    /// for a portrait screen or the reverse.
+    /// Learns the rotation from one element at a known place when the app's size changes: the tree's frames are in
+    /// interface points, and nothing the driver reads names the rotation that maps them to the panel. A half turn
+    /// keeps the size, so a read more than 1 s after the last also hit-tests the probe where the kept rotation puts
+    /// it, and calibrates when that misses. A probe no rotation explains keeps the last rotation. The size is tried
+    /// again on the next read when there was nothing to probe, or when the rotation kept cannot give its shape, a
+    /// landscape one for a portrait screen or the reverse.
     private func calibrate(for tree: SnapshotNode) {
         let size = (width: tree.frame.w, height: tree.frame.h)
         let readAt = now()
@@ -223,7 +225,7 @@ extension SimDriver {
 extension SimDriver {
     /// SpringBoard's tree: the frontmost application when SpringBoard is in front, else SpringBoard by pid. An overlay
     /// another process shows over it is added, unless SpringBoard's tree already holds an alert. It is looked for
-    /// only with SpringBoard in front or nothing named: an alert puts SpringBoard in front (R15), and what is at the
+    /// only with SpringBoard in front or nothing named: an alert puts SpringBoard in front, and what is at the
     /// centre of another app is that app's, its web pages included.
     public func systemSnapshot() throws -> SnapshotNode {
         guard let springBoard = presence.springBoardPid() else {
@@ -240,9 +242,9 @@ extension SimDriver {
         return tree
     }
 
-    /// The system alert over the app last read. SpringBoard's own tree comes first when SpringBoard is in front
-    /// (R15), with an extension's window joined in; otherwise hit tests on a 50 pt grid, which can miss a button
-    /// under 50 pt.
+    /// The system alert over the app last read. SpringBoard's own tree comes first when SpringBoard is in front, as
+    /// an alert puts it, with an extension's window joined in; otherwise hit tests on a 50 pt grid, which can miss a
+    /// button under 50 pt.
     public func systemAlert() -> SnapshotNode? {
         guard let appPid, let screen, (try? checkChannel()) != nil else { return nil }
         let springBoard = presence.springBoardPid()
@@ -276,7 +278,7 @@ extension SimDriver {
     /// Whether the ref's element is still the one at its centre, and enabled: an element of the app with the same
     /// role, identifier, and label. Anything over it, or a move, makes the hit answer something else. A disabled one
     /// is left to the full read, which refuses it as the runner does. The app must be in front: an alert puts
-    /// SpringBoard there (R15), and a hit outside the alert's box can still name the app's element.
+    /// SpringBoard there, and a hit outside the alert's box can still name the app's element.
     public func stillThere(_ node: FlatNode) -> Bool {
         guard !channelDead, reader.abandoned == answeredAt, let appPid, (try? reader.frontmost())?.pid == appPid,
               let found = element(atX: node.frame.midX, y: node.frame.midY) else { return false }

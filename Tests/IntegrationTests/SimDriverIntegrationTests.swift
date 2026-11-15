@@ -13,7 +13,7 @@ private let enabled = ProcessInfo.processInfo.environment["XCD_INTEGRATION"] == 
 /// steps use `--driver runner` (the agent refuses rotation), which builds the XCUITest runner on first use, so those
 /// tests are slow.
 ///
-/// Measured times go to the test output as `MEASURED …` lines, for the execution record.
+/// Measured times go to the test output as `MEASURED …` lines.
 @Suite(.enabled(if: enabled, "set XCD_INTEGRATION=1 to run (needs Xcode 27 + an iOS 27.2 simulator runtime)"),
        .serialized)
 struct SimDriverIntegrationTests {

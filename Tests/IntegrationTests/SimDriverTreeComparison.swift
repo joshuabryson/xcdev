@@ -8,7 +8,7 @@ import Foundation
 enum SimDriverTreeComparison {
     /// How closely a tree must match.
     enum Bar {
-        /// Spec section 1: the same elements in the same order, with every field equal and frames within 0.5 pt.
+        /// The same elements in the same order, with every field equal and frames within 0.5 pt.
         case exact
         /// The same named elements with the same roles and frames, and each `id:` and `label:` target resolving to the
         /// same element. `ignoring` names elements the saved tree has and a run may not.

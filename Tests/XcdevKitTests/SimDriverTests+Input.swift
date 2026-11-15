@@ -106,7 +106,7 @@ extension SimDriverTests {
         #expect(!driver.stillThere(goButton))
     }
 
-    /// An alert puts SpringBoard in front (R15), and a hit outside the alert's box can still name the app's element.
+    /// An alert puts SpringBoard in front, and a hit outside the alert's box can still name the app's element.
     @Test func aRefUnderAnAlertIsNotStillThere() throws {
         let root = Self.app()
         channel.frontmostElement = root

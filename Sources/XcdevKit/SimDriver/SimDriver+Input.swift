@@ -54,10 +54,10 @@ extension SimDriver {
         // Never needed: the engine pastes only when focus is unknown, and this driver always reports focus.
     }
 
-    /// The image pasteboard goes through the runner (R5).
+    /// The image pasteboard goes through the runner: this driver cannot write one yet.
     public func setPasteboard(image: Data) -> Bool { false }
 
-    /// Home; the action and camera buttons go through the runner (R6).
+    /// Home; the action and camera buttons go through the runner, as this driver has no route to them yet.
     public func pressButton(_ button: HardwareButton) throws -> Bool {
         guard button == .home else {
             throw RunnerFailure(code: RunnerFailure.Code.unsupported,

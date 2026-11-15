@@ -15,7 +15,7 @@ extension SimDriverIntegrationTests {
             let typed = try await tree(project).tree
             #expect(typed.element(id: "textEcho")?.label.hasPrefix("name=\(text) ") == true,
                     "the echo reads \(typed.element(id: "textEcho")?.label ?? "nothing")")
-            // Spec section 5.4: typing through the HID route does not minimize the software keyboard.
+            // Typing through the HID route does not minimize the software keyboard, as XCTest's typing can.
             let keyboard = String(describing: typed.keyboard)
             #expect(typed.keyboard == true, "the tree right after typing says keyboard: \(keyboard)")
 
@@ -38,8 +38,8 @@ extension SimDriverIntegrationTests {
         return try #require(rows.first, "no row is on screen")
     }
 
-    /// Ruling R8: the engine's 0.3 s and 40% swipe stay unless these two checks fail through the agent; a failure
-    /// then says what was measured, so that the values that would pass can be ruled on.
+    /// The engine's 0.3 s and 40% swipe are kept unless these two checks fail through the agent; a failure says what
+    /// was measured, so that values that would pass can be chosen.
     @Test(.timeLimit(.minutes(30))) func aListScrollsAndARowSwipeRevealsItsAction() async throws {
         try await withApp { project in
             try await showTab("Lists", waitFor: "id:bigList", project)
@@ -51,7 +51,7 @@ extension SimDriverIntegrationTests {
                 return after - before >= 5 ? nil : "row \(after)"
             }
             measured("list swipe up: first row \(before) to \(after), command \(scroll.seconds) s")
-            let scrolled = "R8: one swipe up moved the list \(after - before) rows (first row \(before) to \(after)), "
+            let scrolled = "one swipe up moved the list \(after - before) rows (first row \(before) to \(after)), "
                 + "at the engine's 0.3 s and 40%; the command took \(scroll.seconds) s"
             #expect(after - before >= 5, "\(scrolled)")
 
@@ -68,7 +68,7 @@ extension SimDriverIntegrationTests {
             }
             let outcome = shown == nil ? "absent" : "shown"
             measured("row swipe left on Item 3: command \(swipe.seconds) s, Remove \(outcome)")
-            let swiped = "R8: a swipe left on Item 3 shows no Remove button, at the engine's 0.3 s and 40%; "
+            let swiped = "a swipe left on Item 3 shows no Remove button, at the engine's 0.3 s and 40%; "
                 + "the command took \(swipe.seconds) s"
             #expect(shown != nil, "\(swiped)")
         }

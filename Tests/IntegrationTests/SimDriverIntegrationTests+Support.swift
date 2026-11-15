@@ -163,7 +163,7 @@ extension SimDriverIntegrationTests {
         return sorted.isEmpty ? 0 : sorted[sorted.count / 2]
     }
 
-    /// Writes a measurement where the execution record can quote it.
+    /// Writes a measurement to the test output as a `MEASURED` line, easy to find in a long run.
     func measured(_ text: String) {
         print("MEASURED \(text)")
         FileHandle.standardError.write(Data("MEASURED \(text)\n".utf8))
