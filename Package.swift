@@ -43,7 +43,9 @@ let package = Package(
         ),
         .testTarget(
             name: "IntegrationTests",
-            dependencies: ["XcdevKit", "XcdevTestSupport"]
+            dependencies: ["XcdevKit", "XcdevTestSupport"],
+            // The saved runner trees are read from the source tree by path, not from a bundle.
+            exclude: ["RunnerTrees"]
         ),
     ]
 )

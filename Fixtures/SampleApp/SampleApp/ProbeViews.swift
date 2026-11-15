@@ -1,5 +1,5 @@
-// Throwaway probe screens for examining idb: each control idb's reads and input are checked against, and a touch
-// canvas that reports where each touch landed, so coordinates can be checked in every orientation.
+// Probe screens: one of each control a driver's reads and input are checked against, and a touch canvas that
+// reports where each touch landed, so coordinates can be checked in every orientation.
 import CoreLocation
 import SwiftUI
 import UIKit
@@ -99,8 +99,8 @@ struct ControlsView: View {
     }
 }
 
-/// Reports each touch in the canvas's own points and in the window's, with the interface orientation, so a probe
-/// can check where idb's touches land.
+/// Reports each touch in the canvas's own points and in the window's, with the interface orientation, so a test
+/// can check where a driver's touches land.
 final class TouchCanvas: UIView {
     var report: (String) -> Void = { _ in }
     private var began = Date()
@@ -127,7 +127,6 @@ final class TouchCanvas: UIView {
         let held = Date().timeIntervalSince(began)
         let line = "\(phase) n=\(touches.count) \(points.joined(separator: " | ")) orient=\(orientation) "
             + String(format: "held=%.0fms moves=%d", held * 1000, path.count)
-        print("PROBE touch \(line)")
         report(line)
     }
 
