@@ -22,6 +22,8 @@ public struct DeviceStateService: Sendable {
         let name = try provisioner.deviceName(device, config: ctx.config)
         let product = (try? AppStateStore.load(ctx.paths))?.builds[name]?.product
         return try await run(name, &ctx, "opened \(url)") { simctl, udid in
+            // A link can start the app cold; a failed write never stops the open.
+            try? await simctl.enableAccessibility(udid: udid)
             if let product, let scheme = LinkScheme.of(url), !LinkScheme.isWeb(scheme),
                AppSchemes.registers(scheme, in: AppSchemes.registered(by: product) ?? []) {
                 try await simctl.approveScheme(udid: udid, scheme: scheme, bundleId: product.bundleId)
