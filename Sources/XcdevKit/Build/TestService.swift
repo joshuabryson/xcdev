@@ -76,15 +76,23 @@ public struct TestService: Sendable {
         }
     }
 
-    /// Stops this device's UI runner when the run includes UI tests, or xcd can't tell: the project's UI tests and
-    /// the runner would both drive the device. A run of unit tests only leaves the runner alone.
+    /// Stops this device's UI runner and sim agent when the run includes UI tests, or xcd can't tell: the project's UI
+    /// tests and the driver would both drive the device. A run of unit tests only leaves them alone.
     func stopRunner(for plan: BuildPlan, _ options: TestOptions, in ctx: WorktreeContext) async -> [String] {
         guard let detached, let device = plan.target.configDevice,
-              Runners.load(ctx.paths.runnerFile(device: device)) != nil,
               UITestBundles.included(scheme: plan.scheme, container: plan.container, only: options.only,
                                      skip: options.skip) != false
         else { return [] }
-        return await Runners.stopAll(in: ctx.paths, device: device, detached: detached)
+        var stopped: [String] = []
+        if Runners.load(ctx.paths.runnerFile(device: device)) != nil {
+            stopped += await Runners.stopAll(in: ctx.paths, device: device, detached: detached)
+        }
+        if let udid = plan.target.device?.udid,
+           let note = await SimAgents.stop(udid: udid, globalPaths: builds.provisioner.globalPaths,
+                                           detached: detached) {
+            stopped.append(note)
+        }
+        return stopped
     }
 
     /// What a finished xcodebuild run amounts to.

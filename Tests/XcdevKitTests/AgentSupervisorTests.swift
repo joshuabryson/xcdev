@@ -218,9 +218,10 @@ extension AgentSupervisorTests {
     static let options = UIOptions(device: nil, bundle: nil, system: false, role: nil, index: nil,
                                    timeout: .seconds(2))
 
-    /// A UI service that drives through the agent, with the build record a `ui` command takes its app from. The
-    /// runner's requests go to `runnerTransport`.
-    func service(_ fake: Setup, runnerTransport: FakeRunnerTransport) throws -> UIService {
+    /// A UI service that drives through the agent (or as `requested` says), with the build record a `ui` command takes
+    /// its app from. The runner's requests go to `runnerTransport`.
+    func service(_ fake: Setup, runnerTransport: FakeRunnerTransport,
+                 requested: UIDriver? = .agent) throws -> UIService {
         var state = AppState()
         let product = AppProduct(path: "/A.app", bundleId: "dev.xcdev.App", executableName: "App",
                                  platform: "iphonesimulator")
@@ -231,7 +232,7 @@ extension AgentSupervisorTests {
                                        detached: fake.detached, client: RunnerClient(transport: runnerTransport),
                                        globalPaths: fake.paths, sleep: Instant.sleep)
         return UIService(supervisor: runners, client: runners.client, agents: fake.agents,
-                         agentClient: fake.agents.client, requestedDriver: .agent)
+                         agentClient: fake.agents.client, requestedDriver: requested)
     }
 
     static func tree(_ path: String, _ body: Data?) throws -> (status: Int, body: Data) {

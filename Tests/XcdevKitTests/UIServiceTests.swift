@@ -41,8 +41,8 @@ struct UIServiceSetup {
                                  platform: "iphonesimulator")
         state.builds["iphone"] = BuildRecord(scheme: "App", configuration: nil, product: product, finishedAt: Date())
         try AppStateStore.save(state, ctx.paths)
-        return UIServiceSetup(service: UIService(supervisor: supervisor, client: supervisor.client), ctx: ctx,
-                              transport: transport, detached: detached)
+        let service = UIService(supervisor: supervisor, client: supervisor.client, requestedDriver: .runner)
+        return UIServiceSetup(service: service, ctx: ctx, transport: transport, detached: detached)
     }
 
     /// A service whose runner answers every action with `answer`.

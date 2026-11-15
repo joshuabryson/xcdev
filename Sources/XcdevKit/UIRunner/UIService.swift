@@ -14,6 +14,8 @@ public struct UIOptions: Sendable {
     public var timeout: Duration
     /// For an action: print the tree as it is afterwards.
     public var tree = false
+    /// The driver this command asked for with `--driver`; nil leaves the choice to xcd.
+    public var driver: UIDriver?
 
     public init(device: String?, bundle: String?, system: Bool, role: String?, index: Int?, timeout: Duration) {
         self.device = device
@@ -121,8 +123,11 @@ public struct UIService: Sendable {
                             worktree: ctx.state.name)
     }
 
-    /// Stops the device's runner. With `rebuild`, also discards the cached runner build for this Xcode.
-    public func stop(device: String?, rebuild: Bool, in ctx: inout WorktreeContext) async throws -> UIStopReport {
+    /// Stops the device's runner and its sim agent; `driver` narrows it to one. With `rebuild`, also discards the
+    /// cached runner build for this Xcode. Stopping the agent also forgets its recent starts: a person who stopped it
+    /// on purpose is not retrying a crash loop.
+    public func stop(device: String?, driver: UIDriver? = nil, rebuild: Bool,
+                     in ctx: inout WorktreeContext) async throws -> UIStopReport {
         let name = try supervisor.provisioner.deviceName(device, config: ctx.config)
         if ctx.config.allDevices[name]?.isMac == true {
             let file = MacRefStore.file(ctx.paths, device: name)
@@ -133,9 +138,19 @@ public struct UIService: Sendable {
                 + (rebuild ? [UIStopReport.macRebuildNote] : [])
             return UIStopReport(device: name, stopped: lines, rebuild: rebuild, worktree: ctx.state.name)
         }
-        let stopped = try await supervisor.stop(device: name, in: ctx)
+        var stopped: [String] = []
+        if driver != .agent { stopped += try await supervisor.stop(device: name, in: ctx) }
+        if driver != .runner { stopped += await stopAgent(device: name, in: ctx) }
         if rebuild { try await supervisor.builder.discard(xcode: try await supervisor.provisioner.ensureXcode(&ctx)) }
         return UIStopReport(device: name, stopped: stopped, rebuild: rebuild, worktree: ctx.state.name)
+    }
+
+    /// Stops the clone's sim agent and forgets its starts; what it did, if anything.
+    func stopAgent(device name: String, in ctx: WorktreeContext) async -> [String] {
+        guard let udid = ctx.state.devices[name]?.udid else { return [] }
+        let note = await SimAgents.stop(udid: udid, globalPaths: supervisor.globalPaths, detached: supervisor.detached)
+        SimAgents.forgetStarts(DeviceFiles(udid: udid, globalPaths: supervisor.globalPaths))
+        return note.map { [$0] } ?? []
     }
 
     func targetRequest(_ target: String, gone: Bool, _ options: UIOptions,
@@ -211,17 +226,40 @@ public struct UIService: Sendable {
 
     /// The session this command drives its clone through, and the client that carries its requests: the runner's, or
     /// the agent's. A live agent is found without simctl; a restart always takes the full path, which replaces it.
+    /// Only one driver runs for a device: choosing one stops the other.
     func driverSession(_ options: UIOptions, restart: Bool,
                        in ctx: inout WorktreeContext) async throws -> (session: RunnerSession, client: RunnerClient) {
-        switch requestedDriver ?? .runner {
+        let name = try supervisor.provisioner.deviceName(options.device, config: ctx.config)
+        switch try await chosenDriver(options, name: name, in: &ctx) {
         case .runner:
+            if !restart, let udid = ctx.state.devices[name]?.udid {
+                _ = await SimAgents.stop(udid: udid, globalPaths: supervisor.globalPaths, detached: supervisor.detached)
+            }
             return (try await supervisor.session(device: options.device, in: &ctx, restart: restart), client)
         case .agent:
+            if !restart, Runners.load(ctx.paths.runnerFile(device: name)) != nil {
+                _ = await Runners.stopAll(in: ctx.paths, device: name, detached: supervisor.detached)
+            }
             if !restart, let live = try agents.fastSession(device: options.device, in: ctx) {
                 return (live, agentClient)
             }
             return (try await agents.session(device: options.device, in: &ctx, restart: restart), agentClient)
         }
+    }
+
+    /// The driver for the device: what `--driver` asks for, else the agent where it can drive and the runner
+    /// elsewhere. A request for the runner needs no look at the clone.
+    func chosenDriver(_ options: UIOptions, name: String, in ctx: inout WorktreeContext) async throws -> UIDriver {
+        let requested = options.driver ?? requestedDriver
+        if requested == .runner { return .runner }
+        let device: ProvisionedDevice
+        if let known = ctx.state.devices[name] {
+            device = known
+        } else {
+            device = try await supervisor.provisioner.ensure(name, in: &ctx)
+        }
+        let recipes = try PostureRecipeStore(globalPaths: supervisor.globalPaths).load()
+        return try UIDriverChoice.resolve(requested: requested, device: device, name: name, recipes: recipes)
     }
 }
 

@@ -132,4 +132,10 @@ public enum SimAgents {
         }
         return outcome == .notRunning ? "removed the stale sim agent record" : "stopped the sim agent"
     }
+
+    /// Forgets the clone's recent starts, so a command after a deliberate stop is not refused as a crash loop and does
+    /// not tell the person that refs from earlier trees are gone.
+    static func forgetStarts(_ files: DeviceFiles) {
+        unlink(files.driverStarts)
+    }
 }

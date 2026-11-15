@@ -56,8 +56,9 @@ xcd help                  # every command, project command, and plugin
   `status-bar`, `appearance`, `text-size`, `location`, `pasteboard`, `addmedia`, `container`, `fold`, `screenshot`,
   and `record`.
 - `xcd ui` sees and drives the app: `tree` lists what is on screen, each element with a ref, and `tap`, `long-press`,
-  `type`, `swipe`, `wait`, `button`, and `rotate` act on them. On a simulator it goes through an XCUITest runner that
-  xcd builds once per Xcode and keeps running; iPhone and iPad simulators running iOS 17 or later.
+  `type`, `swipe`, `wait`, `button`, and `rotate` act on them. On a simulator it goes through xcd's own agent on iOS 27 and later,
+  or an XCUITest runner that xcd builds once per Xcode and keeps running (`--driver runner`; the default for the iPhone Duo
+  and older runtimes); iPhone and iPad simulators running iOS 17 or later.
 - A device with `platform: macOS` builds the Mac app and launches it hidden. `xcd ui` reads and drives it through the
   accessibility API, and `ui menu` presses menu items. This needs the Accessibility grant for the app that runs xcd
   (the terminal, or the agent's host app), and Screen Recording for screenshots; `xcd doctor --grant-accessibility`

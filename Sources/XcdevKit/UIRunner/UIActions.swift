@@ -272,7 +272,9 @@ extension UIService {
                            next: "copy on the Mac yourself, or use a simulator device")
         }
         let image = try Self.pasteboardImage(file)
-        let options = UIOptions(device: device, bundle: nil, system: true, role: nil, index: nil, timeout: .zero)
+        var options = UIOptions(device: device, bundle: nil, system: true, role: nil, index: nil, timeout: .zero)
+        // The image pasteboard is the runner's alone for now.
+        options.driver = .runner
         let exchange = RunnerExchange(path: RunnerProtocol.pasteboardPath, request: PasteboardRequest(image: image),
                                       what: "copy", resend: true)
         let (session, result) = try await send(exchange, as: PasteboardResult.self, options, in: &ctx)

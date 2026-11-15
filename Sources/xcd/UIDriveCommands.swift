@@ -8,14 +8,20 @@ extension UICommand {
         @Option(help: "Bundle id of the app to drive (default: the app of the last build for this device).")
         var bundle: String?
         @Flag(help: "Drive Springboard (the Home Screen) instead of an app.") var system = false
+        @Option(help: ArgumentHelp("What drives the simulator: agent (xcd's own, the default for iOS 27 and later on "
+                                       + "an iPhone or iPad) or runner (XCUITest, the default for the iPhone Duo and "
+                                       + "older runtimes)."))
+        var driver: UIDriver?
 
         func options(role: String? = nil, index: Int? = nil, timeout: String? = nil,
                      defaultTimeout: Duration) throws -> UIOptions {
             if system, bundle != nil {
                 throw XcdError(.usage, "--system and --bundle can't be combined", next: "pass one of them")
             }
-            return UIOptions(device: device, bundle: bundle, system: system, role: role, index: index,
-                             timeout: try DurationText.option(timeout, flag: "--timeout") ?? defaultTimeout)
+            var options = UIOptions(device: device, bundle: bundle, system: system, role: role, index: index,
+                                    timeout: try DurationText.option(timeout, flag: "--timeout") ?? defaultTimeout)
+            options.driver = driver
+            return options
         }
     }
 
@@ -136,17 +142,20 @@ extension UICommand {
 
     struct Stop: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Stop this clone's UI runner (it starts again on the next ui command); "
+            abstract: "Stop this clone's UI runner and sim agent (they start again on the next ui command); "
                 + "on a Mac, forget the refs.")
         @Flag(help: "Also discard the cached runner build, so it is built again on next use.") var rebuild = false
+        @Option(help: "Stop only this driver: agent or runner.") var driver: UIDriver?
         @OptionGroup var target: SimCommand.DeviceOption
         @OptionGroup var options: GlobalOptions
 
         func run() async throws {
             try await Emit.run("ui stop", options) { services in
                 var ctx = try await services.open(worktree: options.worktree)
-                return try await services.ui.stop(device: target.device, rebuild: rebuild, in: &ctx)
+                return try await services.ui.stop(device: target.device, driver: driver, rebuild: rebuild, in: &ctx)
             }
         }
     }
 }
+
+extension UIDriver: ExpressibleByArgument {}

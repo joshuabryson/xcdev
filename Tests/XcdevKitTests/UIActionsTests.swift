@@ -76,7 +76,8 @@ final class SentRequests: Sendable {
         try FileManager.default.createDirectory(atPath: reports, withIntermediateDirectories: true)
         let started = Date()
         let service = UIService(supervisor: fake.service.supervisor, client: fake.service.client,
-                                crashes: CrashReportLocator(directory: reports), now: { started })
+                                requestedDriver: .runner, crashes: CrashReportLocator(directory: reports),
+                                now: { started })
         let none = await #expect(throws: XcdError.self) { _ = try await service.tap("id:signIn", options, in: &ctx) }
         #expect(none?.code == .appCrashed && none?.code.exitCode == 1)
         #expect(none?.message == "the app stopped running during the tap (no crash report found)")

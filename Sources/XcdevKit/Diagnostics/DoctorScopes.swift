@@ -24,6 +24,7 @@ extension OrphanedClonesCheck { public var reach: DoctorReach { .entries } }
 extension StuckClonesCheck { public var reach: DoctorReach { .entries } }
 extension RecordingsCheck { public var reach: DoctorReach { .entries } }
 extension StaleUIRunnersCheck { public var reach: DoctorReach { .entries } }
+extension SimAgentsCheck { public var reach: DoctorReach { .xcd } }
 extension MacPermissionsCheck { public var reach: DoctorReach { .mac } }
 extension QualitySetupCheck { public var reach: DoctorReach { .thisProject } }
 extension QualityToolsCheck { public var reach: DoctorReach { .thisProject } }

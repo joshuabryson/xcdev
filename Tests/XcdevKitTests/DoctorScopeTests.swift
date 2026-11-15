@@ -86,7 +86,8 @@ import XcdevTestSupport
         #expect(reaches == [
             "project=thisProject", "coresimulator=mac", "booted-simulators=entries", "missing-worktrees=entries",
             "incomplete-worktrees=entries", "orphaned-clones=entries", "stuck-clones=entries", "templates=xcd",
-            "recordings=entries", "ui-runners=entries", "mac-permissions=mac", "init-scratch=xcd", "package-caches=xcd",
+            "recordings=entries", "ui-runners=entries", "sim-agents=xcd", "mac-permissions=mac", "init-scratch=xcd",
+            "package-caches=xcd",
             "quality-setup=thisProject", "quality-tools=thisProject", "project=thisProject", "swiftlint=thisProject",
             "agent-docs=thisProject",
         ])

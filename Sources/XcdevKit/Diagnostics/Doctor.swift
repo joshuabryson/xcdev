@@ -16,6 +16,7 @@ public struct DoctorProblem: Codable, Sendable, Equatable {
         case forgetRecording = "forget_recording"
         case stopRunner = "stop_ui_runner"
         case forgetRunner = "forget_ui_runner"
+        case forgetSimAgent = "forget_sim_agent"
         case excludeFromSwiftLint = "exclude_from_swiftlint"
         case addLintSection = "add_lint_section"
         case addFormatSection = "add_format_section"

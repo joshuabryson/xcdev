@@ -14,7 +14,7 @@ import XcdevTestSupport
         // No project check outside a project.
         #expect(report.checks.map(\.id) == [
             "coresimulator", "booted-simulators", "missing-worktrees", "incomplete-worktrees", "orphaned-clones",
-            "stuck-clones", "templates", "recordings", "ui-runners", "init-scratch", "package-caches",
+            "stuck-clones", "templates", "recordings", "ui-runners", "sim-agents", "init-scratch", "package-caches",
         ])
         #expect(report.text.hasPrefix("doctor: 0 problems\nok       coresimulator\n"))
     }
