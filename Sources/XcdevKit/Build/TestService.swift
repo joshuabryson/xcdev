@@ -89,7 +89,7 @@ public struct TestService: Sendable {
         }
         if let udid = plan.target.device?.udid,
            let note = await SimAgents.stop(udid: udid, globalPaths: builds.provisioner.globalPaths,
-                                           detached: detached) {
+                                           detached: detached, reason: .deliberate) {
             stopped.append(note)
         }
         return stopped

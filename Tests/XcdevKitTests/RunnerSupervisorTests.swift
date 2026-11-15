@@ -29,7 +29,19 @@ import XcdevTestSupport
                sessions: IdleSessions? = nil) throws -> (RunnerSupervisor, WorktreeContext) {
         _ = try FakeSimulators(runner: worktree.runner, catalogJSON: Fixture.string("simctl-list.json"),
                                devicesDirectory: worktree.root + "/sims")
-        worktree.runner.stub(["xcrun", "xcodebuild", "build-for-testing"]) { invocation in
+        Self.stubRunnerBuild(worktree.runner)
+        let paths = GlobalPaths(base: worktree.root + "/home")
+        let provisioner = DeviceProvisioner(runner: worktree.runner, globalPaths: paths, sessions: sessions)
+        let builder = RunnerBuilder(runner: worktree.runner, globalPaths: paths)
+        let supervisor = RunnerSupervisor(provisioner: provisioner, builder: builder, detached: detached,
+                                          client: RunnerClient(transport: transport), globalPaths: paths,
+                                          now: { now }, sleep: sleep)
+        return (supervisor, try worktree.context(Self.yaml))
+    }
+
+    /// Answers the runner's build with an xctestrun file, as xcodebuild leaves one.
+    static func stubRunnerBuild(_ runner: FakeProcessRunner) {
+        runner.stub(["xcrun", "xcodebuild", "build-for-testing"]) { invocation in
             let derived = invocation.arguments[invocation.arguments.firstIndex(of: "-derivedDataPath")! + 1]
             try FileManager.default.createDirectory(atPath: derived + "/Build/Products",
                                                     withIntermediateDirectories: true)
@@ -39,13 +51,6 @@ import XcdevTestSupport
                 .write(to: URL(fileURLWithPath: xctestrun))
             return ProcessOutput()
         }
-        let paths = GlobalPaths(base: worktree.root + "/home")
-        let provisioner = DeviceProvisioner(runner: worktree.runner, globalPaths: paths, sessions: sessions)
-        let builder = RunnerBuilder(runner: worktree.runner, globalPaths: paths)
-        let supervisor = RunnerSupervisor(provisioner: provisioner, builder: builder, detached: detached,
-                                          client: RunnerClient(transport: transport), globalPaths: paths,
-                                          now: { now }, sleep: sleep)
-        return (supervisor, try worktree.context(Self.yaml))
     }
 
     @Test func startsARunnerAndRecordsIt() async throws {

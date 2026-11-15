@@ -64,6 +64,65 @@ extension AgentSupervisorTests {
         #expect(fake.detached.starts.count == 2)
     }
 
+    /// Writes the record of the agent `detached` started last, as an agent does once its socket listens.
+    static func recordLastAgent(in files: DeviceFiles, _ detached: FakeDetachedProcesses) throws {
+        guard let start = detached.starts.last(where: { $0.invocation.arguments.first == SimAgents.marker }) else {
+            return
+        }
+        try SimAgents.save(SimAgentRecord(pid: start.identity.pid, startTime: start.identity.startTime,
+                                          fingerprint: current(), developerDir: developerDir), in: files)
+    }
+
+    /// Choosing the runner stops the agent on purpose, so going back and forth between the drivers twice within a
+    /// minute is no crash loop.
+    @Test func aDeliberateStopIsNotAFailure() async throws {
+        defer { worktree.remove() }
+        let files = Shared<DeviceFiles?>(nil)
+        let detached = FakeDetachedProcesses(onStart: { invocation, log in
+            guard invocation.environment["TEST_RUNNER_XCD_READY_FILE"] != nil else { return }
+            try RunnerSupervisorTests.writesReady(invocation, log)
+        })
+        let agentTransport = FakeRunnerTransport { path, body in
+            if path == RunnerProtocol.healthPath, let files = files.value {
+                try Self.recordLastAgent(in: files, detached)
+            }
+            return try Self.tree(path, body)
+        }
+        var fake = try setup(transport: agentTransport, detached: detached)
+        RunnerSupervisorTests.stubRunnerBuild(worktree.runner)
+        files.set(fake.files(try await fake.agents.provisioner.ensure("iphone", in: &fake.ctx).udid))
+        let runnerTransport = FakeRunnerTransport(Self.tree)
+        let agent = try service(fake, runnerTransport: runnerTransport, requested: .agent)
+        let runner = try service(fake, runnerTransport: runnerTransport, requested: .runner)
+        for second in [0, 10, 20] {
+            fake.elapsed.set(.seconds(second))
+            _ = try await agent.tree(all: false, Self.options, in: &fake.ctx)
+            fake.elapsed.set(.seconds(second + 5))
+            _ = try await runner.tree(all: false, Self.options, in: &fake.ctx)
+        }
+        let agents = fake.detached.starts.filter { $0.invocation.arguments.first == SimAgents.marker }
+        #expect(agents.count == 3)
+        let starts = try SimAgents.withStarts(in: try #require(files.value)) { $0 }
+        #expect(starts.count == 3 && starts.allSatisfy(\.clean))
+    }
+
+    /// A restart after a failure is no deliberate stop: the agent it replaces keeps counting, record and all.
+    @Test func aRestartAfterAFailureStillCounts() async throws {
+        defer { worktree.remove() }
+        var fake = try setup()
+        for (second, restart) in [(0, false), (10, true)] {
+            fake.elapsed.set(.seconds(second))
+            let session = try await fake.agents.session(device: nil, in: &fake.ctx, restart: restart)
+            try Self.recordLastAgent(in: fake.files(session.udid), fake.detached)
+        }
+        fake.elapsed.set(.seconds(20))
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await fake.agents.session(device: nil, in: &fake.ctx, restart: true)
+        }
+        #expect(error?.message.contains("keeps stopping") == true)
+        #expect(fake.detached.stops.map(\.signal) == [SIGTERM, SIGTERM])
+    }
+
     /// An agent that ends during a command removes its own record and socket before the command restarts it; the
     /// report still says it was restarted.
     @Test func anAgentThatEndedDuringACommandIsReportedRestarted() async throws {

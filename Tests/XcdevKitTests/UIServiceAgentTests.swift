@@ -71,7 +71,10 @@ import XcdevTestSupport
         let stopsBefore = fake.detached.stops
         _ = try await fake.service.tree(all: false, uiTests.options, in: &ctx)
         #expect(Array(fake.detached.stops.dropFirst(stopsBefore.count)) == [.init(pid: Self.agentPid, signal: SIGTERM)])
-        #expect(SimAgents.record(DeviceFiles(udid: udid, globalPaths: paths)) == nil)
+        let files = DeviceFiles(udid: udid, globalPaths: paths)
+        #expect(SimAgents.record(files) == nil)
+        // A stop on purpose: the agent's start is no failure for the crash-loop rule.
+        #expect(try SimAgents.withStarts(in: files) { $0 }.map(\.clean) == [true])
     }
 
     @Test func askingForTheAgentOnAnOlderRuntimeStartsNothing() async throws {
@@ -135,7 +138,9 @@ import XcdevTestSupport
                                   now: { Date(timeIntervalSince1970: 1_790_040_000) })
         let report = try await TestService(builds: builds, detached: detached).test(TestOptions(), in: &ctx)
         #expect(report.outcome == .passed && detached.stops == [.init(pid: Self.agentPid, signal: SIGTERM)])
-        #expect(SimAgents.record(DeviceFiles(udid: udid, globalPaths: provisioner.globalPaths)) == nil)
+        let files = DeviceFiles(udid: udid, globalPaths: provisioner.globalPaths)
+        #expect(SimAgents.record(files) == nil)
+        #expect(try SimAgents.withStarts(in: files) { $0 }.map(\.clean) == [true])
         #expect(report.notes.first == "stopped the sim agent first: "
                 + "these tests may drive the UI themselves; the next `xcd ui` command starts it again")
     }

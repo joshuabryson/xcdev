@@ -33,15 +33,18 @@ import XcdevTestSupport
 
     struct NeverReady: Error {}
 
-    /// Starts an agent and returns once its record is on disk, which it writes once its socket listens.
-    func start(record: SimAgentRecord = mine,
-               handle: @escaping @Sendable (String, Data) -> Data = { _, _ in Data("{}".utf8) }) throws -> Running {
+    /// Starts an agent and returns once its record is on disk, which it writes once its socket listens. `onEnd` runs
+    /// once the agent has ended, as its process would exit.
+    func start(record: SimAgentRecord = mine, watchInterval: Double = 0.01,
+               handle: @escaping @Sendable (String, Data) -> Data = { _, _ in Data("{}".utf8) },
+               onEnd: @escaping @Sendable () -> Void = {}) throws -> Running {
         let (files, clock, booted, broken) = (files, clock, booted, broken)
         let running = Running(code: Shared(nil), ended: DispatchSemaphore(value: 0))
         Thread {
             let agent = SimAgent(files: files, record: record, handle: handle, isBooted: { booted.value },
-                                 isBroken: { broken.value }, now: { clock.value }, watchInterval: 0.01)
+                                 isBroken: { broken.value }, now: { clock.value }, watchInterval: watchInterval)
             running.code.set(agent.run())
+            onEnd()
             running.ended.signal()
         }.start()
         for _ in 0..<500 where !Disk.exists(files.driverRecord) { usleep(2_000) }
@@ -322,17 +325,18 @@ extension SimAgentTests {
         defer { Disk.remove(home) }
         let detached = FakeDetachedProcesses()
         let paths = GlobalPaths(base: home)
-        #expect(await SimAgents.stop(udid: Self.udid, globalPaths: paths, detached: detached) == nil)
+        #expect(await SimAgents.stop(udid: Self.udid, globalPaths: paths, detached: detached, reason: .deliberate)
+            == nil)
         let record = SimAgentRecord(pid: 4_242, startTime: 7, fingerprint: "fp", developerDir: "/X")
         try SimAgents.save(record, in: files)
         try Data().write(to: URL(fileURLWithPath: files.driverSocket))
         detached.adopt(ProcessIdentity(pid: 4_242, startTime: 7, arguments: ["xcd", SimAgents.marker, Self.udid]))
-        #expect(await SimAgents.stop(udid: Self.udid, globalPaths: paths, detached: detached)
+        #expect(await SimAgents.stop(udid: Self.udid, globalPaths: paths, detached: detached, reason: .deliberate)
             == "stopped the sim agent")
         #expect(detached.stops == [FakeDetachedProcesses.Stop(pid: 4_242, signal: SIGTERM)])
         #expect(!Disk.exists(files.driverRecord) && !Disk.exists(files.driverSocket))
         try SimAgents.save(record, in: files)
-        #expect(await SimAgents.stop(udid: Self.udid, globalPaths: paths, detached: detached)
+        #expect(await SimAgents.stop(udid: Self.udid, globalPaths: paths, detached: detached, reason: .deliberate)
             == "removed the stale sim agent record")
         #expect(!Disk.exists(files.driverRecord))
     }

@@ -148,7 +148,7 @@ public struct UIService: Sendable {
     /// Stops the clone's sim agent and forgets its starts; what it did, if anything.
     func stopAgent(device name: String, in ctx: WorktreeContext) async -> [String] {
         guard let udid = ctx.state.devices[name]?.udid else { return [] }
-        let note = await SimAgents.stop(udid: udid, globalPaths: supervisor.globalPaths, detached: supervisor.detached)
+        let note = await agents.stop(udid: udid, reason: .deliberate)
         SimAgents.forgetStarts(DeviceFiles(udid: udid, globalPaths: supervisor.globalPaths))
         return note.map { [$0] } ?? []
     }
@@ -233,7 +233,7 @@ public struct UIService: Sendable {
         switch try await chosenDriver(options, name: name, in: &ctx) {
         case .runner:
             if !restart, let udid = ctx.state.devices[name]?.udid {
-                _ = await SimAgents.stop(udid: udid, globalPaths: supervisor.globalPaths, detached: supervisor.detached)
+                _ = await agents.stop(udid: udid, reason: .deliberate)
             }
             return (try await supervisor.session(device: options.device, in: &ctx, restart: restart), client)
         case .agent:

@@ -92,10 +92,9 @@ public struct AgentSupervisor: Sendable {
         if !restart, SimAgents.live(target.files, fingerprint: current, inspector: detached.inspector) {
             return target.session(restarted: false)
         }
-        let old = SimAgents.record(target.files)
-        let replaced = await SimAgents.stop(udid: target.udid, globalPaths: globalPaths, detached: detached) != nil
-        // An agent of another xcd or Xcode is retired, not lost.
-        if !restart, let old, old.fingerprint != current { SimAgents.markClean(old.process, in: target.files) }
+        // An agent of another xcd or Xcode is retired, not lost; one that is not live, or that is restarted, failed.
+        let retired = !restart && SimAgents.record(target.files).map { $0.fingerprint != current } == true
+        let replaced = await stop(udid: target.udid, reason: retired ? .deliberate : .failure) != nil
         let logged = try checkStarts(target)
         let process = try detached.start(invocation(target), log: target.files.driverLog)
         try SimAgents.withStarts(in: target.files) {
@@ -103,6 +102,12 @@ public struct AgentSupervisor: Sendable {
         }
         try await waitUntilReady(process, target)
         return target.session(restarted: restart || replaced || logged)
+    }
+
+    /// Stops the clone's agent for `reason`, pacing the wait for it to exit with this supervisor's sleep. Says what it
+    /// did; nil when the clone had no agent.
+    func stop(udid: String, reason: AgentStopReason) async -> String? {
+        await SimAgents.stop(udid: udid, globalPaths: globalPaths, detached: detached, reason: reason, sleep: sleep)
     }
 
     /// The agent's command line. Its `XCDEV_HOME` is this command's, so it serves from the same device folder whatever

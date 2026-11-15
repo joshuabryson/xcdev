@@ -23,6 +23,16 @@ struct AgentStart: Codable, Sendable, Equatable {
     var clean: Bool
 }
 
+/// Why an agent is stopped, which decides whether its start counts against the crash-loop rule.
+enum AgentStopReason: Sendable {
+    /// `ui stop`, choosing the runner, UI tests, or retiring an agent of another xcd or Xcode: the agent is asked to
+    /// exit, and its start is marked clean however it ended.
+    case deliberate
+    /// To start it again after it failed: it is signalled at once, and its start keeps counting. Asked to exit, it
+    /// would mark its own start clean.
+    case failure
+}
+
 /// Each clone's sim agent, `xcd _sim-agent <udid>`, as other commands see it: its record, whether it is live, and how
 /// it is stopped. `SimAgent` is the agent itself.
 public enum SimAgents {
@@ -32,6 +42,10 @@ public enum SimAgents {
     static let acceptLimit = 0.2
     /// SIGTERM ends an agent at once; after this long it is killed.
     static let stopTimeout = Duration.seconds(5)
+    /// How long an agent asked to exit gets before it is signalled, and how often its process is looked at meanwhile.
+    /// One that is not handling a request is gone within milliseconds.
+    static let exitWait = Duration.seconds(2)
+    static let exitPoll = Duration.milliseconds(20)
     /// How many of a clone's starts `driver-starts.json` keeps.
     static let startsKept = 8
 
@@ -120,17 +134,49 @@ public enum SimAgents {
         }
     }
 
-    /// Stops the clone's agent with SIGTERM, then removes its socket and record, but only while the record still names
-    /// that process: a newer agent's files are left alone. Says what it did; nil when there was no record.
-    static func stop(udid: String, globalPaths: GlobalPaths, detached: any DetachedProcessLaunching) async -> String? {
+    /// Stops the clone's agent, then removes its socket and record, but only while the record still names that
+    /// process: a newer agent's files are left alone. A deliberate stop asks the agent to exit, which closes its
+    /// connections, and signals it only when it is still running `exitWait` later; then its start is marked clean. A
+    /// stop after a failure signals it at once. `sleep` paces the wait. Says what it did; nil when there was no record.
+    static func stop(udid: String, globalPaths: GlobalPaths, detached: any DetachedProcessLaunching,
+                     reason: AgentStopReason,
+                     sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) async
+        -> String? {
         let files = DeviceFiles(udid: udid, globalPaths: globalPaths)
         guard let stopped = record(files) else { return nil }
-        let outcome = await detached.stop(stopped.process, marker: marker, signal: SIGTERM, timeout: stopTimeout)
+        let running = detached.inspector.isRunning(stopped.process, marker: marker)
+        var exited = false
+        if running, reason == .deliberate {
+            exited = await askedToExit(stopped, files: files, inspector: detached.inspector, sleep: sleep)
+        }
+        if running, !exited {
+            _ = await detached.stop(stopped.process, marker: marker, signal: SIGTERM, timeout: stopTimeout)
+        }
+        if reason == .deliberate { markClean(stopped.process, in: files) }
         if record(files)?.pid == stopped.pid {
             unlink(files.driverSocket)
             unlink(files.driverRecord)
         }
-        return outcome == .notRunning ? "removed the stale sim agent record" : "stopped the sim agent"
+        return running ? "stopped the sim agent" : "removed the stale sim agent record"
+    }
+
+    /// Sends the agent `/exit` over its socket without waiting for the answer, then waits up to `exitWait` for its
+    /// process to end. False when its socket does not take the request, or it is still running.
+    private static func askedToExit(_ agent: SimAgentRecord, files: DeviceFiles, inspector: any ProcessInspecting,
+                                    sleep: @Sendable (Duration) async throws -> Void) async -> Bool {
+        guard let connection = try? AgentSocket.connect(to: files.driverSocket, within: acceptLimit),
+              let request = try? JSONEncoder().encode(AgentEnvelope(path: SimAgent.exitPath, body: Data())) else {
+            return false
+        }
+        _ = AgentSocket.prepare(connection, readLimit: acceptLimit, writeLimit: acceptLimit)
+        let sent = AgentSocket.write(request + [0x0A], to: connection)
+        close(connection)
+        guard sent else { return false }
+        for _ in 0..<Int(exitWait / exitPoll) {
+            if !inspector.isRunning(agent.process) { return true }
+            try? await sleep(exitPoll)
+        }
+        return !inspector.isRunning(agent.process)
     }
 
     /// Forgets the clone's recent starts, so a command after a deliberate stop is not refused as a crash loop and does
