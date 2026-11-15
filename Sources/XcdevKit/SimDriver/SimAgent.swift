@@ -61,16 +61,7 @@ final class SimAgent {
         while let job = state.nextJob() {
             let reply = handle(job.envelope.path, job.envelope.body)
             if isBroken() {
-                // The link died during this request: no answer from a dead link is worth sending. The client sees the
-                // connection end, and its command starts a new agent once. A clone shut down meanwhile breaks the link
-                // too, and is a clean end, as the watch would find it.
-                close(job.connection)
-                state.finish(at: now())
-                if isBooted() {
-                    state.end("its link to the clone broke", clean: false)
-                } else {
-                    state.end("its clone is not booted", clean: true)
-                }
+                endUnanswered(job, state)
                 continue
             }
             // Free before answering: a client that sends its next request as soon as it has this answer is not busy.
@@ -83,6 +74,19 @@ final class SimAgent {
         removeFiles()
         ending = state.reason
         return 0
+    }
+
+    /// The link died during this request: no answer from a dead link is worth sending. The client sees the connection
+    /// end, and its command starts a new agent once. A clone shut down meanwhile breaks the link too, and is a clean
+    /// end, as the watch would find it.
+    private func endUnanswered(_ job: AgentState.Job, _ state: AgentState) {
+        close(job.connection)
+        state.finish(at: now())
+        if isBooted() {
+            state.end("its link to the clone broke", clean: false)
+        } else {
+            state.end("its clone is not booted", clean: true)
+        }
     }
 
     /// Listens at `driver.sock`, then writes `driver.json`, so a record on disk means the socket takes connections.

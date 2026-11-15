@@ -37,14 +37,14 @@ import XcdevTestSupport
     /// once the agent has ended, as its process would exit.
     func start(record: SimAgentRecord = mine, watchInterval: Double = 0.01,
                handle: @escaping @Sendable (String, Data) -> Data = { _, _ in Data("{}".utf8) },
-               onEnd: @escaping @Sendable () -> Void = {}) throws -> Running {
+               onEnd: (@Sendable () -> Void)? = nil) throws -> Running {
         let (files, clock, booted, broken) = (files, clock, booted, broken)
         let running = Running(code: Shared(nil), ended: DispatchSemaphore(value: 0))
         Thread {
             let agent = SimAgent(files: files, record: record, handle: handle, isBooted: { booted.value },
                                  isBroken: { broken.value }, now: { clock.value }, watchInterval: watchInterval)
             running.code.set(agent.run())
-            onEnd()
+            onEnd?()
             running.ended.signal()
         }.start()
         for _ in 0..<500 where !Disk.exists(files.driverRecord) { usleep(2_000) }
