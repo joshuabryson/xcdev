@@ -96,14 +96,15 @@ extension SimDriverIntegrationTests {
 
             try await xcdOK(["sim", "shutdown"], project)
             let started = ContinuousClock.now
-            let complaint = try await eventually(within: .seconds(3)) {
+            // The agent looks at its clone every 2 s; the rest is its exit and the time a shutdown takes to show.
+            let complaint = await eventually(within: .seconds(5)) {
                 if kill(pid, 0) == 0 { return "agent \(pid) is still running" }
                 let left = [files.driverSocket, files.driverRecord].filter(FileManager.default.fileExists(atPath:))
                 return left.isEmpty ? nil : "still there: \(left)"
             }
             let took = ContinuousClock.now - started
             measured("agent gone \(took) after the shutdown command returned")
-            #expect(complaint == nil, "\(complaint ?? "")")
+            #expect(complaint == nil, "after \(took): \(complaint ?? "")")
         }
     }
 
