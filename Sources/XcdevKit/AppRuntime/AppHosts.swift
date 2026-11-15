@@ -87,6 +87,8 @@ public struct SimulatorAppHost: AppHost {
 
     public func launch(_ product: AppProduct, arguments: [String], environment: [String: String],
                        logFile: String) async throws -> Int32? {
+        // A failed write never stops a launch; the app's tree is then simply unreadable.
+        try? await simctl.enableAccessibility(udid: udid)
         let app = SimctlClient.AppLaunch(bundleId: product.bundleId, arguments: arguments, environment: environment)
         return try await simctl.launch(udid: udid, app: app, logFile: logFile)
     }
@@ -107,6 +109,7 @@ public struct SimulatorAppHost: AppHost {
     /// Approves the link's own scheme first, so no "Open in …?" alert holds it. An http or
     /// https link goes through the system like a tapped one and needs no approval.
     public func open(_ url: String, in product: AppProduct) async throws {
+        try? await simctl.enableAccessibility(udid: udid)
         if let scheme = LinkScheme.of(url), !LinkScheme.isWeb(scheme) {
             try await simctl.approveScheme(udid: udid, scheme: scheme, bundleId: product.bundleId)
         }

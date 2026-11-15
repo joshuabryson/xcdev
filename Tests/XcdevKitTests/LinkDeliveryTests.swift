@@ -90,7 +90,7 @@ import XcdevTestSupport
         fake.stub(["xcrun", "simctl"])
         let host = SimulatorAppHost(simctl: simctl, udid: "U1")
         try await host.open("SampleApp://item?id=1", in: product)
-        #expect(fake.commandLines == [
+        #expect(fake.commandLines.dropFirst(2) == [
             "xcrun simctl spawn U1 defaults write com.apple.launchservices.schemeapproval "
                 + "'com.apple.CoreSimulator.CoreSimulatorBridge-->SampleApp' -string dev.xcdev.SampleApp",
             "xcrun simctl openurl U1 'SampleApp://item?id=1'",
@@ -102,8 +102,9 @@ import XcdevTestSupport
         fake.stub(["xcrun", "simctl"])
         try await SimulatorAppHost(simctl: simctl, udid: "U1").open("https://example.com/a", in: product)
         try await SimulatorAppHost(simctl: simctl, udid: "U1").open("HTTP://example.com/a", in: product)
-        #expect(fake.commandLines
+        #expect(fake.commandLines.filter { $0.contains("openurl") }
                 == ["xcrun simctl openurl U1 https://example.com/a", "xcrun simctl openurl U1 HTTP://example.com/a"])
+        #expect(!fake.commandLines.contains { $0.contains("schemeapproval") })
     }
 
     @Test func aMacAppIsFoundByItsBuildPath() async throws {

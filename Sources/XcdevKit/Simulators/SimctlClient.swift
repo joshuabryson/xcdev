@@ -149,6 +149,19 @@ public struct SimctlClient: Sendable {
                                     next: "boot the simulator with `xcd sim boot`, then retry")
     }
 
+    /// Turns on the simulator's two accessibility switches. An app's accessibility tree is readable only when both
+    /// are on at the app's launch, so this runs before every launch xcd makes. Writing again is harmless.
+    public func enableAccessibility(udid: String) async throws {
+        for key in ["ApplicationAccessibilityEnabled", "AutomationEnabled"] {
+            let invocation = simctl([
+                "spawn", udid, "defaults", "write", Self.accessibilityDomain, key, "-bool", "true",
+            ])
+            try await runner.runChecked(invocation, code: .simulatorFailed,
+                                        next: "boot the simulator with `xcd sim boot`, then retry")
+        }
+    }
+
+    static let accessibilityDomain = "com.apple.Accessibility"
     static let schemeApprovalDomain = "com.apple.launchservices.schemeapproval"
     /// `simctl openurl` sends links as this process; the key is `<sender>--><scheme>`.
     static let schemeApprovalSender = "com.apple.CoreSimulator.CoreSimulatorBridge-->"

@@ -17,7 +17,7 @@ import XcdevTestSupport
             .launch(product, arguments: ["-resetOnboarding", "YES"], environment: ["GREETING": "hi"],
                     logFile: "/w/My App/app.log")
         #expect(pid == 46156)
-        let call = try #require(fake.calls.first)
+        let call = try #require(fake.calls.first { $0.arguments.contains("launch") })
         #expect(call.arguments == [
             "simctl", "launch", "--terminate-running-process", "--stdout=/w/My App/app.log",
             "--stderr=/w/My App/app.log", "U1", "dev.xcdev.SampleApp", "-resetOnboarding", "YES",
@@ -26,6 +26,40 @@ import XcdevTestSupport
             "DEVELOPER_DIR": "/X.app/Contents/Developer", "SIMCTL_CHILD_GREETING": "hi",
             "SIMCTL_CHILD_NSUnbufferedIO": "YES", "SIMCTL_CHILD_OS_ACTIVITY_DT_MODE": "YES",
         ])
+    }
+
+    private static let accessibilityLines = [
+        "xcrun simctl spawn U1 defaults write com.apple.Accessibility ApplicationAccessibilityEnabled -bool true",
+        "xcrun simctl spawn U1 defaults write com.apple.Accessibility AutomationEnabled -bool true",
+    ]
+
+    @Test func everyLaunchTurnsOnAccessibilityFirst() async throws {
+        fake.stub(["xcrun", "simctl", "spawn"])
+        fake.stub(["xcrun", "simctl", "launch"], stdout: "dev.xcdev.SampleApp: 1\n")
+        _ = try await SimulatorAppHost(simctl: simctl, udid: "U1")
+            .launch(product, arguments: [], environment: [:], logFile: "/l")
+        let lines = fake.commandLines
+        #expect(Array(lines.prefix(2)) == Self.accessibilityLines)
+        #expect(lines.count == 3)
+        #expect(lines.last?.contains("simctl launch") == true)
+    }
+
+    @Test func openingALinkTurnsItOnToo() async throws {
+        fake.stub(["xcrun", "simctl", "spawn"])
+        fake.stub(["xcrun", "simctl", "openurl"])
+        try await SimulatorAppHost(simctl: simctl, udid: "U1").open("https://example.com/x", in: product)
+        let lines = fake.commandLines
+        #expect(Array(lines.prefix(2)) == Self.accessibilityLines)
+        #expect(lines.last?.contains("simctl openurl") == true)
+    }
+
+    @Test func aFailedWriteDoesNotStopTheLaunch() async throws {
+        fake.stub(["xcrun", "simctl", "spawn"], exitCode: 1, stderr: "Invalid device state")
+        fake.stub(["xcrun", "simctl", "launch"], stdout: "dev.xcdev.SampleApp: 7\n")
+        let pid = try await SimulatorAppHost(simctl: simctl, udid: "U1")
+            .launch(product, arguments: [], environment: [:], logFile: "/l")
+        #expect(pid == 7)
+        #expect(fake.commandLines.last?.contains("simctl launch") == true)
     }
 
     @Test func simulatorLaunchOfAMissingAppExplainsWhatToDo() async throws {

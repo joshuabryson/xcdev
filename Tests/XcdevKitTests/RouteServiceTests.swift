@@ -103,10 +103,11 @@ import XcdevTestSupport
         }
     }
 
-    /// The simctl subcommands that changed the app, in order. Booting the clone and looking for the app are left
-    /// out.
+    /// The simctl subcommands that changed the app, in order. Booting the clone, looking for the app, and turning
+    /// on accessibility are left out.
     var steps: [String] {
-        fake.calls.filter { $0.argv.starts(with: ["xcrun", "simctl"]) }.map { $0.arguments[1] }
+        fake.calls.filter { $0.argv.starts(with: ["xcrun", "simctl"]) }
+            .filter { !$0.arguments.contains("com.apple.Accessibility") }.map { $0.arguments[1] }
             .filter { ["launch", "terminate", "spawn", "openurl", "install"].contains($0) }
     }
 
