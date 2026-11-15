@@ -36,6 +36,25 @@ extension SimAgentTests {
         #expect(!Disk.exists(files.driverRecord) && !Disk.exists(files.driverSocket))
     }
 
+    /// A clone shut down during a request breaks the agent's link too. The thread that handled the request finds the
+    /// clone not booted and ends the agent cleanly, as the watch would have.
+    @Test func aShutdownDuringARequestIsACleanEnd() throws {
+        defer { Disk.remove(home) }
+        try SimAgents.withStarts(in: files) {
+            $0 = [AgentStart(pid: Self.mine.pid, startTime: Self.mine.startTime, startedAt: Date(), clean: false)]
+        }
+        let (booted, broken) = (booted, broken)
+        // The watch looks once a minute here, so the end is the handling thread's to judge.
+        let agent = try start(watchInterval: 60) { _, _ in
+            booted.set(false)
+            broken.set(true)
+            return Data(#"{"ok":true}"#.utf8)
+        }
+        #expect(try send("/tap") == "")
+        #expect(agent.exitCode() == 0)
+        #expect(try SimAgents.withStarts(in: files) { $0 }.map(\.clean) == [true])
+    }
+
     /// Asked to exit, an agent would mark its own start clean, so a stop after a failure signals it at once.
     @Test func aStopAfterAFailureSignalsAtOnce() async throws {
         defer {

@@ -61,11 +61,16 @@ final class SimAgent {
         while let job = state.nextJob() {
             let reply = handle(job.envelope.path, job.envelope.body)
             if isBroken() {
-                // The link to a booted clone died during this request: no answer from a dead link is worth sending.
-                // The client sees the connection end, and its command starts a new agent once.
+                // The link died during this request: no answer from a dead link is worth sending. The client sees the
+                // connection end, and its command starts a new agent once. A clone shut down meanwhile breaks the link
+                // too, and is a clean end, as the watch would find it.
                 close(job.connection)
                 state.finish(at: now())
-                state.end("its link to the clone broke", clean: false)
+                if isBooted() {
+                    state.end("its link to the clone broke", clean: false)
+                } else {
+                    state.end("its clone is not booted", clean: true)
+                }
                 continue
             }
             // Free before answering: a client that sends its next request as soon as it has this answer is not busy.

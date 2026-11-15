@@ -42,6 +42,8 @@ import XcdevTestSupport
         #expect(Array(lines.prefix(2)) == Self.accessibilityLines)
         #expect(lines.count == 3)
         #expect(lines.last?.contains("simctl launch") == true)
+        // A hung simulator holds the launch for seconds, not minutes, before the writes are given up.
+        #expect(fake.calls.prefix(2).map(\.timeout) == [.seconds(10), .seconds(10)])
     }
 
     @Test func openingALinkTurnsItOnToo() async throws {

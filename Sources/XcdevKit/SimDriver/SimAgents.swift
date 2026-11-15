@@ -116,8 +116,9 @@ public enum SimAgents {
         let result = body(&starts)
         guard starts != read else { return result }
         let encoded = try JSONCoding.encoder(pretty: false).encode(Array(starts.suffix(startsKept)))
+        // The write is checked before the file is cut to its length: a write that failed leaves the log as it was.
         let written = encoded.withUnsafeBytes { pwrite(descriptor, $0.baseAddress, $0.count, 0) }
-        guard ftruncate(descriptor, off_t(max(written, 0))) == 0, written == encoded.count else {
+        guard written == encoded.count, ftruncate(descriptor, off_t(encoded.count)) == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
         return result
