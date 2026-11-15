@@ -1,0 +1,165 @@
+import Foundation
+@testable import XcdevKit
+
+/// Compares a tree the sim agent read with the XCUITest runner's saved one (`Tests/IntegrationTests/RunnerTrees`).
+/// The saved trees hold `<udid>`, `<home>`, `<clock>`, and `<date>` where `scripts/record-runner-trees.sh` replaced
+/// what changes from run to run; the agent's tree gets the same replacements, and a token in the saved tree stands for
+/// any value.
+enum SimDriverTreeComparison {
+    /// How closely a tree must match.
+    enum Bar {
+        /// Spec section 1: the same elements in the same order, with every field equal and frames within 0.5 pt.
+        case exact
+        /// The same named elements with the same roles and frames, and each `id:` and `label:` target resolving to the
+        /// same element. `ignoring` names elements the saved tree has and a run may not.
+        case loose(ignoring: @Sendable (TreeElement) -> Bool)
+    }
+
+    static let framePoints = 0.5
+
+    /// Loads `<name>.json` from the saved trees.
+    static func saved(_ name: String) throws -> [TreeElement] {
+        let url = URL(fileURLWithPath: repoRoot + "/Tests/IntegrationTests/RunnerTrees/\(name).json")
+        return try JSONDecoder().decode(AgentEnvelope.self, from: Data(contentsOf: url)).data.tree.elements
+    }
+
+    /// A scroll bar: how many there are, and what they say, varies with how far content has loaded.
+    @Sendable static func scrollBar(_ element: TreeElement) -> Bool { element.label.contains("scroll bar") }
+
+    /// What a run may lack of the Photos alert: the scroll bars, the alert's image (named by a path in the clone), and
+    /// the permission extension's own texts, which load late and which even the runner misses at times.
+    @Sendable static func photosAlertExtras(_ element: TreeElement) -> Bool {
+        scrollBar(element) || (element.source == .system && (element.role == "image" || element.depth >= 18))
+    }
+
+    // MARK: Normalising
+
+    /// The port of `normalize` in `scripts/record-runner-trees.sh`: the clone's udid, the home folder in front of a
+    /// path in the clone, a status bar clock, and a weekday date.
+    static func normalized(_ text: String, udid: String) -> String {
+        var text = text
+        let devices = "/Library/Developer/CoreSimulator/Devices/"
+        if !udid.isEmpty, let range = text.range(of: devices + udid) {
+            text = "<home>" + text[range.lowerBound...]
+        }
+        if !udid.isEmpty { text = text.replacingOccurrences(of: udid, with: "<udid>") }
+        let clock = #"^\d{1,2}:\d{2}( [AP]M)?$"#
+        let days = "Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday"
+        if text.range(of: clock, options: .regularExpression) != nil { return "<clock>" }
+        if text.range(of: "^(\(days)), [A-Za-z]+ \\d{1,2}$", options: .regularExpression) != nil { return "<date>" }
+        return text
+    }
+
+    static func normalized(_ elements: [TreeElement], udid: String) -> [TreeElement] {
+        elements.map { element in
+            var element = element
+            element.label = normalized(element.label, udid: udid)
+            element.identifier = normalized(element.identifier, udid: udid)
+            element.value = element.value.map { normalized($0, udid: udid) }
+            return element
+        }
+    }
+
+    /// Whether the saved text and the run's agree; a token in the saved text agrees with anything.
+    static func same(_ saved: String?, _ actual: String?) -> Bool {
+        saved == actual || (saved.map { ["<clock>", "<date>"].contains($0) } ?? false)
+    }
+
+    static func near(_ saved: ScreenRect, _ actual: ScreenRect) -> Bool {
+        [saved.x - actual.x, saved.y - actual.y, saved.w - actual.w, saved.h - actual.h]
+            .allSatisfy { abs($0) <= framePoints }
+    }
+
+    /// A tab button's identifier is empty after a fresh launch and a symbol name later, in both readers alike.
+    static func isTabButton(_ element: TreeElement) -> Bool {
+        element.role == "button" && probeTabs.contains(element.label)
+    }
+
+    // MARK: Comparing
+
+    /// What differs, empty when the trees match to `bar`. `keepTabIdentifiers` compares the tab buttons' identifiers
+    /// too, for a screen read in a fresh launch before any typing.
+    static func differences(saved: [TreeElement], actual: [TreeElement], udid: String, bar: Bar,
+                            keepTabIdentifiers: Bool = false) -> [String] {
+        let actual = normalized(actual, udid: udid)
+        switch bar {
+        case .exact:
+            return exact(saved, actual, keepTabIdentifiers: keepTabIdentifiers)
+        case .loose(let ignoring):
+            return loose(saved.filter { !ignoring($0) }, actual.filter { !ignoring($0) })
+        }
+    }
+
+    static func exact(_ saved: [TreeElement], _ actual: [TreeElement], keepTabIdentifiers: Bool) -> [String] {
+        guard saved.count == actual.count else {
+            let first = firstDifference(saved, actual)
+            return ["\(actual.count) elements, the runner saw \(saved.count): first difference at \(first)"]
+        }
+        var found: [String] = []
+        for (index, pair) in zip(saved, actual).enumerated() {
+            let (was, now) = pair
+            let skipRole = was.role == "key" || now.role == "key"
+            let skipId = isTabButton(was) && !keepTabIdentifiers
+            let checks: [(String, Bool)] = [
+                ("role", skipRole || was.role == now.role),
+                ("label", same(was.label, now.label)),
+                ("identifier", skipId || same(was.identifier, now.identifier)),
+                ("value", same(was.value, now.value)),
+                ("placeholder", was.placeholder == now.placeholder),
+                ("enabled", was.enabled == now.enabled),
+                ("selected", was.selected == now.selected),
+                ("frame", near(was.frame, now.frame)),
+            ]
+            for (field, matches) in checks where !matches {
+                found.append("#\(index) \(field): runner \(describe(was)) / agent \(describe(now))")
+            }
+        }
+        return Array(found.prefix(25))
+    }
+
+    static func loose(_ saved: [TreeElement], _ actual: [TreeElement]) -> [String] {
+        func named(_ element: TreeElement) -> Bool { !element.label.isEmpty || !element.identifier.isEmpty }
+        var found: [String] = []
+        for was in saved where named(was) {
+            let candidates = actual.filter {
+                $0.role == was.role && same(was.identifier, $0.identifier) && same(was.label, $0.label)
+            }
+            if !candidates.contains(where: { near(was.frame, $0.frame) }) {
+                found.append("missing \(describe(was)); same name and role: "
+                    + "\(candidates.map { describe($0) + " at \($0.frame)" })")
+            }
+        }
+        for target in Set(saved.map(\.identifier).filter { !$0.isEmpty }) {
+            found += resolution("id:\(target)", saved.first { $0.identifier == target },
+                                actual.first { $0.identifier == target })
+        }
+        for target in Set(saved.map(\.label).filter { !$0.isEmpty }) {
+            found += resolution("label:\(target)", saved.first { $0.label == target },
+                                actual.first { $0.label == target })
+        }
+        return Array(found.prefix(25))
+    }
+
+    /// A target must name the same element in both trees.
+    static func resolution(_ target: String, _ saved: TreeElement?, _ actual: TreeElement?) -> [String] {
+        guard let saved, let actual else { return actual == nil ? ["\(target) resolves to nothing"] : [] }
+        let same = saved.role == actual.role && near(saved.frame, actual.frame)
+        return same ? [] : ["\(target) resolves to \(describe(actual)), the runner's is \(describe(saved))"]
+    }
+
+    static func describe(_ element: TreeElement) -> String {
+        "\(element.role) \"\(element.label)\" id=\"\(element.identifier)\" value=\(element.value ?? "nil") "
+            + "at \(element.frame.x),\(element.frame.y) \(element.frame.w)x\(element.frame.h)"
+    }
+
+    /// Where two trees of different length first differ, to say what was added or lost.
+    static func firstDifference(_ saved: [TreeElement], _ actual: [TreeElement]) -> String {
+        for (index, pair) in zip(saved, actual).enumerated()
+        where pair.0.role != pair.1.role || pair.0.label != pair.1.label {
+            return "#\(index): runner \(describe(pair.0)) / agent \(describe(pair.1))"
+        }
+        let longer = saved.count > actual.count ? saved : actual
+        let name = saved.count > actual.count ? "only the runner" : "only the agent"
+        return "#\(min(saved.count, actual.count)): \(name) has \(describe(longer[min(saved.count, actual.count)]))"
+    }
+}
