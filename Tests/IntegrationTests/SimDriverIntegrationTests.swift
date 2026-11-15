@@ -53,8 +53,13 @@ struct SimDriverIntegrationTests {
             try await xcdOK(["ui", "swipe", "up"], project)
             try await xcdOK(["ui", "swipe", "up"], project)
             try await xcdOK(["ui", "wait", "id:lastAction", "--timeout", "30s"], project)
-            let end = try await tree(project, all: true).tree
-            #expect(end.elements.contains { $0.value == "100%" }, "the form's scroll bar does not read 100%")
+            var bars: [String] = []
+            let unsettled = try await eventually(within: .seconds(5)) {
+                let read = try await tree(project, all: true).tree.elements.filter { $0.label.contains("scroll bar") }
+                bars = read.map { "\($0.label) \($0.value ?? "nil")" }
+                return read.contains { $0.value == "100%" } ? nil : "no scroll bar reads 100%"
+            }
+            #expect(unsettled == nil, "the form's scroll bars: \(bars)")
             try await compare("controls-presented", .exact, project)
 
             try await showTab("Touch", waitFor: "id:touchCanvas", project)

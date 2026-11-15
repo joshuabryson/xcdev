@@ -125,14 +125,24 @@ extension SimDriverIntegrationTests {
                     && FileManager.default.fileExists(atPath: mainFiles.driverSocket)
                     && FileManager.default.fileExists(atPath: secondFiles.driverSocket), "a socket is missing")
 
-            // Taps in the main worktree give its counter refs the second worktree never issued.
-            for _ in 1...3 { try await xcdOK(["ui", "tap", "id:gearButton"], project) }
-            let mainRef = try #require(try await tree(project).tree.element(id: "tapCount")?.ref)
+            // Ref numbers are per worktree and never reused. Tap in the main worktree until its counter's ref number is
+            // beyond every ref the second has issued, so the second cannot hold it, not even by a number's chance.
+            let secondTree = try await tree(project, all: true, worktree: "second").tree
+            let secondTop = secondTree.elements.compactMap { Int($0.ref?.dropFirst() ?? "") }.max() ?? 0
+            var taps = 0
+            var mainRef = ""
+            for _ in 1...60 {
+                try await xcdOK(["ui", "tap", "id:gearButton"], project)
+                taps += 1
+                mainRef = try #require(try await tree(project).tree.element(id: "tapCount")?.ref)
+                if (Int(mainRef.dropFirst()) ?? 0) > secondTop { break }
+            }
+            try #require((Int(mainRef.dropFirst()) ?? 0) > secondTop, "main ref \(mainRef) never passed e\(secondTop)")
             let foreign = try await xcd(["ui", "tap", "ref:\(mainRef)"], project, worktree: "second")
             #expect(!foreign.ok && foreign.errorCode == "stale_ref", "\(foreign.said)")
             #expect(try await tree(project, worktree: "second").tree.element(id: "tapCount")?.label == "taps: 0",
                     "a tap in the main worktree reached the second")
-            #expect(try await tree(project).tree.element(id: "tapCount")?.label == "taps: 3")
+            #expect(try await tree(project).tree.element(id: "tapCount")?.label == "taps: \(taps)")
         }
     }
 
