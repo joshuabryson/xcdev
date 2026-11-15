@@ -48,6 +48,8 @@ public protocol DeviceDriving: AnyObject {
     var keyboardAppears: Bool { get }
     /// Whether the element is still where the engine saw it, and uncovered, so a ref tap may skip the read.
     func stillThere(_ node: FlatNode) -> Bool
+    /// Why this device cannot type `text`, asked before the typing taps or presses anything; nil when it can.
+    func refusal(forText text: String) -> RunnerFailure?
 }
 
 public extension DeviceDriving {
@@ -60,6 +62,7 @@ public extension DeviceDriving {
     var keyboardAppears: Bool { true }
     func appSnapshot(_ bundleId: String, forLookup: Bool) throws -> SnapshotNode { try appSnapshot(bundleId) }
     func stillThere(_ node: FlatNode) -> Bool { false }
+    func refusal(forText text: String) -> RunnerFailure? { nil }
 }
 
 /// Handles the runner's requests. One instance lives for the runner's life and holds the ref table.

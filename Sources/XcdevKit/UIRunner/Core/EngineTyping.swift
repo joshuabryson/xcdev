@@ -22,6 +22,9 @@ extension RunnerEngine {
     public func enterText(_ request: TypeRequest) -> Result<ActionResult, RunnerFailure> {
         let scope = request.scope
         if let refusal = refusal(scope) { return .failure(refusal) }
+        // Text the device cannot type is refused before the focusing tap and the Command-A of `--clear`, so a field is
+        // never left selected or half typed.
+        if let refusal = device.refusal(forText: request.text) { return .failure(refusal) }
         let start = device.now()
         var focused = ActionResult(element: nil, x: nil, y: nil, ms: 0)
         if let into = request.into {

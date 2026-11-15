@@ -18,18 +18,27 @@ extension SimDriver {
         try gestures.drag(from: from, to: end, duration: duration, geometry: geometry)
     }
 
-    /// The text as key strokes. A character with no key refuses the whole text before any key is sent, naming each
-    /// such character once, so a field is never left half typed.
+    /// The text as key strokes. A character with no key refuses the whole text before any key is sent, so a field is
+    /// never left half typed.
     public func typeText(_ text: String) throws {
         switch KeyTable.strokes(for: text) {
-        case .success(let strokes):
-            try gestures.keys(strokes)
-        case .failure(let gap):
-            let characters = gap.characters.map(String.init).joined(separator: " ")
-            throw RunnerFailure(code: RunnerFailure.Code.unsupported,
-                                message: "this text has characters xcd cannot type yet: \(characters); "
-                                    + "\(Self.useRunner) for it")
+        case .success(let strokes): try gestures.keys(strokes)
+        case .failure(let gap): throw Self.untypeable(gap)
         }
+    }
+
+    /// The engine asks this before it taps a field or selects its text for `--clear`.
+    public func refusal(forText text: String) -> RunnerFailure? {
+        guard case .failure(let gap) = KeyTable.strokes(for: text) else { return nil }
+        return Self.untypeable(gap)
+    }
+
+    /// The refusal of text with characters the key table has no key for, naming each such character once.
+    private static func untypeable(_ gap: KeyTableGap) -> RunnerFailure {
+        let characters = gap.characters.map(String.init).joined(separator: " ")
+        return RunnerFailure(code: RunnerFailure.Code.unsupported,
+                             message: "this text has characters xcd cannot type yet: \(characters); "
+                                 + "\(useRunner) for it")
     }
 
     public func pressKey(_ key: String, command: Bool) throws {
