@@ -13,24 +13,32 @@ final class HIDConnection {
     static let barrierLimit = 3.0
 
     private let connection: xpc_connection_t
-    /// Whether the event handler has seen this connection invalidated, shared with the `@Sendable` handler.
+    /// Whether the event handler has seen this connection invalidated or interrupted, shared with the `@Sendable`
+    /// handler.
     private let invalidation = DeadFlag()
 
-    /// `senderDead` is set too when this connection is invalidated: it stands for every connection of a sender.
+    /// `senderDead` is set too when this connection dies: it stands for every connection of a sender.
     init(runtime: SimDriverRuntime, feature: String, senderDead: DeadFlag) throws {
         let port = try runtime.servicePort(feature)
         connection = xpc_connection_create_from_endpoint(runtime.symbols.endpointFromPort(port))
         runtime.symbols.enableSim2Host(connection)
         let invalidation = invalidation
         xpc_connection_set_event_handler(connection) { event in
-            guard event === XPC_ERROR_CONNECTION_INVALID else { return }
+            guard HIDConnection.ends(event) else { return }
             invalidation.set()
             senderDead.set()
         }
         xpc_connection_resume(connection)
     }
 
-    /// True once the connection has been invalidated; no later send can arrive.
+    /// Whether an event leaves the connection dead. A daemon that restarts interrupts its connections instead of
+    /// invalidating them, and a barrier can still come back while nothing lands, so both end the agent: the next
+    /// command gets one with fresh connections.
+    static func ends(_ event: xpc_object_t) -> Bool {
+        event === XPC_ERROR_CONNECTION_INVALID || event === XPC_ERROR_CONNECTION_INTERRUPTED
+    }
+
+    /// True once the connection has been invalidated or interrupted; no later send is trusted to arrive.
     var invalidated: Bool { invalidation.isSet }
 
     /// Sends, then waits up to 3 s for the barrier. Throws `SimDriverError(step: "barrier", …)` when it does not come.
@@ -40,7 +48,7 @@ final class HIDConnection {
         xpc_connection_send_barrier(connection) { done.signal() }
         guard done.wait(timeout: .now() + Self.barrierLimit) == .success else {
             throw SimDriverError(step: "barrier", detail: invalidated
-                ? "the connection to the simulator's HID daemon was invalidated"
+                ? "the connection to the simulator's HID daemon was invalidated or interrupted"
                 : "the HID daemon did not take the message within 3 s")
         }
     }
@@ -52,13 +60,13 @@ final class HIDConnection {
 final class LiveHIDSender: HIDSending {
     private let runtime: SimDriverRuntime
     private let connections = Mutex<[String: HIDConnection]>([:])
-    /// Set when any connection this sender opened is invalidated. It is apart from `connections`, so the agent's watch
+    /// Set when any connection this sender opened dies. It is apart from `connections`, so the agent's watch
     /// reads it on its own thread without waiting for a connection being opened.
     let dead = DeadFlag()
 
     init(runtime: SimDriverRuntime) { self.runtime = runtime }
 
-    /// True when any connection this sender opened is invalidated: the HID side is dead.
+    /// True when any connection this sender opened is invalidated or interrupted: the HID side is dead.
     var invalidated: Bool { dead.isSet }
 
     func touch(_ phase: TouchPhase, fractionX: Double, fractionY: Double) throws {

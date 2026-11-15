@@ -148,7 +148,7 @@ import XcdevTestSupport
         }
     }
 
-    @Test func aHitNamesItsProcessTypeAndFrame() throws {
+    @Test func aHitNamesItsProcessTypeFrameAndWhetherItIsEnabled() throws {
         let gear = FakeAXElement(pid: 10, values: [
             61: 20, 77: UInt64(0x200000039), 25: "gearButton", 33: "Gear Shape",
             21: NSValue(rect: CGRect(x: 16, y: 340, width: 370, height: 52)),
@@ -158,8 +158,10 @@ import XcdevTestSupport
         let hit = try reader.hit(panelX: 201, panelY: 366)
         #expect(hit == AXHit(pid: 10, elementType: 9, identifier: "gearButton", label: "Gear Shape",
                              frame: ScreenRect(x: 16, y: 340, w: 370, h: 52)))
-        #expect(channel.asked == [[61, 33, 25, 21, 77]])
+        #expect(channel.asked == [[61, 33, 25, 21, 27, 77]])
         #expect(try reader.hit(panelX: 1, panelY: 1) == nil)
+        gear.values[27] = false
+        #expect(try reader.hit(panelX: 201, panelY: 366)?.enabled == false)
     }
 
     @Test func rootsAreTheFrontmostApplicationOrOneByPid() throws {

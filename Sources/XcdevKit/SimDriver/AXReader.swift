@@ -13,6 +13,8 @@ struct AXHit: Equatable {
     let identifier: String
     let label: String
     let frame: ScreenRect
+    /// Whether the element takes touches; true when the translator does not say, as in a read.
+    var enabled = true
 }
 
 /// Reads an app's accessibility tree through an `AXChannel` into the engine's `SnapshotNode`, as the XCUITest runner
@@ -21,8 +23,9 @@ final class AXReader {
     /// The longest a whole read may take, and a single request.
     static let readBudget = 10.0
     static let requestTimeout = 5.0
-    /// Attributes a hit test asks about its element: type, name, frame, and the traits the type depends on.
-    static let hitAttributes = [61, 33, 25, 21, 77]
+    /// Attributes a hit test asks about its element: type, name, frame, whether it is enabled, and the traits the type
+    /// depends on.
+    static let hitAttributes = [61, 33, 25, 21, 27, 77]
 
     private let channel: any AXChannel
     private let clock: () -> Double
@@ -60,7 +63,8 @@ final class AXReader {
         return channel.send(request, timeout: Self.requestTimeout) as? any AXElementHandle
     }
 
-    /// The element at a point of the portrait panel, with its type, name, and frame; nil when nothing is there.
+    /// The element at a point of the portrait panel, with its type, name, frame, and whether it is enabled; nil when
+    /// nothing is there.
     func hit(panelX: Double, panelY: Double) throws -> AXHit? {
         let point = NSValue(point: NSPoint(x: panelX, y: panelY))
         let lookup = AXRequest(kind: .hitTest, element: nil,
@@ -72,7 +76,7 @@ final class AXReader {
         guard let answer = AXAnswer(channel.send(read, timeout: Self.requestTimeout)) else { return nil }
         let node = node(from: answer, grafted: false)
         return AXHit(pid: element.pid, elementType: node.elementType, identifier: node.identifier, label: node.label,
-                     frame: node.frame)
+                     frame: node.frame, enabled: node.enabled)
     }
 
     // MARK: - Reading

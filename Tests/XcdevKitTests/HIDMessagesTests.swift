@@ -46,4 +46,15 @@ import Testing
         #expect(xpc_dictionary_get_uint64(buttonBody, "state") == 2)
         #expect(["usagePage", "usageCode", "state"].allSatisfy { isUInt64(buttonBody, $0) })
     }
+
+    /// A daemon that restarts interrupts its connections rather than invalidating them, and a barrier can still come
+    /// back while nothing lands: either error ends the agent, so the next command gets one with fresh connections.
+    @Test func anInterruptedOrInvalidatedConnectionIsDead() {
+        let interrupted = HIDConnection.ends(XPC_ERROR_CONNECTION_INTERRUPTED)
+        let invalid = HIDConnection.ends(XPC_ERROR_CONNECTION_INVALID)
+        let imminent = HIDConnection.ends(XPC_ERROR_TERMINATION_IMMINENT)
+        let message = HIDConnection.ends(xpc_dictionary_create(nil, nil, 0))
+        #expect(interrupted && invalid)
+        #expect(!imminent && !message)
+    }
 }

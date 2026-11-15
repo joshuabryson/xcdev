@@ -273,14 +273,14 @@ extension SimDriver {
 // MARK: - Ref taps, and a service that stops answering
 
 extension SimDriver {
-    /// Whether the ref's element is still the one at its centre: an element of the app with the same role,
-    /// identifier, and label. Anything over it, or a move, makes the hit answer something else. The app must be in
-    /// front: an alert puts SpringBoard there (R15), and a hit outside the alert's box can still name the app's
-    /// element.
+    /// Whether the ref's element is still the one at its centre, and enabled: an element of the app with the same
+    /// role, identifier, and label. Anything over it, or a move, makes the hit answer something else. A disabled one
+    /// is left to the full read, which refuses it as the runner does. The app must be in front: an alert puts
+    /// SpringBoard there (R15), and a hit outside the alert's box can still name the app's element.
     public func stillThere(_ node: FlatNode) -> Bool {
         guard !channelDead, reader.abandoned == answeredAt, let appPid, (try? reader.frontmost())?.pid == appPid,
               let found = element(atX: node.frame.midX, y: node.frame.midY) else { return false }
-        return found.pid == appPid && ElementRole.name(for: found.elementType) == node.role
+        return found.pid == appPid && found.enabled && ElementRole.name(for: found.elementType) == node.role
             && found.identifier == node.identifier && found.label == node.label
     }
 
