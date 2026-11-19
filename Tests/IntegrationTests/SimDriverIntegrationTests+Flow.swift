@@ -149,24 +149,25 @@ extension SimDriverIntegrationTests {
 
     // MARK: First commands after an agent start
 
-    /// The state of the fixture's `rememberMe` switch, as the tree reads it.
-    func rememberMe(_ project: TempProject) async throws -> String {
-        try await tree(project).tree.element(id: "rememberMe")?.value ?? "nothing"
+    /// The fixture's tap counter, as the tree reads it. A tap on the `rememberMe` row lands on its label, which flips
+    /// nothing for either driver, so the gear button's counter is what shows a tap landed.
+    func tapCount(_ project: TempProject) async throws -> String {
+        try await tree(project).tree.element(id: "tapCount")?.label ?? "nothing"
     }
 
     @Test(.timeLimit(.minutes(30))) func theFirstCommandsAfterAnAgentStartWork() async throws {
         try await withApp { project in
             let udid = try await tree(project).run.udid
             let starts = agentFiles(udid, project).driverStarts
-            #expect(try await rememberMe(project) == "0")
+            #expect(try await tapCount(project) == "taps: 0")
 
-            // The HID warm-up: the first tap after a start toggles the switch. The agent starts within its 10 s wait.
+            // The HID warm-up: the first tap after a start lands. The agent starts within its 10 s wait.
             try await xcdOK(["ui", "stop"], project)
             #expect(!FileManager.default.fileExists(atPath: starts), "ui stop left driver-starts.json")
-            let tap = try await xcdOK(["ui", "tap", "id:rememberMe"], project)
+            let tap = try await xcdOK(["ui", "tap", "id:gearButton"], project)
             measured("first command after ui stop (agent start, then a tap): \(tap.seconds) s")
             #expect(tap.seconds < 12, "the first command took \(tap.seconds) s")
-            #expect(try await rememberMe(project) == "1", "the first tap after a start did not toggle the switch")
+            #expect(try await tapCount(project) == "taps: 1", "the first tap after a start did not land")
 
             // A stop and an immediate command is not a crash loop (the start before it was seconds ago), and the
             // button warm-up: the first Home after a start goes home.
