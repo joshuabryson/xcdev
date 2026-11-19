@@ -1,19 +1,22 @@
 import Foundation
 
 /// Touches, keys, and buttons through the simulator's HID daemon. A tap, press, or drag marks the time, so the read
-/// after it waits for the screen to settle.
+/// after it waits for the screen to settle; one before any read learns the rotation first.
 extension SimDriver {
     public func tap(x: Double, y: Double) throws {
+        try learnRotationBeforeFirstGesture()
         defer { lastGesture = now() }
         try gestures.tap((x: x, y: y), geometry: geometry)
     }
 
     public func press(x: Double, y: Double, duration: Double) throws {
+        try learnRotationBeforeFirstGesture()
         defer { lastGesture = now() }
         try gestures.press((x: x, y: y), duration: duration, geometry: geometry)
     }
 
     public func drag(from: ScreenPoint, to end: ScreenPoint, duration: Double) throws {
+        try learnRotationBeforeFirstGesture()
         defer { lastGesture = now() }
         try gestures.drag(from: from, to: end, duration: duration, geometry: geometry)
     }

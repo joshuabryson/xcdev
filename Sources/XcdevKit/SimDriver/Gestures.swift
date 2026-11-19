@@ -14,6 +14,8 @@ struct Gestures {
     static let hold = 0.03
     static let wait = 0.02
     static let step = 10.0
+    /// A drag rests this long where it starts before it moves, as a finger lands before it slides.
+    static let dragHold = 0.05
 
     let sender: any HIDSending
     let pause: (Double) -> Void
@@ -36,12 +38,13 @@ struct Gestures {
         pause(Self.wait)
     }
 
-    /// Down at `from`, moves of about 10 points spread over `duration`, up at `to`, then the wait.
+    /// Down at `from` for the drag's hold, moves of about 10 points spread over `duration`, up at `to`, then the wait.
     func drag(from: ScreenPoint, to: ScreenPoint, duration: Double, geometry: PanelGeometry) throws {
         let distance = hypot(to.x - from.x, to.y - from.y)
         let steps = max(1, Int((distance / Self.step).rounded(.up)))
         let start = geometry.fraction(x: from.x, y: from.y)
         try sender.touch(.began, fractionX: start.x, fractionY: start.y)
+        pause(Self.dragHold)
         for index in 1...steps {
             pause(duration / Double(steps))
             let along = Double(index) / Double(steps)

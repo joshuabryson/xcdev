@@ -4,9 +4,9 @@
 # that change from run to run replaced by tokens such as <udid> (see normalize).
 #   scripts/record-runner-trees.sh <copy of Fixtures/SampleApp> [<output folder>]
 # The copy is a git repository with a .xcdev.yml whose default device is the iPhone 18 Pro (`git init`, a commit,
-# `xcd init`), driven by the installed xcd through the runner. Photos must never have been answered on the copy's
-# clone, or there is no Photos alert to record: use a new copy, or run `xcd sim erase` in it first. Run it again
-# whenever the probe screens change.
+# `xcd init`), driven by the installed xcd through the runner, which every ui command names. Photos must never have
+# been answered on the copy's clone, or there is no Photos alert to record: use a new copy, or run `xcd sim erase` in
+# it first. Run it again whenever the probe screens change.
 # RECORD_HOOK, when set, is a command run after each tree with the screen's name as its argument, while the screen is
 # as recorded; a probe can use it to read the same screen another way.
 set -eu
@@ -41,13 +41,19 @@ with open(path, "w", encoding="utf-8") as file:
 PY
 }
 
+# An `xcd ui` command through the runner. The default driver of an iOS 27 iPhone is the agent, which would record its
+# own trees, and which cannot rotate.
+ui() {
+    xcd ui "$@" --driver runner
+}
+
 # Writes the tree of the screen as it is now to <name>.json, and stops unless xcd answered ok. Extra arguments go to
 # `xcd ui tree`. The pause lets the last animation end, so the frames are at rest.
 record() {
     name=$1
     shift
     sleep 1
-    xcd ui tree --all --json "$@" > "$out/$name.json"
+    ui tree --all --json "$@" > "$out/$name.json"
     grep -q '"ok":true' "$out/$name.json"
     normalize "$out/$name.json"
     echo "recorded $name"
@@ -58,21 +64,21 @@ record() {
 
 # Shows a tab: taps its button in the tab bar, then waits for an element of that tab.
 tab() {
-    xcd ui tap "label:$1" --role button > /dev/null
-    xcd ui wait "$2" > /dev/null
+    ui tap "label:$1" --role button > /dev/null
+    ui wait "$2" > /dev/null
 }
 
 xcd run -- -probeScreens
-xcd ui wait id:gearButton > /dev/null
+ui wait id:gearButton > /dev/null
 record sample
 
 tab Controls id:nameField
 record controls-top
 # One swipe reaches the end of the form today; the second makes sure, so the Presented section sits where the end of
 # the form puts it, whatever drives the swipe.
-xcd ui swipe up > /dev/null
-xcd ui swipe up > /dev/null
-xcd ui wait id:lastAction > /dev/null
+ui swipe up > /dev/null
+ui swipe up > /dev/null
+ui wait id:lastAction > /dev/null
 record controls-presented
 
 tab Touch id:touchCanvas
@@ -85,15 +91,15 @@ tab Lists id:bigList
 record lists
 
 tab Touch id:touchCanvas
-xcd ui rotate landscape-left > /dev/null
+ui rotate landscape-left > /dev/null
 record touch-landscape-left
-xcd ui rotate portrait > /dev/null
+ui rotate portrait > /dev/null
 
 tab Sample id:askPhotos
-xcd ui tap id:askPhotos > /dev/null
-xcd ui wait id:kTCCServicePhotos-deny-button > /dev/null
+ui tap id:askPhotos > /dev/null
+ui wait id:kTCCServicePhotos-deny-button > /dev/null
 record photos-alert
-xcd ui tap id:kTCCServicePhotos-deny-button > /dev/null
+ui tap id:kTCCServicePhotos-deny-button > /dev/null
 
-xcd ui button home > /dev/null
+ui button home > /dev/null
 record home --system

@@ -57,6 +57,19 @@ import Testing
         #expect(calibrated(screen: ScreenRect(x: 0, y: 0, w: 874, h: 402), answeringAt: .upright) == nil)
     }
 
+    /// A half turn sends a point to its reflection through the screen's centre, so an element that holds the
+    /// reflection of its own centre is found under both rotations of a shape.
+    @Test func onlyAFrameAwayFromItsOwnReflectionTellsAHalfTurn() {
+        let wide = ScreenRect(x: 0, y: 0, w: 874, h: 402)
+        #expect(PanelGeometry.tellsHalfTurns(ScreenRect(x: 100, y: 50, w: 80, h: 40), on: wide))
+        #expect(!PanelGeometry.tellsHalfTurns(ScreenRect(x: 337, y: 181, w: 200, h: 40), on: wide))
+        // A bar across the middle holds the reflection of its centre; one along the top does not.
+        #expect(!PanelGeometry.tellsHalfTurns(ScreenRect(x: 0, y: 170, w: 874, h: 60), on: wide))
+        #expect(PanelGeometry.tellsHalfTurns(ScreenRect(x: 0, y: 0, w: 874, h: 100), on: wide))
+        // Reaching the screen's centre is not enough to be found under both.
+        #expect(PanelGeometry.tellsHalfTurns(ScreenRect(x: 430, y: 0, w: 20, h: 205), on: wide))
+    }
+
     @Test func calibrationIsNilWhenTheHitIsAnotherElement() {
         var other = probe
         other.label = "Stop"

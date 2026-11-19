@@ -36,6 +36,15 @@ struct PanelGeometry: Equatable {
         return (point.x / portraitWidth, point.y / portraitHeight)
     }
 
+    /// Whether a hit at the frame's centre can tell a rotation from its half turn. The half turn puts that centre where
+    /// the other puts its reflection through the screen's centre, so a frame that holds the reflection is found under
+    /// both, a label at the screen's centre among them.
+    static func tellsHalfTurns(_ frame: ScreenRect, on screen: ScreenRect) -> Bool {
+        let x = 2 * screen.midX - frame.midX
+        let y = 2 * screen.midY - frame.midY
+        return x < frame.x || x > frame.x + frame.w || y < frame.y || y > frame.y + frame.h
+    }
+
     /// The rotation whose panel point for the probe's centre hits the probe; nil when none does. A screen wider than
     /// tall can only be a landscape, otherwise a portrait.
     static func calibrate(screen: ScreenRect, probe: SnapshotNode, hit: (Double, Double) -> AXHit?,

@@ -196,6 +196,16 @@ extension SimDriver {
         if landscape == (size.width > size.height) { calibratedSize = size }
     }
 
+    /// Before a gesture at a point when nothing has been read yet: the point comes from an earlier agent's tree or the
+    /// runner's, but a new agent starts upright, and rotating goes through the runner, which stops the agent. So the
+    /// frontmost application is read once, and its rotation learned, before the point is turned into a touch.
+    func learnRotationBeforeFirstGesture() throws {
+        guard lastRead == nil else { return }
+        try checkChannel()
+        guard let front = try reader.frontmost() else { return }
+        calibrate(for: try reader.read(front, attributes: AXAttributes.lookup))
+    }
+
     /// Whether the hit where the kept rotation puts the probe's centre finds the probe.
     private func aims(at probe: SnapshotNode) -> Bool {
         guard let found = element(atX: probe.frame.midX, y: probe.frame.midY) else { return false }
@@ -204,11 +214,13 @@ extension SimDriver {
     }
 
     /// The first node below `node`, in reading order, with an identifier or label, no children, and a frame wholly on
-    /// `screen`. A hit test answers the innermost element at a point, so a container is never what it finds.
+    /// `screen` that tells a half turn. A hit test answers the innermost element at a point, so a container is never
+    /// what it finds.
     private static func probe(below node: SnapshotNode, screen: ScreenRect) -> SnapshotNode? {
         for child in node.children {
             let named = !child.identifier.isEmpty || !child.label.isEmpty
-            if named, child.children.isEmpty, wholly(child.frame, on: screen) { return child }
+            if named, child.children.isEmpty, wholly(child.frame, on: screen),
+               PanelGeometry.tellsHalfTurns(child.frame, on: screen) { return child }
             if let found = probe(below: child, screen: screen) { return found }
         }
         return nil

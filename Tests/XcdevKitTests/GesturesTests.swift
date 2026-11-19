@@ -20,9 +20,10 @@ import XcdevTestSupport
         #expect(sender.events == ["touch began 0.5,0.5", "pause 1.0", "touch ended 0.5,0.5", "pause 0.02"])
     }
 
-    @Test func aDragMovesInTenPointSteps() throws {
+    @Test func aDragPressesThenMovesInTenPointSteps() throws {
         try gestures.drag(from: ScreenPoint(x: 0, y: 0), to: ScreenPoint(x: 0, y: 100), duration: 0.1,
                           geometry: upright)
+        #expect(Array(sender.events.prefix(2)) == ["touch began 0.0,0.0", "pause 0.05"])
         let touches = sender.events.filter { $0.hasPrefix("touch") }
         #expect(touches.count == 12)
         #expect(touches.first == "touch began 0.0,0.0" && touches.last == "touch ended 0.0,\(100.0 / 874.0)")

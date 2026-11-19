@@ -85,10 +85,11 @@ import XcdevTestSupport
         let root = Self.app()
         channel.frontmostElement = root
         let button = root.children[0].children[0]
+        let driver = makeDriver()
+        _ = try driver.appSnapshot("app")
         let reads = countReads(of: root) { read in
             if read == 2 { Self.moved(button, toY: 300) }
         }
-        let driver = makeDriver()
         try driver.tap(x: 10, y: 10)
         let tree = try driver.appSnapshot("app")
         #expect(reads.count == 3)
@@ -99,12 +100,13 @@ import XcdevTestSupport
         let root = Self.app()
         channel.frontmostElement = root
         let button = root.children[0].children[0]
+        let driver = makeDriver()
+        _ = try driver.appSnapshot("app")
         // Every read finds the button somewhere new, and takes 0.3 s.
         let reads = countReads(of: root) { read in
             Self.moved(button, toY: 300 + Double(read))
             clock.now += 0.3
         }
-        let driver = makeDriver()
         try driver.tap(x: 10, y: 10)
         let tree = try driver.appSnapshot("app")
         #expect(reads.count == 4 && tree.children[0].children[0].frame.y == 304)
@@ -114,8 +116,9 @@ import XcdevTestSupport
         let root = Self.app()
         channel.frontmostElement = root
         let button = root.children[0].children[0]
-        let reads = countReads(of: root) { read in Self.moved(button, toY: 300 + Double(read)) }
         let driver = makeDriver()
+        _ = try driver.appSnapshot("app")
+        let reads = countReads(of: root) { read in Self.moved(button, toY: 300 + Double(read)) }
         try driver.tap(x: 10, y: 10)
         clock.now += 1.5
         _ = try driver.appSnapshot("app")

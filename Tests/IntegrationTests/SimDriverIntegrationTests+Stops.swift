@@ -23,7 +23,14 @@ extension SimDriverIntegrationTests {
             measured("two switches to the runner and back, then an agent command: \(took)")
             #expect(agent.ok, "\(agent.said)")
             #expect(!agent.errorMessage.contains("keeps stopping"), "\(agent.said)")
-            #expect(took < .seconds(60), "the switches took \(took), longer than the minute a crash loop is counted in")
+            // The crash-loop rule counts only a minute, which two runner starts can outlast; the starts log shows the
+            // stops for what they were however long they took: every agent but the running one ended clean.
+            let files = agentFiles(agent.udid, project)
+            let running = livePid(files)
+            let starts = try SimAgents.withStarts(in: files) { $0 }
+            let unclean = starts.filter { !$0.clean && $0.pid != running }
+            // At least the three agents the switches started, besides the one the app's first wait may have.
+            #expect(starts.count >= 3 && unclean.isEmpty, "starts: \(starts)")
         }
     }
 

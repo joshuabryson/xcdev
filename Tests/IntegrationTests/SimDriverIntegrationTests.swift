@@ -178,7 +178,8 @@ struct SimDriverIntegrationTests {
                                 timeout: .seconds(200))
             if run?.ok == true { return }
         }
-        Issue.record("the Photos alert never appeared: \(run?.said ?? "no run")")
+        // Thrown, so nothing after it compares a screen without the alert.
+        try #require(Bool(false), "the Photos alert never appeared: \(run?.said ?? "no run")")
     }
 
     @Test(.timeLimit(.minutes(30))) func thePhotosAlertIsReadAndTapped() async throws {
