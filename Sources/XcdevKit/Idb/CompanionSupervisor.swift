@@ -105,7 +105,8 @@ struct CompanionSupervisor: Sendable {
     private func start(_ target: CompanionTarget, restarted: Bool) async throws -> CompanionRecord {
         guard let executable = CompanionRecord.executable(environment: environment, exists: isExecutable) else {
             throw XcdError(.toolMissing, "idb's companion (idb_companion) is not installed",
-                           next: "run the install commands above, then retry", details: Self.installLines)
+                           next: "ask the user to install idb's companion with the commands above, then retry",
+                           details: Self.installLines)
         }
         let socket = try CompanionRecord.socketPath(udid: target.udid, tempFolder: tempFolder())
         let files = DeviceFiles(udid: target.udid, globalPaths: globalPaths)

@@ -147,15 +147,9 @@ public struct DoctorEnvironment: Sendable {
     public var fixing = false
     /// How recorded processes are inspected and stopped.
     public var detached: any DetachedProcessLaunching = SystemDetachedProcesses()
-    /// The companion supervisor the `idb` check looks through; nil gives one over `runner`, `detached`, and this
-    /// process's environment. Only the check's own tests set it.
+    /// The companion supervisor the `idb` check looks through. Only `Services` (the CLI) sets a real one; without
+    /// one the check looks at nothing, so a test can never reach this Mac's temp folder or PATH by accident.
     var companions: CompanionSupervisor?
-
-    /// What the `idb` check asks about companions: never starts one.
-    var companionSupervisor: CompanionSupervisor {
-        companions ?? CompanionSupervisor(detached: detached, runner: runner, globalPaths: globalPaths,
-                                          environment: ProcessInfo.processInfo.environment)
-    }
     /// How a UI runner is asked whether it still answers.
     public var runnerClient: RunnerClient = RunnerClient(transport: URLSessionRunnerTransport())
     /// What answers whether the app that runs xcd holds the Mac grants, and which app that is (`mac-permissions`).

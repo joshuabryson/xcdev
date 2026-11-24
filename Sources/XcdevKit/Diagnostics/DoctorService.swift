@@ -149,7 +149,7 @@ public struct DoctorService: Sendable {
     /// The xcd a fix starts a clone's idle watchdog as: this binary, unless a test names another.
     let xcdExecutable: String
     let sleep: @Sendable (Duration) async throws -> Void
-    /// Set only by tests of the `idb` check; see `DoctorEnvironment.companions`.
+    /// Set by `Services.doctor`, or by a test of the `idb` check; see `DoctorEnvironment.companions`.
     var companions: CompanionSupervisor?
     /// One-line progress for a long step; the CLI writes it to stderr. The grant flow's wait uses it.
     let progress: @Sendable (String) -> Void

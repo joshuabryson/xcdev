@@ -70,7 +70,7 @@ next: fix the findings and run `xcd lint` again
 | Error | What it means | What to do |
 |---|---|---|
 | `not_configured` | `.xcdev.yml` has no `lint:` or no `format:` section: nobody has said whether the project has that tool. Also `xcd format --check` in a project whose own format command has no `check`. | Ask the user. Which linter or formatter a project uses, or that it uses none, is theirs to decide. Then add the line the `next:` gives, or run `xcd doctor --fix` when the `next:` offers it, and commit `.xcdev.yml`. |
-| `tool_missing` | The linter or formatter the project names is not on this Mac, or its `path` names nothing. | Tell the user what the `next:` says: how to install it, or where to set its path. Do not install it yourself. |
+| `tool_missing` | The linter or formatter the project names, or idb's companion, is not on this Mac (or the companion is older than xcd needs), or a `path` names nothing. | Tell the user what the `next:` says: how to install it, or where to set its path. Do not install it yourself. |
 | `lint_failed` | A finding is an error, or the project's own lint command exited non-zero. | Fix what is listed and run `xcd lint` again. |
 | `format_failed` | `xcd format --check` found code the formatter would change, the formatter could not process a file, or the project's own format command exited non-zero. | After a check, run `xcd format`. Otherwise fix what is listed for the file and run `xcd format` again. |
 | `usage` | Two scopes at once, a path outside the worktree, or a base git does not know. Also when no base can be found. | Do what the `next:` says: usually `--base <ref>`, or `--all`. |

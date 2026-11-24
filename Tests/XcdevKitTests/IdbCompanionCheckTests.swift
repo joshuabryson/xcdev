@@ -84,30 +84,65 @@ import XcdevTestSupport
         let problem = try #require(problems.first)
         #expect(problems.count == 1 && problem.action == nil && problem.fix == nil)
         #expect(problem.message == "idb's companion (idb_companion) is not installed")
-        #expect(problem.next == "install it: brew tap meta/fb; brew trust meta/fb; "
-                + "brew install meta/fb/idb-companion")
+        #expect(problem.next == "ask the user to install idb's companion (brew tap meta/fb; brew trust meta/fb; "
+                + "brew install meta/fb/idb-companion), then run `xcd doctor` again")
         #expect(await scene.check.summary(await scene.env()) == nil)
         #expect(scene.fake.detached.starts.isEmpty && scene.fake.detached.stops.isEmpty)
     }
 
     // MARK: - Records and sockets
 
-    @Test func aDeadCompanionRecordIsRemoved() async throws {
-        let scene = try scene()
+    @Test func aDeadRecordOfAGoneCloneIsRemoved() async throws {
+        let scene = try scene()                                                  // Self.udid is not in the catalog
         defer { rig.remove(scene.fake) }
         let fake = scene.fake
-        try place(fake, pid: 31, udid: Self.udid, running: false)               // its process is gone
+        try place(fake, pid: 31, udid: Self.udid, running: false, listening: false)   // its process is gone
         try place(fake, pid: 32, udid: Self.other)                                // a live one
+        FileManager.default.createFile(atPath: fake.socket(Self.udid), contents: Data())
         let env = await scene.env()
         let problems = await scene.check.detect(env)
         let problem = try #require(problems.first)
         #expect(problems.count == 1 && problem.action == .forgetCompanion && problem.fix != nil)
-        #expect(problem.message.contains(Self.udid) && problem.subject == fake.files(Self.udid).companionRecord)
+        #expect(problem.message.contains(Self.udid) && problem.subject == Self.udid)
 
         try await scene.check.fix(problem, env)
-        #expect(!Disk.exists(fake.files(Self.udid).companionRecord))
+        #expect(!Disk.exists(fake.files(Self.udid).companionRecord) && !Disk.exists(fake.socket(Self.udid)))
         #expect(Disk.exists(fake.files(Self.other).companionRecord))
         #expect(fake.detached.stops.isEmpty)
+        try await scene.check.fix(problem, env)                                  // already gone: done, not an error
+    }
+
+    @Test func aDeadRecordOfALiveCloneIsNotAProblem() async throws {
+        let scene = try scene(named: true)
+        defer { rig.remove(scene.fake) }
+        try place(scene.fake, pid: 31, udid: scene.udid, running: false, listening: false)
+        let env = await scene.env()
+        #expect(await scene.check.detect(env).isEmpty)
+        #expect(await scene.check.summary(env)
+                == "idb_companion version unknown at \(Self.binary); not yet checked; "
+                + "1 record of companions that have exited")
+    }
+
+    @Test func nothingIsLeftoverWhenTheCatalogCannotBeRead() async throws {
+        let scene = try scene()
+        defer { rig.remove(scene.fake) }
+        scene.fake.runner.stub(["xcrun", "simctl", "list"], exitCode: 1, stderr: "no CoreSimulator")
+        try place(scene.fake, pid: 31, udid: Self.udid, running: false, listening: false)
+        FileManager.default.createFile(atPath: scene.fake.socket(Self.other), contents: Data())
+        let env = await scene.env()
+        #expect(env.catalog == nil)
+        #expect(await scene.check.detect(env).isEmpty)
+    }
+
+    @Test func aDoctorWithoutASupervisorLooksAtNothing() async throws {
+        let fake = rig.setup(installed: false)
+        defer { rig.remove(fake) }
+        let service = DoctorService(runner: fake.runner, globalPaths: fake.paths,
+                                    discovery: XcodeDiscovery(runner: fake.runner, applicationsDirectories: []),
+                                    detached: fake.detached, sleep: { _ in })
+        let env = await service.environment(from: nil, fixing: true)
+        #expect(env.companions == nil)
+        #expect(await IdbCompanionCheck().detect(env).isEmpty && IdbCompanionCheck().summary(env) == nil)
     }
 
     @Test func aRecordWhoseProcessCameBackIsLeftAlone() async throws {
@@ -147,7 +182,7 @@ import XcdevTestSupport
         // Nothing listens: an orphan, removed by the fix. If something listens by then, the fix leaves it.
         fake.listening.change { $0.remove(fake.socket()) }
         let problem = try #require(await scene.check.detect(env).first)
-        #expect(problem.action == .forgetCompanion && problem.subject == fake.socket())
+        #expect(problem.action == .forgetCompanion && problem.subject == Self.udid)
         fake.listening.change { $0.insert(fake.socket()) }
         await #expect(throws: DoctorLeftAlone.self) { try await scene.check.fix(problem, env) }
         #expect(Disk.exists(fake.socket()))
@@ -155,6 +190,14 @@ import XcdevTestSupport
         fake.listening.change { $0.remove(fake.socket()) }
         try await scene.check.fix(problem, env)
         #expect(!Disk.exists(fake.socket()))
+    }
+
+    @Test func anOrphanSocketOfALiveCloneIsNotAProblem() async throws {
+        let scene = try scene(named: true)
+        defer { rig.remove(scene.fake) }
+        FileManager.default.createFile(atPath: scene.fake.socket(scene.udid), contents: Data())
+        #expect(await scene.check.detect(await scene.env()).isEmpty)
+        #expect(Disk.exists(scene.fake.socket(scene.udid)))
     }
 
     @Test func aHungCompanionIsAProblemWithNoFix() async throws {

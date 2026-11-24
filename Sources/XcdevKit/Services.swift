@@ -121,9 +121,14 @@ public struct Services: Sendable {
         service.locator = ToolLocator(environment: environment)
         return service
     }
-    public var doctor: DoctorService { DoctorService(runner: runner, globalPaths: globalPaths, detached: detached,
-                                                      runnerClient: RunnerClient(transport: runnerTransport),
-                                                      xcdExecutable: xcdExecutable, progress: progress) }
+    /// The only place a real companion supervisor reaches the doctor.
+    public var doctor: DoctorService {
+        var service = DoctorService(runner: runner, globalPaths: globalPaths, detached: detached,
+                                    runnerClient: RunnerClient(transport: runnerTransport),
+                                    xcdExecutable: xcdExecutable, progress: progress)
+        service.companions = companions
+        return service
+    }
     /// What `xcd lint` and `xcd format` run with.
     public var quality: QualityHost {
         QualityHost(runner: runner, locator: ToolLocator(environment: environment), currentDirectory: currentDirectory,
