@@ -255,8 +255,16 @@ import XcdevTestSupport
         #expect(reader.orientation == "landscape-left" && turned.lookups == [true])
     }
 
-    // MARK: A lost connection
+    /// `element` as the engine's flat node.
+    static func flatNode(_ element: ScreenElement) -> FlatNode {
+        var nodes: [FlatNode] = []
+        TreeBuilder.flatten(element.snapshot, source: .app, into: &nodes)
+        return nodes[0]
+    }
+}
 
+/// Backend calls that fail: a lost connection, a missed deadline, and a process that could not be looked up.
+extension SimulatorDriverTests {
     @Test func aLostConnectionStopsEveryLaterCall() throws {
         let lost = BackendError(kind: .unreachable, step: "read", message: "the companion closed the connection")
         let fake = backend([Self.appRead()])
@@ -291,10 +299,39 @@ import XcdevTestSupport
         #expect(driver.lastError == late && !driver.connectionLost && fake.calls[.read] == 1)
     }
 
-    /// `element` as the engine's flat node.
-    static func flatNode(_ element: ScreenElement) -> FlatNode {
-        var nodes: [FlatNode] = []
-        TreeBuilder.flatten(element.snapshot, source: .app, into: &nodes)
-        return nodes[0]
+    /// A companion that missed one deadline is not asked again in the same request: each later call throws that
+    /// error at once, so a hung companion costs one deadline, not one per look.
+    @Test func aMissedDeadlineStopsEveryLaterCall() {
+        let late = BackendError(kind: .deadline, step: "read", message: "the call missed its deadline")
+        let failure = RunnerFailure(code: RunnerFailure.Code.internal, message: late.description,
+                                    issues: [late.message])
+        let fake = backend([Self.appRead()])
+        fake.fail(.read, with: late)
+        let driver = make(fake, memory: DriverMemory(lastGesture: nil, appPids: [Self.bundle: Self.appPid]))
+        _ = driver.appState(Self.bundle)
+        #expect(throws: failure) { try driver.systemSnapshot() }
+        #expect(throws: failure) { try driver.tap(x: 1, y: 2) }
+        #expect(!driver.stillThere(Self.flatNode(Self.goButton)))
+        #expect(fake.log == [.read] && fake.sent.isEmpty)
+        #expect(driver.lastError == late && !driver.connectionLost)
+    }
+
+    /// The app's process could not be looked up: that is no answer, so the tree read next reports the failure, as a
+    /// failed read does; with the connection lost, a wait for the app to leave ends at once.
+    @Test func aFailedProcessLookupIsNotNotRunning() {
+        let late = BackendError(kind: .deadline, step: "app list", message: "the call missed its deadline")
+        let fake = backend([Self.appRead()])
+        fake.fail(.appList, with: late)
+        let driver = make(fake)
+        #expect(driver.appState(Self.bundle) == .foreground)
+        #expect(throws: RunnerFailure(code: RunnerFailure.Code.internal, message: late.description,
+                                      issues: [late.message])) {
+            try driver.appSnapshot(Self.bundle)
+        }
+        #expect(fake.log == [.appList])
+
+        let lost = backend([Self.appRead()])
+        lost.fail(.appList, with: BackendError(kind: .unreachable, step: "app list", message: "gone"))
+        #expect(make(lost).appState(Self.bundle) == .background)
     }
 }

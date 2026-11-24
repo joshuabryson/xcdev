@@ -137,6 +137,63 @@ extension SimulatorDriverTests {
         #expect(fake.log.count == 4)
     }
 
+    /// Another application in front, with its own window.
+    static let mapsRead = ScreenRead(root: element(2, label: "Maps", frame: screen, pid: 777,
+                                                   [element(4, frame: screen, pid: 777)]),
+                                     frontIsSystem: false, scale: 3, interfaceOrientation: .portrait)
+
+    /// The front showed the app, and the settled read after a tap shows another app (a link opened Safari): the
+    /// tree says at once that the app is not in front, with no wait for its tree.
+    @Test func anotherAppInFrontAfterATapEndsTheTreeReadAtOnce() throws {
+        let clock = Clock()
+        let (driver, fake) = refDriver(clock: clock)
+        fake.reads = [Self.mapsRead]
+        try driver.tap(x: 1, y: 2)
+        #expect(driver.appState(Self.bundle) == .foreground)
+        #expect(throws: RunnerFailure(code: RunnerFailure.Code.appNotForeground,
+                                      message: "the app is in the background")) {
+            try driver.appSnapshot(Self.bundle)
+        }
+        #expect(fake.log == [.touch, .front, .read, .read] && clock.pauses.isEmpty)
+    }
+
+    /// Through the engine: the tree after the tap reports the app in the background on its next look.
+    @Test func theTreeAfterATapThatLeftTheAppSaysBackground() throws {
+        let clock = Clock()
+        let (driver, fake) = refDriver(clock: clock)
+        fake.reads = [Self.appRead(), Self.mapsRead]
+        var request = target(.id("go"))
+        request.tree = true
+        let tapped = try RunnerEngine(device: driver).tap(request).get()
+        #expect(tapped.tree?.state == "background")
+        #expect(clock.pauses == [0.3, 0.3] && fake.calls[.read] == 4)
+    }
+
+    /// An app still launching may have another application in front for a moment: its tree is waited for.
+    @Test func aLaunchingAppIsWaitedForBehindAnotherApp() throws {
+        let nothing = BackendError(kind: .nothingInFront, step: "read", message: "named no frontmost application")
+        let clock = Clock()
+        let (driver, fake) = refDriver(clock: clock)
+        fake.fail(.read, with: nothing)
+        fake.reads = [Self.mapsRead, Self.appRead()]
+        #expect(driver.appState(Self.bundle) == .foreground)
+        #expect(try driver.appSnapshot(Self.bundle) == Self.appRead().root.snapshot)
+        #expect(clock.pauses == [0.25, 0.25])
+        // Launched: the next `appState` finds the app in front, and another application after that ends the read.
+        fake.reads = [Self.mapsRead]
+        try driver.tap(x: 1, y: 2)
+        #expect(driver.appState(Self.bundle) == .foreground)
+        #expect(throws: SimulatorDriver.notInFront) { try driver.appSnapshot(Self.bundle) }
+        #expect(clock.pauses == [0.25, 0.25])
+
+        // Nothing in front after input is the same: the front read says so.
+        let (tapped, tappedFake) = refDriver(front: nil, clock: Clock(at: 10))
+        tappedFake.reads = [Self.mapsRead, Self.mapsRead, Self.appRead()]
+        try tapped.tap(x: 1, y: 2)
+        #expect(tapped.appState(Self.bundle) == .foreground)
+        #expect(try tapped.appSnapshot(Self.bundle) == Self.appRead().root.snapshot)
+    }
+
     /// After input, the front alone answers: another application is background, nothing in front yet is an app
     /// still launching, and a failed call is left to the read that follows.
     @Test func afterInputTheFrontAloneAnswers() throws {

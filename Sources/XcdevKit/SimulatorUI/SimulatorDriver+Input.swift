@@ -77,14 +77,23 @@ extension SimulatorDriver {
         }
         try surfaced {
             try call(input: true) { try backend.setOrientation(orientation) }
-            let started = clock()
-            while try call({ try backend.deviceOrientation() }) != orientation {
-                guard clock() - started + Self.turnInterval <= Self.turnWait else {
-                    note(Self.turnNote)
-                    return
-                }
-                wait(Self.turnInterval)
+            if try !turnShows(orientation) { note(Self.turnNote) }
+        }
+    }
+
+    /// Whether the device reports `orientation` within 2 s. A look that fails is a turn not seen, unless the
+    /// connection is lost: the turn was sent, and is never sent again.
+    private func turnShows(_ orientation: DeviceOrientation) throws -> Bool {
+        let started = clock()
+        while true {
+            do {
+                if try call({ try backend.deviceOrientation() }) == orientation { return true }
+            } catch {
+                if connectionLost { throw error }
+                return false
             }
+            guard clock() - started + Self.turnInterval <= Self.turnWait else { return false }
+            wait(Self.turnInterval)
         }
     }
 

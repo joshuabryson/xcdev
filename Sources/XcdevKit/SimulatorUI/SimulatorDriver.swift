@@ -38,6 +38,9 @@ final class SimulatorDriver: DeviceDriving {
     /// Whether the backend's connection was lost; nothing is asked of it after that.
     private(set) var connectionLost = false
     private(set) var lastError: BackendError?
+    /// The error after which nothing more is asked of the backend in this request: a lost connection, or a missed
+    /// deadline, so a companion that stopped answering costs one deadline, not one per look.
+    private var stoppedBy: BackendError?
     var readsAppBehindAlerts: Bool { backend.capabilities.readsAppBehindAlerts }
 
     let backend: any SimulatorBackend
@@ -55,6 +58,9 @@ final class SimulatorDriver: DeviceDriving {
     private var keptFront: FrontApp?
     /// Whether input was sent since the last whole read of the screen.
     private var inputSinceRead = false
+    /// Whether the last `appState` found nothing in front yet: an app still launching, whose tree `appSnapshot` waits
+    /// for even while another application is in front.
+    private var launching = false
 
     init(backend: any SimulatorBackend, memory: DriverMemory,
          now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime },
@@ -94,29 +100,48 @@ extension SimulatorDriver {
     /// Foreground when the app is in front, or when a system alert is over it; background when another application is
     /// in front; not running when the app has no process.
     func appState(_ bundleId: String) -> AppRunState {
-        guard let pid = (try? appPid(bundleId)) ?? nil else { return .notRunning }
-        if let front = quickFront(), let state = state(from: front, pid: pid) {
+        launching = false
+        let pid: Int32?
+        do {
+            pid = try appPid(bundleId)
+        } catch {
+            // A lookup that failed says nothing of the app: the tree read next reports the failure.
+            return stateAfterAFailedCall
+        }
+        guard let pid else { return .notRunning }
+        if let front = quickFront(), let state = state(fromFront: front, pid: pid) {
             // A whole read made before this answer is older than it.
             stateRead = nil
             return state
         }
         let outcome = Result { try freshRead() }
         stateRead = outcome
+        return state(fromRead: outcome, pid: pid)
+    }
+
+    /// The app's state from a whole read: foreground when the app is in front or a system alert is over it. Nothing in
+    /// front yet is an app still launching, which `appSnapshot` waits for; any other failure is `appSnapshot`'s to
+    /// throw.
+    private func state(fromRead outcome: Result<ScreenRead, any Error>, pid: Int32) -> AppRunState {
         switch outcome {
-        case .success(let read):
-            if read.root.pid == pid { return .foreground }
-            if Self.isAlert(read) {
-                note(Self.behindAlertNote)
-                return .foreground
-            }
+        case .success(let read) where read.root.pid == pid:
+            return .foreground
+        case .success(let read) where Self.isAlert(read):
+            note(Self.behindAlertNote)
+            return .foreground
+        case .success:
             return .background
+        case .failure(let error as BackendError) where error.kind == .nothingInFront:
+            launching = true
+            return .foreground
         case .failure:
-            // Nothing in front yet is an app still launching, which `appSnapshot` waits for; any other failure is
-            // `appSnapshot`'s to throw. With the connection lost nothing more can be read, so a wait for the app to
-            // leave the front ends at once.
-            return connectionLost ? .background : .foreground
+            return stateAfterAFailedCall
         }
     }
+
+    /// The state when a call failed: foreground, so the tree read next reports the failure; background once the
+    /// connection is lost, so a wait for the app to leave the front ends at once.
+    private var stateAfterAFailedCall: AppRunState { connectionLost ? .background : .foreground }
 
     /// The front application without a whole read, where none would be reused: the answer `stillThere` just had, or,
     /// with input sent since the last read, one `front()`. After an action the engine asks only whether the app is
@@ -133,12 +158,17 @@ extension SimulatorDriver {
     /// The app's state from the front application alone; nil when SpringBoard is in front, since only a whole read
     /// shows whether an alert is up. Nothing in front yet is an app still launching; a failure is left to the read
     /// that follows, unless the connection is lost.
-    private func state(from front: Result<FrontApp?, any Error>, pid: Int32) -> AppRunState? {
+    private func state(fromFront front: Result<FrontApp?, any Error>, pid: Int32) -> AppRunState? {
         switch front {
-        case .success(let found?) where found.isSystem: nil
-        case .success(let found?): found.pid == pid ? .foreground : .background
-        case .success(nil): .foreground
-        case .failure: connectionLost ? .background : .foreground
+        case .success(let found?) where found.isSystem:
+            return nil
+        case .success(let found?):
+            return found.pid == pid ? .foreground : .background
+        case .success(nil):
+            launching = true
+            return .foreground
+        case .failure:
+            return stateAfterAFailedCall
         }
     }
 
@@ -150,8 +180,15 @@ extension SimulatorDriver {
         return pid
     }
 
+    /// What `appSnapshot` throws when its read finds another application in front of an app `appState` called
+    /// foreground, as when a tap opened a link in another app. The engine's next look then finds the app in the
+    /// background.
+    static let notInFront = RunnerFailure(code: RunnerFailure.Code.appNotForeground,
+                                          message: "the app is in the background")
+
     /// The app's tree once it has one; under a system alert, only a root sized to the screen. A root without
-    /// children, nothing in front, or another application in front is read again every 0.25 s for up to 5 s.
+    /// children, or nothing in front, is read again every 0.25 s for up to 5 s, and so is another application in front
+    /// of an app still launching.
     func appSnapshot(_ bundleId: String) throws -> SnapshotNode {
         try surfaced {
             guard let pid = try appPid(bundleId) else {
@@ -160,11 +197,7 @@ extension SimulatorDriver {
             let started = clock()
             var outcome = takeStateRead() ?? Result { try freshRead() }
             while true {
-                if let tree = try Self.appTree(outcome, pid: pid) { return tree }
-                if case .success(let read) = outcome, Self.isAlert(read) {
-                    note(Self.behindAlertNote)
-                    return Self.standIn(for: read)
-                }
+                if let tree = try tree(from: outcome, pid: pid) { return tree }
                 guard clock() - started + Self.emptyInterval <= Self.emptyWait else {
                     throw RunnerFailure(code: RunnerFailure.Code.internal, message: Self.emptyTree)
                 }
@@ -172,6 +205,19 @@ extension SimulatorDriver {
                 outcome = Result { try freshRead() }
             }
         }
+    }
+
+    /// What one read gives `appSnapshot`: the app's tree, or under a system alert only a root sized to the screen; nil
+    /// to read again. Another application in front ends it at once, unless the app was still launching.
+    private func tree(from outcome: Result<ScreenRead, any Error>, pid: Int32) throws -> SnapshotNode? {
+        if let tree = try Self.appTree(outcome, pid: pid) { return tree }
+        guard case .success(let read) = outcome else { return nil }
+        if Self.isAlert(read) {
+            note(Self.behindAlertNote)
+            return Self.standIn(for: read)
+        }
+        if read.root.pid != pid, !launching { throw Self.notInFront }
+        return nil
     }
 
     /// The app's tree from one read; nil when it is not up yet. A failure other than nothing in front is thrown.
@@ -247,10 +293,10 @@ extension SimulatorDriver {
         [element.node.frame] + element.children.flatMap(frames(of:))
     }
 
-    /// One backend call, whose error is kept. After a lost connection nothing is called: the error that lost it is
-    /// thrown again. Input (`input`) is marked sent before the call, and makes the reads so far out of date.
+    /// One backend call, whose error is kept. After a lost connection or a missed deadline nothing is called: that
+    /// error is thrown again. Input (`input`) is marked sent before the call, and makes the reads so far out of date.
     func call<Value>(input: Bool = false, _ body: () throws -> Value) throws -> Value {
-        if connectionLost, let lastError { throw lastError }
+        if let stoppedBy { throw stoppedBy }
         if input {
             inputSent = true
             inputSinceRead = true
@@ -263,6 +309,7 @@ extension SimulatorDriver {
         } catch let error as BackendError {
             lastError = error
             if error.kind == .unreachable { connectionLost = true }
+            if error.kind == .unreachable || error.kind == .deadline { stoppedBy = error }
             throw error
         }
     }

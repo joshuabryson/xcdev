@@ -104,6 +104,23 @@ extension SimulatorDriverTests {
         #expect(clock.pauses.allSatisfy { $0 == 0.1 })
     }
 
+    /// The turn was sent and is never sent again, so a look at the device's orientation that fails is said, not
+    /// failed; a lost connection still ends the request.
+    @Test func aTurnWhoseCheckFailsIsANote() throws {
+        let fake = backend([Self.appRead()])
+        fake.fail(.orientation, with: BackendError(kind: .failed, step: "orientation", message: "odd reply"))
+        let driver = make(fake)
+        try driver.rotate(to: .landscapeLeft)
+        #expect(fake.sent == [.orientation(.landscapeLeft)] && fake.log == [.setOrientation, .orientation])
+        #expect(driver.notes == ["the device did not report the turn within 2 s"])
+
+        let lost = backend([Self.appRead()])
+        lost.fail(.orientation, with: BackendError(kind: .unreachable, step: "orientation", message: "gone"))
+        let cut = make(lost)
+        #expect(throws: RunnerFailure.self) { try cut.rotate(to: .landscapeLeft) }
+        #expect(cut.connectionLost && cut.notes.isEmpty)
+    }
+
     @Test func theImagePasteboardIsRefused() {
         let fake = backend([Self.appRead()])
         let driver = make(fake)
