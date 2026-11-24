@@ -88,6 +88,8 @@ public struct TreeResult: Codable, Sendable, Equatable {
     public var windows: Int?
     /// On a Mac: whether the tree was cut at the node or depth cap.
     public var capped: Bool?
+    /// Things the person should know about this read, printed as `note:` lines after the tree.
+    public var notes: [String]?
 }
 
 public struct ActionResult: Codable, Sendable, Equatable {

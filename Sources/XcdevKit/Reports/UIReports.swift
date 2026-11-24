@@ -1,7 +1,7 @@
 import Foundation
 
 enum UIText {
-    static let restartNote = "note: the UI runner was restarted, so refs from earlier trees are gone"
+    static let restartNote = "note: idb's companion had stopped and was restarted"
     static let treeUnreadNote = "note: the tree could not be read after the action; run `xcd ui tree`"
 
     /// `button "Sign In" id=signIn`, the short form used in action and wait reports.
@@ -56,6 +56,7 @@ extension UIText {
             lines.append("(no elements; `xcd ui tree --all` shows containers and off-screen elements)")
         }
         if tree.capped == true { lines.append(cappedNote) }
+        lines += (tree.notes ?? []).map { "note: \($0)" }
         return lines
     }
 

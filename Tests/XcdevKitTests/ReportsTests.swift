@@ -143,6 +143,13 @@ import Testing
         #expect(Renderer.report(report, command: "sim boot", format: .json, notes: []).contains(#""idle":600"#))
     }
 
+    @Test func treeNotesArePrintedAsNoteLines() {
+        var tree = TreeResult(bundleId: "b", state: "foreground", screen: ScreenRect(x: 0, y: 0, w: 402, h: 874),
+                              scale: 3, orientation: "portrait", keyboard: false, elements: [])
+        tree.notes = ["the app cannot be read while a system alert is up"]
+        #expect(UIText.tree(tree).last == "note: the app cannot be read while a system alert is up")
+    }
+
     @Test func configShowIsYAMLWithPins() throws {
         let config = try ConfigLoader.parse(main: "version: 1\nproject: App.xcodeproj\n")
         let text = ConfigReport(config: config, worktree: state).text

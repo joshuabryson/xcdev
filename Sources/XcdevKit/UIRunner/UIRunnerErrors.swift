@@ -57,6 +57,7 @@ enum UIRunnerErrors {
         ("has no press action", "give the view an accessibility action or identifier, or tap an element inside it"),
         ("no scroll area encloses it", "name an element inside a scroll view, or swipe without --on"),
         ("disabled", "it can't be tapped while disabled; do what enables it first"),
+        (RunnerEngine.behindAlert, "answer the alert: `xcd ui tap --system <button>`"),
         ("system alert", "answer the system alert first (`xcd ui tree` lists its buttons), then retry"),
         ("keyboard", "dismiss the keyboard first (tap its Return or Done key), then retry"),
         ("no size",
@@ -95,6 +96,12 @@ enum UIRunnerErrors {
     }
 
     static func waitTimeout(_ failure: RunnerFailure, target: String, timeout: Duration) -> XcdError {
+        if failure.message == RunnerEngine.behindAlert {
+            return XcdError(.waitTimeout,
+                            "\(target) could not be seen within \(DurationText.format(timeout)): "
+                                + RunnerEngine.behindAlert,
+                            next: "answer the alert: `xcd ui tap --system <button>`")
+        }
         let appeared = failure.message.contains("did not appear")
         let what = appeared ? "did not appear within" : "is still on screen after"
         let seen = failure.seen.prefix(8).joined(separator: ", ")

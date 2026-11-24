@@ -50,4 +50,17 @@ import Testing
         #expect(absent.next
                 == "pick a device from .xcdev.yml that can do this with `--device <name>`, or leave this step out")
     }
+
+    @Test func behindAnAlertSaysAnswerTheAlert() {
+        let refused = error(RunnerFailure.Code.notHittable, RunnerEngine.behindAlert)
+        #expect(refused.code == .elementNotHittable)
+        #expect(refused.next == "answer the alert: `xcd ui tap --system <button>`")
+    }
+
+    @Test func aWaitBehindAnAlertSaysTheSame() {
+        let refused = error(RunnerFailure.Code.waitTimeout, RunnerEngine.behindAlert)
+        #expect(refused.code == .waitTimeout
+                && refused.message == "id:name could not be seen within 1.0s: the app is behind a system alert")
+        #expect(refused.next == "answer the alert: `xcd ui tap --system <button>`")
+    }
 }

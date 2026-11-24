@@ -32,6 +32,8 @@ public final class FakeDevice: DeviceDriving {
     /// What `scroll(node:direction:)` answers: true means the device scrolled, so the engine does not drag.
     public var scrolls = false
     public var keyboardAppears = true
+    public var readsAppBehindAlerts = true
+    public var connectionLost = false
     /// What `stillThere` answers, and the identifiers it was asked about.
     public var stillThereAnswer = false
     public var stillThereAsked: [String] = []

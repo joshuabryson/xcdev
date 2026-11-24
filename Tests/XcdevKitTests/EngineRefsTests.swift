@@ -102,4 +102,15 @@ import XcdevTestSupport
         #expect(try engine.wait(request(.ref("e3"))).get().element?.identifier == "total",
                 "a ref of the tree before the failure still works")
     }
+
+    @Test func refNodesAndScreenSurviveANewEngine() throws {
+        let (first, _) = make(Self.locked)
+        _ = try first.tree(Self.treeRequest).get()
+        let device = FakeDevice(app: Self.locked, system: RunnerEngineTests.home)
+        device.stillThereAnswer = true
+        let second = RunnerEngine(device: device, refs: first.refs, lastRef: first.lastRefNumber,
+                                  refNodes: first.refNodes, refScreen: first.refScreen)
+        _ = try second.tap(request(.ref("e3"))).get()
+        #expect(device.taps.map { "\($0.x),\($0.y)" } == ["201.0,725.0"] && device.snapshots == 0)
+    }
 }

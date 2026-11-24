@@ -50,6 +50,11 @@ public protocol DeviceDriving: AnyObject {
     func stillThere(_ node: FlatNode) -> Bool
     /// Why this device cannot type `text`, asked before the typing taps or presses anything; nil when it can.
     func refusal(forText text: String) -> RunnerFailure?
+    /// Whether the app's elements can be read while a system alert is up. False for a driver that sees the alert
+    /// alone then, so the engine waits for the alert to be answered instead of calling the app's elements missing.
+    var readsAppBehindAlerts: Bool { get }
+    /// Whether the link to the device is gone for good, so looking again until the timeout would only wait.
+    var connectionLost: Bool { get }
 }
 
 public extension DeviceDriving {
@@ -63,6 +68,8 @@ public extension DeviceDriving {
     func appSnapshot(_ bundleId: String, forLookup: Bool) throws -> SnapshotNode { try appSnapshot(bundleId) }
     func stillThere(_ node: FlatNode) -> Bool { false }
     func refusal(forText text: String) -> RunnerFailure? { nil }
+    var readsAppBehindAlerts: Bool { true }
+    var connectionLost: Bool { false }
 }
 
 /// Handles the runner's requests. One instance lives for the runner's life and holds the ref table.
@@ -76,15 +83,29 @@ public final class RunnerEngine {
     /// The number of the last ref given out. A number is never given to a second element, so a ref from an earlier
     /// tree either still names its element or is in no table.
     private var lastRef = 0
+    /// What an action or a wait is told while a system alert hides the app. xcd reads these words.
+    public static let behindAlert = "the app is behind a system alert"
+
+    /// Whether the app's elements are out of reach: a system alert is up and the driver cannot read the app
+    /// behind it.
+    func appIsBehindAlert(_ scene: Scene) -> Bool {
+        scene.alert != nil && !device.readsAppBehindAlerts
+    }
+
     /// Seconds between polls while looking for an element.
     static let pollInterval = 0.1
     public var runnerBundleId = ""
     public var rolesVerified = true
 
-    public init(device: DeviceDriving, refs: [String: RefSignature] = [:], lastRef: Int = 0) {
+    /// `refNodes` and `refScreen` are the elements the saved refs named and the screen they were on, so a ref tap
+    /// in a new engine can act without reading the screen first.
+    public init(device: DeviceDriving, refs: [String: RefSignature] = [:], lastRef: Int = 0,
+                refNodes: [String: FlatNode] = [:], refScreen: ScreenRect? = nil) {
         self.device = device
         self.refs = refs
         self.lastRef = lastRef
+        self.refNodes = refNodes
+        self.refScreen = refScreen
     }
 
     /// The number of the last ref given out, for a session that saves the table between commands.
@@ -251,6 +272,7 @@ public final class RunnerEngine {
                 return result
             case .retry(let failure):
                 answer = failure
+                if device.connectionLost { return .failure(failure) }
                 guard device.now() - start + Self.pollInterval <= timeout else { return .failure(failure) }
             }
             device.pause(Self.pollInterval)
@@ -293,6 +315,14 @@ public final class RunnerEngine {
 
     func waitAttempt(_ request: TargetRequest, in scene: Scene, elapsedMs: () -> Int) -> Attempt {
         if scene.appAway { return .retry(appAwayFailure(scene)) }
+        if appIsBehindAlert(scene) {
+            // Only an element of the alert itself can be waited for, or seen to be gone, while it is up.
+            guard case .success(let found?) = presence(of: request, in: scene), scene.nodes[found].source == .system
+            else {
+                return .retry(RunnerFailure(code: RunnerFailure.Code.waitTimeout, message: Self.behindAlert,
+                                            seen: seen(scene)))
+            }
+        }
         let present: Int?
         switch presence(of: request, in: scene) {
         case .failure(let failure): return .done(.failure(failure))

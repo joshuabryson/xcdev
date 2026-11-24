@@ -203,7 +203,7 @@ struct UIServiceSetup {
         var (service, ctx) = (fake.service, fake.ctx)
         let report = try await service.tree(all: false, options, in: &ctx)
         #expect(report.restarted && fake.detached.starts.count == 2 && calls.value == 2)
-        #expect(report.text.hasSuffix("note: the UI runner was restarted, so refs from earlier trees are gone"))
+        #expect(report.text.hasSuffix("note: idb's companion had stopped and was restarted"))
     }
 
     @Test func anActionIsNotSentAgainAfterARestart() async throws {

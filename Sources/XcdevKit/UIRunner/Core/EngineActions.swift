@@ -23,6 +23,13 @@ extension RunnerEngine {
 
     func lookup(_ query: ElementQuery, in scene: Scene) -> Lookup {
         if scene.appAway { return .retry(appAwayFailure(scene)) }
+        if appIsBehindAlert(scene) {
+            // Only an element of the alert itself can be acted on while it is up; anything else waits for it.
+            guard case .one(let index) = TargetMatcher.match(query, in: scene.nodes, refs: refs),
+                  scene.nodes[index].source == .system else {
+                return .retry(RunnerFailure(code: RunnerFailure.Code.notHittable, message: RunnerEngine.behindAlert))
+            }
+        }
         switch TargetMatcher.match(query, in: scene.nodes, refs: refs) {
         case .staleRef:
             return .stop(staleRef(query.target))
