@@ -6,8 +6,7 @@ import Foundation
 /// Every call must come from one thread, the engine's, except `channelDead` and `dead`, which any thread may read.
 public final class SimDriver: DeviceDriving {
     /// What a read says of an app whose root never gained children: its accessibility is off, or it is still
-    /// launching. xcd finds it by `emptyTreeWords`, which hold no quote: the engine wraps a thrown failure as
-    /// `\(error)`, which escapes the apostrophe.
+    /// launching. xcd finds it by `emptyTreeWords`, inside whatever the engine says around it.
     static let emptyTree = "the app's accessibility tree is empty"
     static let emptyTreeWords = "accessibility tree is empty"
     /// The way out every refusal names: the runner does what the agent cannot yet. xcd reads these words too.

@@ -2,8 +2,8 @@ import GRPCCore
 import GRPCNIOTransportHTTP2
 
 /// idb's companion over its Unix socket, for one request: one gRPC client, whose connections run in a task until
-/// `close`. Each call first tries the socket. A companion that has gone would otherwise leave the call queued in the
-/// client until its deadline, and a gone companion must read as lost, which is restarted, not as slow, which is not.
+/// `close`. A call to a socket that is missing, or that nobody listens on, ends at once as `unavailable`, which reads
+/// as a lost companion, so it is restarted rather than waited for.
 final class CompanionConnection: CompanionCalls {
     /// The largest reply taken: far above the largest read recorded (about 100 KB), so a read of a crowded screen never
     /// fails on its size.
@@ -39,10 +39,10 @@ final class CompanionConnection: CompanionCalls {
     /// Lets the calls in flight finish, then ends the client's connections.
     func close() { client?.beginGracefulShutdown() }
 
-    /// The client, once the socket has taken a connection; `unavailable` otherwise, which reads as a lost connection.
+    /// The client; `unavailable`, which reads as a lost connection, when it could not be made.
     private func connected() throws -> GRPCCompanionCalls<HTTP2ClientTransport.Posix> {
-        guard let calls, CompanionRecord.accepts(socket: socket) else {
-            throw RPCError(code: .unavailable, message: "idb's companion is not taking connections at \(socket)")
+        guard let calls else {
+            throw RPCError(code: .unavailable, message: "no client could be made for idb's companion at \(socket)")
         }
         return calls
     }

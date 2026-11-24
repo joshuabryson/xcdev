@@ -145,6 +145,11 @@ public struct RunnerFailure: Codable, Sendable, Equatable, Error {
     }
 }
 
+/// A failure reads as its message wherever it is put into words, as the engine does when it wraps one in its own.
+extension RunnerFailure: CustomStringConvertible {
+    public var description: String { message }
+}
+
 public struct RunnerReply<Payload: Codable>: Codable {
     public var ok: Bool
     public var result: Payload?

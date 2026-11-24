@@ -181,6 +181,22 @@ import XcdevTestSupport
         #expect(rig.detached.starts.count == 1 && refusing.screenReads == 1)
     }
 
+    /// The companion's own words, with the step they came from, inside the engine's: never the failure's fields.
+    @Test func aCompanionErrorDuringAReadIsWordedAsTheCompanionSaidIt() async throws {
+        let refusing = try ScriptedCompanion { call in
+            guard case .accessibilityInfo = call else { return nil }
+            return .failure(RPCError(code: .internalError, message: "the accessibility service is busy"))
+        }
+        let rig = try SimulatorUIRig([refusing])
+        defer { rig.remove() }
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await rig.service.tree(all: false, options, in: &rig.ctx)
+        }
+        #expect(error?.code == .runnerFailed)
+        #expect(error?.message == "could not read the screen: read: the accessibility service is busy")
+        #expect(error?.message.contains("RunnerFailure(") == false)
+    }
+
     /// `ui stop` still stops the device's UI runner, which an earlier xcd may have left.
     @Test func stopWithRebuildDiscardsTheBuildAfterStopping() async throws {
         let runners = RunnerSupervisorTests()

@@ -17,8 +17,7 @@ final class SimulatorDriver: DeviceDriving {
     static let behindAlertNote = "the app cannot be read while a system alert is up"
     static let settleNote = "the screen was still moving after 1 s; the tree is the last read"
     /// What a read says of an app whose root never gained children: its accessibility is off, or it is still
-    /// launching. xcd finds it by `emptyTreeWords`, which hold no quote: the engine wraps a thrown failure as
-    /// `\(error)`, which escapes the apostrophe.
+    /// launching. xcd finds it by `emptyTreeWords`, inside whatever the engine says around it.
     static let emptyTree = "the app's accessibility tree is empty"
     static let emptyTreeWords = "accessibility tree is empty"
 
