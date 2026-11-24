@@ -63,37 +63,4 @@ extension RunnerSupervisorTests {
         #expect(error?.code == .platformUnsupported)
         #expect(!worktree.runner.commandLines.contains { $0.contains("simctl boot") })
     }
-
-    @Test func onlyIOSClonesCanBeDriven() {
-        let watch = ProvisionedDevice(udid: "W", deviceType: "Apple Watch Series 12 (46mm)", deviceTypeIdentifier: "t",
-                                      runtime: "watchOS 27.0",
-                                      runtimeIdentifier: "com.apple.CoreSimulator.SimRuntime.watchOS-27-0")
-        let error = #expect(throws: XcdError.self) { try Runners.requireIOS(watch, name: "watch") }
-        #expect(error?.code == .platformUnsupported)
-        #expect(error?.next == "use an iPhone or iPad device from .xcdev.yml with `--device <name>`")
-        let phone = ProvisionedDevice(udid: "P", deviceType: "iPhone 18 Pro", deviceTypeIdentifier: "t",
-                                      runtime: "iOS 27.0",
-                                      runtimeIdentifier: "com.apple.CoreSimulator.SimRuntime.iOS-27-0")
-        #expect(throws: Never.self) { try Runners.requireIOS(phone, name: "iphone") }
-    }
-
-    /// XCTest in this Xcode is built for iOS 17, so the runner would not load on an older runtime.
-    @Test func anIOSRuntimeOlderThan17CannotBeDriven() {
-        func phone(_ runtime: String, _ identifier: String) -> ProvisionedDevice {
-            ProvisionedDevice(udid: "P", deviceType: "iPhone 15", deviceTypeIdentifier: "t", runtime: runtime,
-                              runtimeIdentifier: "com.apple.CoreSimulator.SimRuntime." + identifier)
-        }
-        let error = #expect(throws: XcdError.self) {
-            try Runners.requireIOS(phone("iOS 16.4", "iOS-16-4"), name: "old")
-        }
-        #expect(error?.code == .platformUnsupported
-                && error?.message == "the UI runner needs iOS 17 or later; 'old' runs iOS 16.4")
-        #expect(error?.next == "give 'old' an iOS 17 or later runtime in .xcdev.yml, "
-                + "or pick another device with `--device <name>`")
-        #expect(throws: XcdError.self) { try Runners.requireIOS(phone("iOS 15.0", "iOS-15-0"), name: "older") }
-        #expect(throws: Never.self) { try Runners.requireIOS(phone("iOS 17.0", "iOS-17-0"), name: "lowest") }
-        #expect(throws: Never.self) { try Runners.requireIOS(phone("iOS 18.2", "iOS-18-2"), name: "newer") }
-        // A version xcd can't read is not refused: the runner's own start reports what goes wrong.
-        #expect(throws: Never.self) { try Runners.requireIOS(phone("iOS", "iOS-beta"), name: "odd") }
-    }
 }

@@ -4,26 +4,12 @@ import Testing
 import XcdevTestSupport
 @testable import XcdevKit
 
-/// What an earlier xcd's runner and sim agent leave for `ui stop` and UI tests to stop: `ui stop` stops both, and UI
-/// tests stop the agent.
+/// What an earlier xcd's sim agent leaves for UI tests to stop.
 @Suite struct UIServiceAgentTests {
-    let agentTests = AgentSupervisorTests()
     static let udid = AgentSupervisorTests.clone.udid
-    static let runnerPid: Int32 = 11
     static let agentPid: Int32 = 4_242
 
     // MARK: - Setting the scene
-
-    /// A runner record for `iphone`, whose process runs.
-    func placeRunner(udid: String = udid, paths: WorktreePaths, detached: FakeDetachedProcesses) throws {
-        let process = ProcessIdentity(pid: Self.runnerPid, startTime: 1,
-                                      arguments: ["xcodebuild", "test-without-building"])
-        detached.adopt(process)
-        try Runners.save(RunnerRecord(device: "iphone", udid: udid, process: process, token: "t", port: 1,
-                                      runnerKey: "k", log: "/l", readyFile: "/r", startedAt: Date(), restarts: [],
-                                      failed: false),
-                         to: paths.runnerFile(device: "iphone"))
-    }
 
     /// An agent record for the clone, whose process runs, and one start in its log.
     func placeRecord(udid: String = udid, globalPaths: GlobalPaths, detached: FakeDetachedProcesses) throws {
@@ -38,36 +24,6 @@ import XcdevTestSupport
     }
 
     // MARK: - Stopping
-
-    @Test func uiStopStopsBoth() async throws {
-        defer { agentTests.worktree.remove() }
-        var fake = try agentTests.setup()
-        fake.ctx.state.devices["iphone"] = AgentSupervisorTests.clone
-        let files = fake.files(Self.udid)
-        let service = try agentTests.service(fake, runnerTransport: FakeRunnerTransport())
-        func place() throws {
-            try placeRunner(paths: fake.ctx.paths, detached: fake.detached)
-            try placeRecord(globalPaths: fake.paths, detached: fake.detached)
-        }
-
-        try place()
-        let both = try await service.stop(device: nil, rebuild: false, in: &fake.ctx)
-        #expect(both.stopped == ["stopped the iphone UI runner", "stopped the sim agent"])
-        #expect(fake.ctx.paths.runnerFiles.isEmpty && SimAgents.record(files) == nil)
-        // The agent's recent starts are forgotten, so the next command is not a retry after a crash loop.
-        #expect(!Disk.exists(files.driverStarts))
-
-        try place()
-        let runnerOnly = try await service.stop(device: nil, driver: .runner, rebuild: false, in: &fake.ctx)
-        #expect(runnerOnly.stopped == ["stopped the iphone UI runner"])
-        #expect(SimAgents.record(files) != nil && Disk.exists(files.driverStarts))
-
-        try place()
-        let agentOnly = try await service.stop(device: nil, driver: .agent, rebuild: false, in: &fake.ctx)
-        #expect(agentOnly.stopped == ["stopped the sim agent"])
-        #expect(fake.ctx.paths.runnerFiles == [fake.ctx.paths.runnerFile(device: "iphone")])
-        #expect(SimAgents.record(files) == nil && !Disk.exists(files.driverStarts))
-    }
 
     @Test func uiTestsStopTheAgent() async throws {
         let tests = TestServiceTests()

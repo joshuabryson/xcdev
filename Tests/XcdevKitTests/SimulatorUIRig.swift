@@ -107,10 +107,12 @@ final class SimulatorUIRig {
     var ctx: WorktreeContext
 
     /// `executable` is where `idb_companion` is installed; `onStart` runs as each companion starts.
+    /// `yaml` and `catalog` give another worktree config and simulator catalog, such as one with the iPhone Duo.
     init(_ companions: [any CompanionCalls], executable: String = SimulatorUIRig.executable,
+         yaml: String = RunnerSupervisorTests.yaml, catalog: String? = nil,
          onStart: @escaping @Sendable () -> Void = {}) throws {
         let worktree = FakeWorktree(prefix: "xcd ui idb")
-        _ = try FakeSimulators(runner: worktree.runner, catalogJSON: Fixture.string("simctl-list.json"),
+        _ = try FakeSimulators(runner: worktree.runner, catalogJSON: catalog ?? Fixture.string("simctl-list.json"),
                                devicesDirectory: worktree.root + "/sims")
         worktree.runner.stub(["ps"], stdout: "")
         worktree.runner.stub(["xcrun", "simctl", "spawn"], stdout: Self.launchctl(Self.springBoard))
@@ -126,7 +128,7 @@ final class SimulatorUIRig {
                                           builder: RunnerBuilder(runner: worktree.runner, globalPaths: paths),
                                           detached: detached, client: RunnerClient(transport: FakeRunnerTransport()),
                                           globalPaths: paths, sleep: Instant.sleep)
-        var service = UIService(supervisor: supervisor, client: supervisor.client)
+        var service = UIService(supervisor: supervisor)
         let socketFolder = "/tmp/xcu-\(UUID().uuidString.prefix(8))/"   // short: a socket path has 103 bytes
         service.companions = CompanionSupervisor(
             detached: detached, runner: worktree.runner, globalPaths: paths,
@@ -142,7 +144,7 @@ final class SimulatorUIRig {
         service.waitMargin = .patient
         let (clock, ended) = (Shared(1_000.0), Shared(Set<Int32>()))
         service.driverSystem = .standingStill(clock, ended: ended)
-        let ctx = try worktree.context(RunnerSupervisorTests.yaml)
+        let ctx = try worktree.context(yaml)
         var state = AppState()
         let product = AppProduct(path: "/A.app", bundleId: Self.bundle, executableName: "SampleApp",
                                  platform: "iphonesimulator")

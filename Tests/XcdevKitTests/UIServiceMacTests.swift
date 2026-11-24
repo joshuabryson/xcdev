@@ -42,7 +42,7 @@ import XcdevTestSupport
                                           detached: FakeDetachedProcesses(),
                                           client: RunnerClient(transport: FakeRunnerTransport()),
                                           globalPaths: provisioner.globalPaths, sleep: Instant.sleep)
-        let service = UIService(supervisor: supervisor, client: supervisor.client,
+        let service = UIService(supervisor: supervisor,
                                 crashes: CrashReportLocator(directory: worktree.root + "/DiagnosticReports"),
                                 accessibility: { api }, hostApp: { "iTerm" }, running: { bundles[$0] ?? [] },
                                 screenLocked: { locked })

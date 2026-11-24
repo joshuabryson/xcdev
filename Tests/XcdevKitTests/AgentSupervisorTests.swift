@@ -211,23 +211,3 @@ import XcdevTestSupport
         #expect(fake.sleeps.value.isEmpty)
     }
 }
-
-// MARK: - Through the UI service
-
-extension AgentSupervisorTests {
-    /// A UI service over these agents, for `ui stop`, with the build record a `ui` command takes its app from. The
-    /// runner's requests go to `runnerTransport`.
-    func service(_ fake: Setup, runnerTransport: FakeRunnerTransport) throws -> UIService {
-        var state = AppState()
-        let product = AppProduct(path: "/A.app", bundleId: "dev.xcdev.App", executableName: "App",
-                                 platform: "iphonesimulator")
-        state.builds["iphone"] = BuildRecord(scheme: "App", configuration: nil, product: product, finishedAt: Date())
-        try AppStateStore.save(state, fake.ctx.paths)
-        let runners = RunnerSupervisor(provisioner: fake.agents.provisioner,
-                                       builder: RunnerBuilder(runner: worktree.runner, globalPaths: fake.paths),
-                                       detached: fake.detached, client: RunnerClient(transport: runnerTransport),
-                                       globalPaths: fake.paths, sleep: Instant.sleep)
-        return UIService(supervisor: runners, client: runners.client, agents: fake.agents,
-                         agentClient: fake.agents.client)
-    }
-}

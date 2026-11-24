@@ -12,6 +12,10 @@ extension UIService: ArrivalLooking {
         switch result {
         case .success(let action):
             return .found(seconds: Double(action.ms) / 1000)
+        case .failure(let failure) where failure.code == RunnerFailure.Code.waitTimeout
+            && failure.message == RunnerEngine.behindAlert:
+            // An alert hides the app, so the look could not tell, and an alert is not the app arriving.
+            return .missing(onScreen: [], away: RunnerEngine.behindAlert)
         case .failure(let failure) where failure.code == RunnerFailure.Code.waitTimeout:
             return .missing(onScreen: failure.seen, away: nil)
         case .failure(let failure) where failure.code == RunnerFailure.Code.appNotForeground:

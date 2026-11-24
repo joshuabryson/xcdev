@@ -50,6 +50,35 @@ extension UIActionsTests {
         #expect(companion.hidStreams.count == 2)
     }
 
+    /// The Duo's turn is the companion's like any device's: `ui rotate` has no pose-pipeline branch any more.
+    @Test func rotateOnAFoldableGoesThroughTheService() async throws {
+        let turned = Shared(false)
+        let companion = try ScriptedCompanion("home") { call in
+            switch call {
+            case .setOrientation:
+                turned.set(true)
+                return nil
+            case .getOrientation where turned.value:
+                return .orientation(.landscapeLeft)
+            default:
+                return nil
+            }
+        }
+        let yaml = """
+        version: 1
+        project: App.xcodeproj
+        defaultDevice: duo
+        devices:
+          duo: { type: "iPhone Duo" }
+        """
+        let rig = try SimulatorUIRig([companion], yaml: yaml, catalog: PostureServiceTests.catalogJSON)
+        defer { rig.remove() }
+        let report = try await rig.service.rotate("landscape-left", options, in: &rig.ctx)
+        #expect(report.device == "duo" && report.text.hasPrefix("rotated to landscape-left  "))
+        #expect(report.notes.isEmpty)
+        #expect(companion.calls.contains(.setOrientation(.landscapeLeft)))
+    }
+
     @Test func treeAfterADeviceActionUsesTheHomeScreenAndNotesAFailedRead() async throws {
         let failing = Shared(false)
         let companion = try ScriptedCompanion("home") { call in

@@ -147,19 +147,65 @@ import XcdevTestSupport
         #expect(report.text == #"found button "Sign In" id=signIn after 320ms"#)
     }
 
-    /// `ui stop` still stops the device's UI runner, which an earlier xcd may have left.
-    @Test func stopReportsWhatItStoppedAndCanDiscardTheBuild() async throws {
-        let runners = RunnerSupervisorTests()
-        defer { runners.worktree.remove() }
-        let (supervisor, opened) = try runners.setup()
-        var ctx = opened
-        let service = UIService(supervisor: supervisor, client: supervisor.client)
-        _ = try await supervisor.session(device: nil, in: &ctx)
-        #expect(try await service.stop(device: nil, rebuild: false, in: &ctx).text
-                == "stopped the iphone UI runner")
-        #expect(try await service.stop(device: nil, rebuild: false, in: &ctx).text
-                == "no UI runner was running for iphone")
-        let rebuilt = try await service.stop(device: nil, rebuild: true, in: &ctx)
-        #expect(rebuilt.text == "no UI runner was running for iphone\nthe UI runner will be rebuilt on next use")
+    /// A clone a command has made, with a companion running and refs saved.
+    func running() async throws -> SimulatorUIRig {
+        let rig = try SimulatorUIRig([try ScriptedCompanion()])
+        _ = try await rig.service.tree(all: false, options, in: &rig.ctx)
+        return rig
+    }
+
+    static func refs(_ rig: SimulatorUIRig) -> String { SimulatorRefStore.file(rig.ctx.paths, device: "iphone") }
+
+    @Test func uiStopStopsTheCompanionAndForgetsTheRefs() async throws {
+        let rig = try await running()
+        defer { rig.remove() }
+        let (files, refs) = (try rig.files(), Self.refs(rig))
+        let pid = try #require(try rig.record()?.pid)
+        #expect(Disk.exists(refs))
+        // An earlier xcd's agent files are cleared too.
+        try Data("{}".utf8).write(to: URL(fileURLWithPath: files.driverRecord))
+        // And an earlier xcd's UI runner is stopped.
+        let process = ProcessIdentity(pid: 11, startTime: 1, arguments: ["xcodebuild", "test-without-building"])
+        rig.detached.adopt(process)
+        try Runners.save(RunnerRecord(device: "iphone", udid: try rig.udid(), process: process, token: "t", port: 1,
+                                      runnerKey: "k", log: "/l", readyFile: "/r", startedAt: Date(), restarts: [],
+                                      failed: false),
+                         to: rig.ctx.paths.runnerFile(device: "iphone"))
+        let report = try await rig.service.stop(device: nil, rebuild: false, in: &rig.ctx)
+        #expect(report.stopped == ["stopped idb's companion", "removed the leftover sim agent files",
+                                   "stopped the iphone UI runner", "forgot the refs of iphone",
+                                  ])
+        #expect(try rig.record() == nil && !Disk.exists(refs) && !Disk.exists(files.driverRecord))
+        #expect(rig.detached.stops.contains { $0.pid == pid })
+        // Nothing is left to stop: one line says so, and the refs line stays.
+        let again = try await rig.service.stop(device: nil, rebuild: false, in: &rig.ctx)
+        #expect(again.stopped == ["nothing was running for iphone", "no refs to forget for iphone"])
+        let rebuilt = try await rig.service.stop(device: nil, rebuild: true, in: &rig.ctx)
+        #expect(rebuilt.text.hasSuffix("the UI runner will be rebuilt on next use"))
+    }
+
+    /// A held `ui.lock` is a live command: stopping its companion under it would make it restart and maybe resend.
+    @Test func uiStopWhileACommandRunsIsRefused() async throws {
+        let rig = try await running()
+        defer { rig.remove() }
+        let (files, refs) = (try rig.files(), Self.refs(rig))
+        let held: Void? = try await FileLock.withLockIfFree(at: files.uiLock) {
+            let error = await #expect(throws: XcdError.self) {
+                _ = try await rig.service.stop(device: nil, rebuild: false, in: &rig.ctx)
+            }
+            #expect(error == UIService.busy)
+        }
+        #expect(held != nil)
+        #expect(try rig.record() != nil && Disk.exists(refs))
+    }
+
+    /// With no clone there is nothing to stop, and `ui stop` does not make or boot one to find out.
+    @Test func uiStopWithNoCloneBootsNothing() async throws {
+        let rig = try SimulatorUIRig([try ScriptedCompanion()])
+        defer { rig.remove() }
+        let report = try await rig.service.stop(device: nil, rebuild: false, in: &rig.ctx)
+        #expect(report.stopped == ["nothing was running for iphone", "no refs to forget for iphone"])
+        #expect(!rig.worktree.runner.commandLines.contains { $0.contains("simctl") })
+        #expect(rig.detached.starts.isEmpty && rig.ctx.state.devices.isEmpty)
     }
 }

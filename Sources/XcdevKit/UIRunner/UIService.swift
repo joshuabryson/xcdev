@@ -14,9 +14,6 @@ public struct UIOptions: Sendable {
     public var timeout: Duration
     /// For an action: print the tree as it is afterwards.
     public var tree = false
-    /// The driver this command asked for with `--driver`, which no longer chooses one: a simulator is driven through
-    /// idb's companion.
-    public var driver: UIDriver?
 
     public init(device: String?, bundle: String?, system: Bool, role: String?, index: Int?, timeout: Duration) {
         self.device = device
@@ -45,12 +42,6 @@ struct RunnerExchange<Request: Encodable> {
 /// `xcd ui tree`, `tap`, `wait`, and `stop`. The other actions are in UIActions.swift.
 public struct UIService: Sendable {
     public let supervisor: RunnerSupervisor
-    public let client: RunnerClient
-    /// Starts, finds, and replaces the clones' sim agents, and `agentClient` carries requests to them.
-    public let agents: AgentSupervisor
-    public let agentClient: RunnerClient
-    /// The driver this command asked for, which no longer chooses one: a simulator is driven through idb's companion.
-    public let requestedDriver: UIDriver?
     /// Finds the crash report of an app that an action ended.
     public let crashes: CrashReportLocator
     let now: @Sendable () -> Date
@@ -73,9 +64,7 @@ public struct UIService: Sendable {
     /// companion's record names still runs.
     var driverSystem = DriverSystem()
 
-    /// Without `agents`, the agents are started from this xcd's executable, over the runner supervisor's simulators.
-    public init(supervisor: RunnerSupervisor, client: RunnerClient, agents: AgentSupervisor? = nil,
-                agentClient: RunnerClient = RunnerClient(transport: AgentTransport()), requestedDriver: UIDriver? = nil,
+    public init(supervisor: RunnerSupervisor,
                 crashes: CrashReportLocator = CrashReportLocator(), now: @escaping @Sendable () -> Date = { Date() },
                 accessibility: @escaping @Sendable () -> any AccessibilityAPI = { SystemAccessibility() },
                 hostApp: @escaping @Sendable () -> String = { MacHostApp.live() },
@@ -84,12 +73,6 @@ public struct UIService: Sendable {
                 },
                 screenLocked: @escaping @Sendable () -> Bool = { MacScreenLock.isLocked() }) {
         self.supervisor = supervisor
-        self.client = client
-        self.agents = agents ?? AgentSupervisor(provisioner: supervisor.provisioner, detached: supervisor.detached,
-                                                client: agentClient, globalPaths: supervisor.globalPaths,
-                                                executable: SimAgents.ownExecutable)
-        self.agentClient = agentClient
-        self.requestedDriver = requestedDriver
         self.crashes = crashes
         self.now = now
         self.accessibility = accessibility
@@ -136,11 +119,10 @@ public struct UIService: Sendable {
                             worktree: ctx.state.name)
     }
 
-    /// Stops the device's runner and its sim agent; `driver` narrows it to one. With `rebuild`, also discards the
-    /// cached runner build for this Xcode. Stopping the agent also forgets its recent starts: a person who stopped it
-    /// on purpose is not retrying a crash loop.
-    public func stop(device: String?, driver: UIDriver? = nil, rebuild: Bool,
-                     in ctx: inout WorktreeContext) async throws -> UIStopReport {
+    /// Stops what drives the device's clone: its idb companion, any sim agent or UI runner an earlier xcd left, and
+    /// forgets the refs. It never makes or boots a clone: with none, only the refs are forgotten. With `rebuild`, also
+    /// discards the cached runner build for this Xcode.
+    public func stop(device: String?, rebuild: Bool, in ctx: inout WorktreeContext) async throws -> UIStopReport {
         let name = try supervisor.provisioner.deviceName(device, config: ctx.config)
         if ctx.config.allDevices[name]?.isMac == true {
             let file = MacRefStore.file(ctx.paths, device: name)
@@ -151,19 +133,38 @@ public struct UIService: Sendable {
                 + (rebuild ? [UIStopReport.macRebuildNote] : [])
             return UIStopReport(device: name, stopped: lines, rebuild: rebuild, worktree: ctx.state.name)
         }
+        let refFile = SimulatorRefStore.file(ctx.paths, device: name)
         var stopped: [String] = []
-        if driver != .agent { stopped += try await supervisor.stop(device: name, in: ctx) }
-        if driver != .runner { stopped += await stopAgent(device: name, in: ctx) }
+        if let udid = ctx.state.devices[name]?.udid {
+            // A held lock is a live command: stopping its companion under it would make it restart and maybe resend,
+            // and the refs are that command's to save.
+            let lock = DeviceFiles(udid: udid, globalPaths: companions.globalPaths).uiLock
+            let done = try await FileLock.withLockIfFree(at: lock) {
+                stopped = try await stopClone(name, udid: udid, in: ctx)
+                stopped.append(forgetRefs(refFile, of: name))
+                return true
+            }
+            guard done != nil else { throw Self.busy }
+        } else {
+            stopped = ["nothing was running for \(name)", forgetRefs(refFile, of: name)]
+        }
         if rebuild { try await supervisor.builder.discard(xcode: try await supervisor.provisioner.ensureXcode(&ctx)) }
         return UIStopReport(device: name, stopped: stopped, rebuild: rebuild, worktree: ctx.state.name)
     }
 
-    /// Stops the clone's sim agent and forgets its starts; what it did, if anything.
-    func stopAgent(device name: String, in ctx: WorktreeContext) async -> [String] {
-        guard let udid = ctx.state.devices[name]?.udid else { return [] }
-        let note = await agents.stop(udid: udid, reason: .deliberate)
-        SimAgents.forgetStarts(DeviceFiles(udid: udid, globalPaths: supervisor.globalPaths))
-        return note.map { [$0] } ?? []
+    /// What stopping the clone's companion, leftover sim agents, and UI runners did; one line when nothing ran.
+    private func stopClone(_ name: String, udid: String, in ctx: WorktreeContext) async throws -> [String] {
+        var notes: [String] = []
+        if let note = await companions.stop(udid: udid) { notes.append(note) }
+        notes += await companions.reapLeftoverAgents(udid: udid)
+        notes += try await supervisor.stop(device: name, in: ctx)
+        return notes.isEmpty ? ["nothing was running for \(name)"] : notes
+    }
+
+    private func forgetRefs(_ file: String, of name: String) -> String {
+        let had = Disk.exists(file)
+        SimulatorRefStore.forget(file)
+        return had ? "forgot the refs of \(name)" : "no refs to forget for \(name)"
     }
 
     func targetRequest(_ target: String, gone: Bool, _ options: UIOptions,

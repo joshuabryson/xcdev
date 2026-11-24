@@ -213,7 +213,7 @@ import XcdevTestSupport
                                          + "  log: /w/runner.log"))
     }
 
-    /// UI driving is for Mac apps and for iPhone and iPad simulators on iOS 17 or later. Elsewhere the check is
+    /// UI driving is for Mac apps and for iPhone and iPad simulators on iOS 18 or later. Elsewhere the check is
     /// skipped, and says why.
     @Test func theCheckIsSkippedWhereUIDrivingDoesNotWork() async throws {
         defer { base.worktree.remove() }
@@ -226,7 +226,7 @@ import XcdevTestSupport
         let arrival = looker()
         let svc = base.service(arrival: arrival)
         #expect(svc.arrivalUnavailable(on: "iphone", in: ctx)
-                == "the UI runner needs iOS 17 or later; 'iphone' runs iOS 16.4")
+                == "UI driving needs iOS 18 or later; 'iphone' runs iOS 16.4")
         #expect(svc.arrivalUnavailable(on: "mac", in: ctx) == nil)                 // a Mac app is driven in-process
         ctx.state.devices["iphone"]?.runtimeIdentifier = "com.apple.CoreSimulator.SimRuntime.watchOS-27-0"
         ctx.state.devices["iphone"]?.runtime = "watchOS 27.0"
@@ -236,6 +236,20 @@ import XcdevTestSupport
                 == .skipped(target: "label~Milk",
                             reason: "UI driving supports iPhone and iPad simulators; 'iphone' runs watchOS 27.0"))
         #expect(arrival.looks.isEmpty)
+    }
+
+    /// The check skips what `ui` commands refuse, in the words of the one gate they share.
+    @Test func theArrivalCheckUsesTheSameGate() async throws {
+        defer { base.worktree.remove() }
+        var ctx = try context(pids: [500])
+        let udid = try await base.clone(&ctx)
+        let old = ProvisionedDevice(udid: udid, deviceType: "iPhone 15", deviceTypeIdentifier: "t",
+                                    runtime: "iOS 17.5",
+                                    runtimeIdentifier: "com.apple.CoreSimulator.SimRuntime.iOS-17-5")
+        ctx.state.devices["iphone"] = old
+        let refusal = #expect(throws: XcdError.self) { try UIPlatform.require(old, name: "iphone") }
+        #expect(refusal?.message == "UI driving needs iOS 18 or later; 'iphone' runs iOS 17.5")
+        #expect(base.service(arrival: looker()).arrivalUnavailable(on: "iphone", in: ctx) == refusal?.message)
     }
 
     /// A link with no check that the system may have given to Safari: the result says that nothing looked.

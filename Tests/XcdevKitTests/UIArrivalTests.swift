@@ -51,6 +51,12 @@ import XcdevTestSupport
         #expect(sight == .missing(onScreen: [], away: "the app is in the background"))
     }
 
+    /// An alert in front of the app is not the app arriving, and the look says why it could not tell.
+    @Test func anAlertDuringTheArrivalLookIsNotArrival() async throws {
+        let sight = try await look(try ScriptedCompanion("photos-alert"), timeout: .zero)
+        #expect(sight == .missing(onScreen: [], away: RunnerEngine.behindAlert))
+    }
+
     @Test func aLookThatFailsThrows() async throws {
         let broken = try ScriptedCompanion { call in
             guard case .accessibilityInfo = call else { return nil }

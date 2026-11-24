@@ -55,7 +55,7 @@ import XcdevTestSupport
         let reports = rig.worktree.root + "/DiagnosticReports"
         try FileManager.default.createDirectory(atPath: reports, withIntermediateDirectories: true)
         let started = Date()
-        let service = UIService(supervisor: rig.service.supervisor, client: rig.service.client,
+        let service = UIService(supervisor: rig.service.supervisor,
                                 crashes: CrashReportLocator(directory: reports), now: { started })
         let none = await service.crashed(during: "tap", since: started, options, in: rig.ctx)
         #expect(none.code == .appCrashed && none.code.exitCode == 1)

@@ -197,16 +197,17 @@ import XcdevTestSupport
         #expect(error?.message.contains("RunnerFailure(") == false)
     }
 
-    /// `ui stop` still stops the device's UI runner, which an earlier xcd may have left.
+    /// `ui stop` still stops a UI runner an earlier xcd left, and `--rebuild` discards its build.
     @Test func stopWithRebuildDiscardsTheBuildAfterStopping() async throws {
         let runners = RunnerSupervisorTests()
         defer { runners.worktree.remove() }
         let (supervisor, opened) = try runners.setup()
         var ctx = opened
-        let service = UIService(supervisor: supervisor, client: supervisor.client)
+        let service = UIService(supervisor: supervisor)
         _ = try await supervisor.session(device: nil, in: &ctx)
         let report = try await service.stop(device: nil, rebuild: true, in: &ctx)
-        #expect(report.text == "stopped the iphone UI runner\nthe UI runner will be rebuilt on next use")
+        #expect(report.text == "stopped the iphone UI runner\nno refs to forget for iphone\n"
+                + "the UI runner will be rebuilt on next use")
         let xcode = try await service.supervisor.provisioner.ensureXcode(&ctx)
         #expect(!FileManager.default.fileExists(atPath: service.supervisor.builder.directory(for: xcode)))
     }

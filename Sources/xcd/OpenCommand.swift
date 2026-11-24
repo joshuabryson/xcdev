@@ -24,8 +24,6 @@ struct OpenCommand: AsyncParsableCommand {
             completion: .project { await $0.presets() }) var preset: String?
     @Flag(help: "Stop the app and let the link start it, the way a link arrives when the app is not running.")
     var cold = false
-    @Option(help: ArgumentHelp("What drives the simulator for the arrival check: agent or runner "
-                                   + "(default: agent where it can drive, else runner).")) var driver: UIDriver?
     @Flag(name: .customLong("dry-run"), help: "Print what would be sent, and send nothing.") var dryRun = false
     @OptionGroup var target: TargetOptions
     @OptionGroup var options: GlobalOptions
@@ -37,9 +35,7 @@ struct OpenCommand: AsyncParsableCommand {
             }
             return
         }
-        try await Emit.run("open", options) { given in
-            var services = given
-            services.driver = driver
+        try await Emit.run("open", options) { services in
             let request = try OpenRequest.parse(arguments)
             var ctx = try await services.open(worktree: options.worktree, xcode: target.xcode)
             if !dryRun { await Recording.stopOverdue(services, ctx) }

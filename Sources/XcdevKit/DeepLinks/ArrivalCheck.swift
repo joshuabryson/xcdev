@@ -120,11 +120,11 @@ enum ArrivalCheck {
 
 extension RouteService {
     /// Why the arrival check cannot run on this device, when it cannot: UI driving is for Mac apps and for iPhone
-    /// and iPad simulators on iOS 17 or later. A Mac device has no clone, so it always can.
+    /// and iPad simulators on iOS 18 or later. A Mac device has no clone, so it always can.
     func arrivalUnavailable(on device: String, in ctx: WorktreeContext) -> String? {
         guard let clone = ctx.state.devices[device] else { return nil }
         do {
-            try Runners.requireIOS(clone, name: device)
+            try UIPlatform.require(clone, name: device)
             return nil
         } catch {
             return (error as? XcdError)?.message ?? "\(error)"

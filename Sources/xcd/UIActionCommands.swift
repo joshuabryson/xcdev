@@ -110,9 +110,7 @@ extension UICommand {
             abstract: "Rotate the device: portrait, portrait-upside-down, landscape-left, or landscape-right.",
             discussion: """
             An app that doesn't support the orientation stays as it is; the tree's first line says which orientation \
-            the screen is in. On a foldable (iPhone Duo) the rotation goes through the simulator's pose pipeline, \
-            which the device follows where it ignores XCUITest's; portrait-upside-down is not available there, and the \
-            command fails with `posture_failed` when the simulator does not report the turn within 5 s.
+            the screen is in. On the iPhone Duo the turn goes through idb's companion like any device.
             """
         )
         @Argument(help: "The orientation.", completion: .list(DeviceOrientation.allCases.map(\.rawValue)))
@@ -122,16 +120,8 @@ extension UICommand {
 
         func run() async throws {
             let (orientation, uiOptions) = (orientation, try action.options())
-            try await UICommand.actWithServices("ui rotate", options) { services, ctx in
-                guard DeviceOrientation(rawValue: orientation) != nil else {
-                    return try await services.ui.rotate(orientation, uiOptions, in: &ctx)
-                }
-                guard try await services.posture.isFoldable(device: uiOptions.device, in: &ctx) else {
-                    return try await services.ui.rotate(orientation, uiOptions, in: &ctx)
-                }
-                var report = try await services.posture.rotate(orientation, uiOptions, in: &ctx)
-                if uiOptions.tree { await services.ui.attachTreeAfterDeviceAction(to: &report, uiOptions, in: &ctx) }
-                return report
+            try await UICommand.act("ui rotate", options) { service, ctx in
+                try await service.rotate(orientation, uiOptions, in: &ctx)
             }
         }
     }

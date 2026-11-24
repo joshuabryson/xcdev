@@ -23,7 +23,7 @@ extension DeviceProvisioner {
     func uiClone(_ name: String,
                  in ctx: inout WorktreeContext) async throws -> (device: ProvisionedDevice, xcode: XcodeInstall) {
         let device = try await ensure(name, in: &ctx)
-        try Runners.requireIOS(device, name: name)
+        try UIPlatform.require(device, name: name)
         _ = try await simctl(for: ctx).boot(udid: device.udid)
         await leased(name, device, in: ctx)
         return (device, try await ensureXcode(&ctx))

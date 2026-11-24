@@ -26,9 +26,6 @@ public struct Services: Sendable {
     /// What tells a launched app's crash from its exit, and finds the crash report, which it waits for longer under
     /// `XCD_TIMEOUT_SCALE`.
     public var crashWatcher: CrashWatcher
-    /// The UI driver the command asked for with `--driver`, which no longer chooses one: a simulator is driven through
-    /// idb's companion.
-    public var driver: UIDriver?
 
     public init(runner: any ProcessRunning, globalPaths: GlobalPaths, currentDirectory: String,
                 environment: [String: String], progress: @escaping @Sendable (String) -> Void = { _ in },
@@ -96,19 +93,12 @@ public struct Services: Sendable {
         RunnerSupervisor(provisioner: provisioner, builder: runnerBuilder, detached: detached,
                          client: RunnerClient(transport: runnerTransport), globalPaths: globalPaths)
     }
-    /// Starts and finds the clones' sim agents, as this xcd.
-    public var agents: AgentSupervisor {
-        AgentSupervisor(provisioner: provisioner, detached: detached, client: RunnerClient(transport: AgentTransport()),
-                        globalPaths: globalPaths, executable: xcdExecutable)
-    }
     /// Starts, finds, and stops the clones' idb companions, as this xcd.
     var companions: CompanionSupervisor {
         CompanionSupervisor(detached: detached, runner: runner, globalPaths: globalPaths, environment: environment)
     }
     public var ui: UIService {
-        let agents = self.agents
-        var service = UIService(supervisor: runners, client: RunnerClient(transport: runnerTransport), agents: agents,
-                                agentClient: agents.client)
+        var service = UIService(supervisor: runners)
         service.companions = companions
         return service
     }
