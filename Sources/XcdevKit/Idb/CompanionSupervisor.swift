@@ -122,7 +122,8 @@ struct CompanionSupervisor: Sendable {
                                      version: CompanionRecord.version(ofExecutable: Disk.realPath(executable)
                                          ?? executable),
                                      socket: socket, bootedAt: bootedAt ?? now().timeIntervalSince1970,
-                                     startedAt: now(), replyChecked: false, springBoardPid: springBoard)
+                                     startedAt: now(), replyChecked: false, springBoardPid: springBoard,
+                                     developerDir: target.developerDir)
         try save(record, udid: target.udid)
         return record
     }
@@ -214,7 +215,9 @@ struct CompanionSupervisor: Sendable {
     /// cannot be read or there is no record.
     func refreshSpringBoard(udid: String) async -> Int32? {
         guard var record = record(udid: udid),
-              let pid = await springBoardPid(udid: udid, developerDir: environment["DEVELOPER_DIR"]) else { return nil }
+              let pid = await springBoardPid(udid: udid,
+                                             developerDir: record.developerDir ?? environment["DEVELOPER_DIR"])
+        else { return nil }
         record.springBoardPid = pid
         guard (try? save(record, udid: udid)) != nil else { return nil }
         return pid

@@ -35,6 +35,11 @@ import Testing
         let old = try JSONCoding.decoder.decode(CompanionRecord.self,
                                                 from: JSONSerialization.data(withJSONObject: object))
         #expect(old.springBoardPid == nil)
+        #expect(old.developerDir == nil)
+        object["developerDir"] = "/Applications/Xcode.app/Contents/Developer"
+        let pinned = try JSONCoding.decoder.decode(CompanionRecord.self,
+                                                   from: JSONSerialization.data(withJSONObject: object))
+        #expect(pinned.developerDir == "/Applications/Xcode.app/Contents/Developer")
         #expect(old.pid == 1)
     }
 

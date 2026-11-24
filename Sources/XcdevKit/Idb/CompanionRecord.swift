@@ -17,6 +17,8 @@ struct CompanionRecord: Codable, Equatable, Sendable {
     var replyChecked: Bool
     /// SpringBoard's pid when the companion started; nil when it could not be read.
     var springBoardPid: Int32?
+    /// The Xcode the companion was started under, so a later lookup on the clone uses the same one; nil when none.
+    var developerDir: String?
 
     /// The size of `sockaddr_un.sun_path`: a path must be shorter, to leave room for its closing NUL.
     static let socketPathLimit = 104

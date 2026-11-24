@@ -42,6 +42,17 @@ extension CompanionSupervisorTests {
         #expect(await fake.supervisor.refreshSpringBoard(udid: Self.other) == nil)      // no record
     }
 
+    @Test func refreshUsesTheRecordedXcode() async throws {
+        let fake = setup()
+        defer { remove(fake) }
+        let record = try await fake.supervisor.companion(for: fake.target())
+        #expect(record.developerDir == Self.developerDir)
+        #expect(await fake.supervisor.refreshSpringBoard(udid: Self.udid) == 612)
+        let spawns = fake.runner.calls.filter { $0.arguments.starts(with: ["simctl", "spawn"]) }
+        #expect(spawns.count == 2)
+        #expect(spawns.last?.environment == ["DEVELOPER_DIR": Self.developerDir])
+    }
+
     @Test func markCheckedKeepsTheRestOfTheRecord() async throws {
         let fake = setup()
         defer { remove(fake) }
