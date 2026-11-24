@@ -59,14 +59,14 @@ import XcdevTestSupport
     @Test func theIdbRowSaysWhereAndWhetherChecked() async throws {
         let scene = try scene()
         defer { rig.remove(scene.fake) }
-        let before = await scene.check.summary(await scene.env())
+        let before = scene.check.summary(await scene.env())
         #expect(before == "idb_companion version unknown at \(Self.binary); not yet checked")
 
         // The last companion is the one with the latest start, whichever clone it serves.
         try place(scene.fake, pid: 41, udid: Self.udid, startedAt: CompanionSupervisorTests.started, checked: false)
         try place(scene.fake, pid: 42, udid: Self.other,
                   startedAt: CompanionSupervisorTests.started.addingTimeInterval(60), checked: true)
-        let after = await scene.check.summary(await scene.env())
+        let after = scene.check.summary(await scene.env())
         #expect(after == "idb_companion version unknown at \(Self.binary); its reply passed xcd's check")
     }
 
@@ -86,7 +86,7 @@ import XcdevTestSupport
         #expect(problem.message == "idb's companion (idb_companion) is not installed")
         #expect(problem.next == "ask the user to install idb's companion (brew tap meta/fb; brew trust meta/fb; "
                 + "brew install meta/fb/idb-companion), then run `xcd doctor` again")
-        #expect(await scene.check.summary(await scene.env()) == nil)
+        #expect(scene.check.summary(await scene.env()) == nil)
         #expect(scene.fake.detached.starts.isEmpty && scene.fake.detached.stops.isEmpty)
     }
 
@@ -118,7 +118,7 @@ import XcdevTestSupport
         try place(scene.fake, pid: 31, udid: scene.udid, running: false, listening: false)
         let env = await scene.env()
         #expect(await scene.check.detect(env).isEmpty)
-        #expect(await scene.check.summary(env)
+        #expect(scene.check.summary(env)
                 == "idb_companion version unknown at \(Self.binary); not yet checked; "
                 + "1 record of companions that have exited")
     }
