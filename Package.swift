@@ -49,7 +49,10 @@ let package = Package(
             name: "XcdevKitTests",
             dependencies: [
                 "XcdevKit", "XcdevTestSupport",
+                .product(name: "GRPCCore", package: "grpc-swift-2"),
                 .product(name: "GRPCInProcessTransport", package: "grpc-swift-2"),
+                .product(name: "GRPCProtobuf", package: "grpc-swift-protobuf"),
+                .product(name: "SwiftProtobuf", package: "swift-protobuf"),
             ],
             resources: [.copy("Fixtures")],
             linkerSettings: [.linkedFramework("IOKit")]
