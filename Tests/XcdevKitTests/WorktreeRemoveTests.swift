@@ -133,7 +133,6 @@ import XcdevTestSupport
         let removal = try await svc.remove(name: state.name, force: true, in: ctx)
         #expect(detached.stops == [.init(pid: 4343, signal: SIGINT)])
         #expect(removal.stoppedRecordings.count == 1 && removal.text.contains("stopped the iphone recording"))
-        #expect(removal.stoppedRunners.isEmpty)
     }
 
     @Test func removingAWorktreeEndsItsClonesWatchdogs() async throws {
@@ -158,7 +157,7 @@ import XcdevTestSupport
         holds.release(udid)
     }
 
-    @Test func removeStopsTheWorktreesUIRunner() async throws {
+    @Test func removeNoLongerStopsRunners() async throws {
         let made = try await setup()
         let (project, ctx, state) = (made.project, made.main, made.feat)
         defer { project.remove() }
@@ -172,11 +171,9 @@ import XcdevTestSupport
         let svc = WorktreeService(runner: RoutingRunner(fake: fake), globalPaths: GlobalPaths(base: project.home),
                                   detached: detached)
         let removal = try await svc.remove(name: state.name, force: true, in: ctx)
-        #expect(detached.stops == [.init(pid: 5252, signal: SIGTERM)])
-        #expect(removal.stoppedRunners == ["stopped the iphone UI runner"] && removal.stoppedRecordings.isEmpty)
-        #expect(removal.text.contains("\nstopped the iphone UI runner"))
+        #expect(detached.stops.isEmpty && removal.stoppedRecordings.isEmpty)
+        #expect(!removal.text.contains("UI runner"))
         let json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(removal)) as? [String: Any])
-        #expect(json["stoppedRunners"] as? [String] == ["stopped the iphone UI runner"]
-                && json["stoppedRecordings"] as? [String] == [])
+        #expect(json["stoppedRunners"] == nil && json["stoppedRecordings"] as? [String] == [])
     }
 }

@@ -25,18 +25,18 @@ public struct TestOptions: Sendable {
 
 public struct TestService: Sendable {
     public let builds: BuildService
-    /// Stops a UI runner that the project's own UI tests would fight over the device. Nil never stops one.
-    public let detached: (any DetachedProcessLaunching)?
+    /// Stops the companion that the project's own UI tests would fight over the device. Nil never stops one.
+    let companions: CompanionSupervisor?
 
-    public init(builds: BuildService, detached: (any DetachedProcessLaunching)? = nil) {
+    init(builds: BuildService, companions: CompanionSupervisor? = nil) {
         self.builds = builds
-        self.detached = detached
+        self.companions = companions
     }
 
     public func test(_ options: TestOptions, in ctx: inout WorktreeContext) async throws -> TestReport {
         try await builds.runPreBuild(device: options.device, in: &ctx)
         let plan = try await builds.plan(device: options.device, scheme: options.scheme, role: .test, in: &ctx)
-        let stopped = await stopRunner(for: plan, options, in: ctx)
+        let stopped = await stopCompanion(for: plan, options, in: ctx)
         let run = try await runTests(plan, options, in: ctx)
         let results = await testResults(bundle: run.bundle, xcode: plan.xcode, root: ctx.location.worktreeRoot)
         let verdict = Self.verdict(run, results)
@@ -76,23 +76,16 @@ public struct TestService: Sendable {
         }
     }
 
-    /// Stops this device's UI runner and sim agent when the run includes UI tests, or xcd can't tell: the project's UI
-    /// tests and the driver would both drive the device. A run of unit tests only leaves them alone.
-    func stopRunner(for plan: BuildPlan, _ options: TestOptions, in ctx: WorktreeContext) async -> [String] {
-        guard let detached, let device = plan.target.configDevice,
+    /// Stops this device's idb companion when the run includes UI tests, or xcd can't tell: the project's UI tests and
+    /// the companion would both drive the device. A run of unit tests leaves it alone. Leftover runners and agents are
+    /// not this command's: the next companion start and `ui stop` retire them.
+    func stopCompanion(for plan: BuildPlan, _ options: TestOptions, in ctx: WorktreeContext) async -> [String] {
+        guard let companions, let device = plan.target.configDevice, let udid = plan.target.device?.udid,
               UITestBundles.included(scheme: plan.scheme, container: plan.container, only: options.only,
-                                     skip: options.skip) != false
+                                     skip: options.skip) != false,
+              await companions.stop(udid: udid) == "stopped idb's companion"
         else { return [] }
-        var stopped: [String] = []
-        if Runners.load(ctx.paths.runnerFile(device: device)) != nil {
-            stopped += await Runners.stopAll(in: ctx.paths, device: device, detached: detached)
-        }
-        if let udid = plan.target.device?.udid,
-           let note = await SimAgents.stop(udid: udid, globalPaths: builds.provisioner.globalPaths,
-                                           detached: detached, reason: .deliberate) {
-            stopped.append(note)
-        }
-        return stopped
+        return ["stopped idb's companion for \(device)"]
     }
 
     /// What a finished xcodebuild run amounts to.

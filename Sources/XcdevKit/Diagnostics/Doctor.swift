@@ -16,7 +16,8 @@ public struct DoctorProblem: Codable, Sendable, Equatable {
         case forgetRecording = "forget_recording"
         case stopRunner = "stop_ui_runner"
         case forgetRunner = "forget_ui_runner"
-        case forgetSimAgent = "forget_sim_agent"
+        case forgetCompanion = "forget_idb_companion"
+        case stopSimAgent = "stop_sim_agent"
         case excludeFromSwiftLint = "exclude_from_swiftlint"
         case addLintSection = "add_lint_section"
         case addFormatSection = "add_format_section"
@@ -146,6 +147,15 @@ public struct DoctorEnvironment: Sendable {
     public var fixing = false
     /// How recorded processes are inspected and stopped.
     public var detached: any DetachedProcessLaunching = SystemDetachedProcesses()
+    /// The companion supervisor the `idb` check looks through; nil gives one over `runner`, `detached`, and this
+    /// process's environment. Only the check's own tests set it.
+    var companions: CompanionSupervisor?
+
+    /// What the `idb` check asks about companions: never starts one.
+    var companionSupervisor: CompanionSupervisor {
+        companions ?? CompanionSupervisor(detached: detached, runner: runner, globalPaths: globalPaths,
+                                          environment: ProcessInfo.processInfo.environment)
+    }
     /// How a UI runner is asked whether it still answers.
     public var runnerClient: RunnerClient = RunnerClient(transport: URLSessionRunnerTransport())
     /// What answers whether the app that runs xcd holds the Mac grants, and which app that is (`mac-permissions`).

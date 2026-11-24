@@ -70,7 +70,6 @@ import XcdevTestSupport
         #expect(report.text == """
             ipad: not booted
             shut down iphone  udid=\(iphone)
-            stopped the iphone UI runner
             watch: not cloned
             """)
     }

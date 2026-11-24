@@ -72,7 +72,7 @@ struct CompanionSupervisor: Sendable {
 
     /// Whether the recorded process still runs, and is an `idb_companion` started for `udid`: a pid the system has
     /// handed to another program is not one.
-    private func isCompanion(_ record: CompanionRecord, udid: String) -> Bool {
+    func isCompanion(_ record: CompanionRecord, udid: String) -> Bool {
         guard let current = detached.inspector.identity(of: record.pid), current.startTime == record.startTime else {
             return false
         }
@@ -193,15 +193,21 @@ struct CompanionSupervisor: Sendable {
         return removed ? "removed the stale companion record" : nil
     }
 
-    /// Stops the `xcd _sim-agent <udid>` processes an earlier xcd left, found by their arguments, and removes the
-    /// agent's socket and record. Says what it did.
+    /// The `xcd _sim-agent` processes an earlier xcd left: for `udid`, or for any clone when it is nil. Found by their
+    /// arguments (the one after the executable is `_sim-agent`, and the udid is an argument of its own). Stops none.
+    func leftoverAgents(udid: String?) async -> [ProcessIdentity] {
+        let candidates = (try? await ProcessLookup(runner: runner).pids(named: "xcd")) ?? []
+        return candidates.sorted().compactMap { detached.inspector.identity(of: $0) }.filter { process in
+            process.arguments.dropFirst().first == Self.agentMarker
+                && (udid.map { process.arguments.contains($0) } ?? true)
+        }
+    }
+
+    /// Stops the `xcd _sim-agent <udid>` processes an earlier xcd left, and removes the agent's socket and record.
+    /// Says what it did.
     func reapLeftoverAgents(udid: String) async -> [String] {
         var notes: [String] = []
-        let candidates = (try? await ProcessLookup(runner: runner).pids(named: "xcd")) ?? []
-        for pid in candidates.sorted() {
-            guard let process = detached.inspector.identity(of: pid),
-                  process.arguments.dropFirst().first == Self.agentMarker,
-                  process.arguments.contains(udid) else { continue }
+        for process in await leftoverAgents(udid: udid) {
             let outcome = await detached.stop(process, marker: Self.agentMarker, signal: SIGTERM,
                                               timeout: Self.stopTimeout)
             if outcome != .notRunning { notes.append("stopped a leftover sim agent") }

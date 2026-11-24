@@ -118,7 +118,6 @@ extension WorktreeRemoval: Reportable {
                 + "(named \"xcd · \(project) · \(name) · …\")")
         }
         lines += stoppedRecordings
-        lines += stoppedRunners
         lines += warnings.map { "warning: " + $0 }
         return lines.joined(separator: "\n")
     }

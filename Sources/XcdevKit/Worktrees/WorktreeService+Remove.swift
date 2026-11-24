@@ -11,8 +11,6 @@ public struct WorktreeRemoval: Codable, Sendable, Equatable {
     public let stateMissing: Bool
     /// One line per screen recording stopped before the clones were deleted.
     public var stoppedRecordings: [String] = []
-    /// One line per UI runner stopped (or stale runner record removed) before the clones were deleted.
-    public var stoppedRunners: [String] = []
     /// Problems that `--force` removed the worktree despite, such as a failing `pre-worktree-remove` hook.
     public var warnings: [String] = []
     /// True for a checkout xcd did not make: its folder and branch were left to whatever made them.
@@ -115,7 +113,6 @@ extension WorktreeService {
         let state = exists ? try WorktreeStateStore.load(WorktreePaths(root: entry.path)) : nil
         let stopped = exists
             ? await Recordings.stopAll(in: WorktreePaths(root: entry.path), detached: detached, now: Date()) : []
-        let runners = exists ? await Runners.stopAll(in: WorktreePaths(root: entry.path), detached: detached) : []
         await endWatchdogs(of: state)
         let keepsCheckout = !isXcds(entry, in: ctx)
         let freed = await freedDisk(of: entry, state: state, keepsCheckout: keepsCheckout)
@@ -129,7 +126,7 @@ extension WorktreeService {
         try await registry.remove(id: entry.id)
         return WorktreeRemoval(name: name, project: ctx.location.projectName, path: entry.path, branch: branch,
                                removedDevices: removedDevices, stateMissing: state == nil,
-                               stoppedRecordings: stopped.map(\.note), stoppedRunners: runners, warnings: warnings,
+                               stoppedRecordings: stopped.map(\.note), warnings: warnings,
                                keptCheckout: keepsCheckout, checkoutGone: keepsCheckout && !exists,
                                checkoutBytes: freed.checkoutBytes, stateBytes: freed.stateBytes,
                                cloneBytes: freed.cloneBytes)

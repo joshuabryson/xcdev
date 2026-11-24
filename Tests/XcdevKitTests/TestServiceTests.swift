@@ -155,30 +155,27 @@ import XcdevTestSupport
         #expect(report.logTail == ["Testing started", "Restarting after unexpected exit", "** TEST FAILED **"])
     }
 
-    /// What `runBesideARunner` saw: the report, the processes it could stop, and the worktree after the run.
-    struct RunnerRun {
+    /// What `runBesideACompanion` saw: the report, the processes it could stop, and the companion's files after.
+    struct CompanionRun {
         let report: TestReport
-        let detached: FakeDetachedProcesses
-        let ctx: WorktreeContext
+        let fake: CompanionSupervisorTests.Setup
+        let udid: String
     }
 
-    /// Runs a passing `xcd test` with a UI runner recorded for `iphone`. Returns the report and what was stopped.
-    func runBesideARunner(yaml: String, container: String,
-                          _ options: TestOptions = TestOptions()) async throws -> RunnerRun {
+    /// Runs a passing `xcd test` with an idb companion recorded for `iphone`'s clone. Returns what it did to it.
+    func runBesideACompanion(yaml: String, container: String,
+                             _ options: TestOptions = TestOptions()) async throws -> CompanionRun {
         _ = try FakeSimulators(runner: fake, catalogJSON: Fixture.string("simctl-list.json"))
         FakeXcodebuild(runner: fake).onRun(.init(testSummary: Self.passingSummary))
         var ctx = try worktree.context(yaml, container: container)
-        let detached = FakeDetachedProcesses()
-        let process = ProcessIdentity(pid: 4242, startTime: 1, arguments: ["xcodebuild", "test-without-building"])
-        detached.adopt(process)
-        try Runners.save(RunnerRecord(device: "iphone", udid: "U", process: process, token: "t", port: 1,
-                                      runnerKey: "k", log: "/l", readyFile: "/r", startedAt: Date(), restarts: [],
-                                      failed: false),
-                         to: ctx.paths.runnerFile(device: "iphone"))
+        let udid = try await worktree.provisioner.ensure("iphone", in: &ctx).udid
+        let rig = CompanionSupervisorTests()
+        let companion = rig.setup()
+        try rig.place(companion, pid: 4242, arguments: ["/opt/test/bin/idb_companion", "--udid", udid], udid: udid)
         let builds = BuildService(runner: fake, provisioner: worktree.provisioner,
                                   now: { Date(timeIntervalSince1970: 1_790_040_000) })
-        let report = try await TestService(builds: builds, detached: detached).test(options, in: &ctx)
-        return RunnerRun(report: report, detached: detached, ctx: ctx)
+        let report = try await TestService(builds: builds, companions: companion.supervisor).test(options, in: &ctx)
+        return CompanionRun(report: report, fake: companion, udid: udid)
     }
 
     static let phoneConfig = """
@@ -190,32 +187,32 @@ import XcdevTestSupport
       iphone: { type: "iPhone 18 Pro" }
     """
 
-    @Test func aRunThatMayDriveTheUIStopsTheUIRunnerFirst() async throws {
+    @Test func uiTestsStopTheCompanionFirst() async throws {
         defer { worktree.remove() }
         // App.xcodeproj is an empty folder here, so xcd can't tell what the scheme tests.
-        let run = try await runBesideARunner(yaml: BuildServiceTests.config, container: "App.xcodeproj")
-        #expect(run.report.outcome == .passed && run.detached.stops == [.init(pid: 4242, signal: SIGTERM)]
-                && run.ctx.paths.runnerFiles.isEmpty)
-        #expect(run.report.notes.first == "stopped the iphone UI runner first: "
+        let run = try await runBesideACompanion(yaml: BuildServiceTests.config, container: "App.xcodeproj")
+        defer { CompanionSupervisorTests().remove(run.fake) }
+        #expect(run.report.outcome == .passed && run.fake.detached.stops == [.init(pid: 4242, signal: SIGTERM)])
+        #expect(!Disk.exists(run.fake.files(run.udid).companionRecord))
+        #expect(run.report.notes.first == "stopped idb's companion for iphone first: "
                 + "these tests may drive the UI themselves; the next `xcd ui` command starts it again")
-        #expect(run.report.notes.filter { $0.contains("UI runner") }.count == 1)
         #expect(run.report.text.contains(
-            "\nnote: stopped the iphone UI runner first: these tests may drive the UI themselves;"))
+            "\nnote: stopped idb's companion for iphone first: these tests may drive the UI themselves;"))
     }
 
-    @Test func aUnitTestRunLeavesTheUIRunnerAlone() async throws {
+    @Test func unitTestsLeaveItAlone() async throws {
         defer { worktree.remove() }
         try Fixture.copy("ProjectFiles/Phone", to: worktree.root)  // its scheme tests PhoneTests, a unit-test bundle
-        let run = try await runBesideARunner(yaml: Self.phoneConfig, container: "Phone.xcodeproj")
-        #expect(run.report.outcome == .passed && run.detached.stops.isEmpty
-                && !run.report.notes.contains { $0.contains("UI runner") })
-        #expect(run.ctx.paths.runnerFiles == [run.ctx.paths.runnerFile(device: "iphone")])
-        #expect(!run.report.text.contains("UI runner"))
+        let run = try await runBesideACompanion(yaml: Self.phoneConfig, container: "Phone.xcodeproj")
+        defer { CompanionSupervisorTests().remove(run.fake) }
+        #expect(run.report.outcome == .passed && run.fake.detached.stops.isEmpty)
+        #expect(Disk.exists(run.fake.files(run.udid).companionRecord))
+        #expect(!run.report.notes.contains { $0.contains("companion") })
     }
 
-    @Test func withoutARunnerNothingIsStoppedOrNoted() async throws {
+    @Test func withoutACompanionNothingIsStoppedOrNoted() async throws {
         defer { worktree.remove() }
         let (report, _) = try await run(.init(testSummary: Self.passingSummary))
-        #expect(!report.notes.contains { $0.contains("UI runner") } && !report.text.contains("UI runner"))
+        #expect(!report.notes.contains { $0.contains("companion") || $0.contains("runner") })
     }
 }

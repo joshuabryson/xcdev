@@ -109,8 +109,9 @@ extension DoctorTests {
         fake.stub(["mdfind"], stdout: "")
         fake.stub(["xcode-select", "-p"], stdout: apps + "/Xcode.app/Contents/Developer\n")
         let runner = ArgvRecorder(RoutingRunner(fake: fake))
-        let service = DoctorService(runner: runner, globalPaths: GlobalPaths(base: project.home),
+        var service = DoctorService(runner: runner, globalPaths: GlobalPaths(base: project.home),
                                     discovery: XcodeDiscovery(runner: runner, applicationsDirectories: [apps]))
+        service.companions = Self.installedCompanions(project, runner: runner)
         let before = try Self.snapshot(project.base)
 
         #expect(try Registry(paths: GlobalPaths(base: project.home)).entries().isEmpty)    // reading a missing registry
@@ -132,7 +133,7 @@ extension DoctorTests {
 
         let readOnly: [[String]] = [
             ["git", "rev-parse"], ["xcrun", "simctl", "list"], ["mdfind"], ["xcode-select", "-p"],
-            ["xcrun", "xcodebuild", "-showsdks"], ["du"],
+            ["xcrun", "xcodebuild", "-showsdks"], ["du"], ["ps", "-axo"],
         ]
         #expect(!runner.calls.isEmpty)
         let commands = runner.calls.map { $0.starts(with: ["git", "-C"]) ? ["git"] + $0.dropFirst(3) : $0 }

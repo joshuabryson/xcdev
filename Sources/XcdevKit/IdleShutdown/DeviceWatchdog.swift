@@ -166,14 +166,14 @@ public struct DeviceWatchdog: Sendable {
         }
     }
 
-    /// Stops what ran against the clone, as `sim shutdown` does: its recordings first, so the video is finished, then
-    /// its UI runner. A record of the same device name for another udid (the device was cloned again) is left alone.
+    /// Stops what ran against the clone, as `sim shutdown` does: its recordings, so the video is finished. idb's
+    /// companion leaves by itself once the clone is down. A record of the same device name for another udid (the
+    /// device was cloned again) is left alone.
     private func stopUsers(of lease: DeviceLease) async {
         let paths = WorktreePaths(root: lease.worktreeRoot)
         let recordings = await Recordings.stopAll(in: paths, device: lease.device, udid: udid, detached: detached,
                                                   now: now())
-        let runners = await Runners.stopAll(in: paths, device: lease.device, udid: udid, detached: detached)
-        (recordings.map(\.note) + runners).forEach(log)
+        recordings.map(\.note).forEach(log)
     }
 
     /// After `attempts` failures the watchdog gives up, keeping the lease, so doctor shows a booted clone with no

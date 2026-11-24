@@ -56,7 +56,7 @@ command, the project's own commands (from `.xcdev.yml`), and installed plugins.
   on, and neither can an element under the keyboard: deal with the alert or keyboard first.
 - `xcd ui swipe up` moves the finger up, which scrolls a list towards its end. Off-screen elements are only in
   `xcd ui tree --all`.
-- `xcd test` stops the UI runner when the run includes UI tests; the next `xcd ui` command starts it again.
+- `xcd test` stops the device's idb companion when the run includes UI tests; the next `xcd ui` command starts it again.
 - Output is compact text by default; add `--json` (or set `XCD_OUTPUT=json`) for one JSON object per command.
 
 ## When something is wrong

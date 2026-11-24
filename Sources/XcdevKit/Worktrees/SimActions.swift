@@ -88,8 +88,8 @@ extension DeviceProvisioner {
         }
     }
 
-    /// Nil when the device was never cloned. Otherwise a recording or UI runner of the clone is stopped first, so
-    /// simctl finishes the video and the runner's xcodebuild doesn't outlive its simulator. Its watchdog is ended
+    /// Nil when the device was never cloned. Otherwise a recording of the clone is stopped first, so
+    /// simctl finishes the video. idb's companion leaves by itself once its simulator is gone. Its watchdog is ended
     /// later, after the shutdown (`endSession`).
     private func goingAway(_ requested: String?, in ctx: WorktreeContext,
                            _ detached: (any DetachedProcessLaunching)?) async throws -> GoingAway? {
@@ -99,7 +99,6 @@ extension DeviceProvisioner {
         var notes: [String] = []
         if let detached {
             notes += await Recordings.stopAll(in: ctx.paths, device: name, detached: detached, now: Date()).map(\.note)
-            notes += await Runners.stopAll(in: ctx.paths, device: name, detached: detached)
         }
         return GoingAway(name: name, device: device, notes: notes)
     }

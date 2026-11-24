@@ -33,11 +33,22 @@ extension DoctorFixture {
     func doctor(_ project: TempProject, discovery: XcodeDiscovery? = nil,
                 sleep: @escaping @Sendable (Duration) async throws -> Void = { _ in /* doctor's pauses are skipped */ })
         -> DoctorService {
-        DoctorService(runner: RoutingRunner(fake: fake), globalPaths: GlobalPaths(base: project.home),
-                      discovery: discovery ?? XcodeDiscovery(runner: fake, applicationsDirectories: []),
-                      detached: FakeDetachedProcesses(),
-                      accessibility: { FakeAccessibility(app: FakeApp(windows: [])) },
-                      hostApp: { "TestHost" }, xcdExecutable: "/xcd", sleep: sleep)
+        var service = DoctorService(runner: RoutingRunner(fake: fake), globalPaths: GlobalPaths(base: project.home),
+                                    discovery: discovery ?? XcodeDiscovery(runner: fake, applicationsDirectories: []),
+                                    detached: FakeDetachedProcesses(),
+                                    accessibility: { FakeAccessibility(app: FakeApp(windows: [])) },
+                                    hostApp: { "TestHost" }, xcdExecutable: "/xcd", sleep: sleep)
+        service.companions = Self.installedCompanions(project, runner: service.runner)
+        return service
+    }
+
+    /// The companion supervisor of a Mac where `idb_companion` is installed, so the `idb` row never depends on whether
+    /// the Mac running the tests has it.
+    static func installedCompanions(_ project: TempProject, runner: any ProcessRunning) -> CompanionSupervisor {
+        CompanionSupervisor(detached: FakeDetachedProcesses(), runner: runner,
+                            globalPaths: GlobalPaths(base: project.home), environment: ["PATH": "/opt/test/bin"],
+                            tempFolder: { project.base + "/idb-temp/" }, accepts: { _ in false },
+                            isExecutable: { $0 == "/opt/test/bin/idb_companion" })
     }
 
     /// Registers worktree `name` of the project at `root` (named after its folder) at `path`, as `xcd wt create` does.

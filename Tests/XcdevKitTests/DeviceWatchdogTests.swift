@@ -97,7 +97,7 @@ import XcdevTestSupport
         #expect(!FileLock.isHeld(at: files.lock))
     }
 
-    @Test func aStaleLeaseWithALiveRunnerIsShutDownAndTheRunnerStopped() async throws {
+    @Test func theWatchdogNoLongerStopsRunners() async throws {
         defer { cleanUp() }
         try leases.save(stale)
         let runner = ProcessIdentity(pid: 7001, startTime: 1, arguments: ["xcodebuild", "test-without-building"])
@@ -106,9 +106,9 @@ import XcdevTestSupport
                          to: WorktreePaths(root: root).runnerFile(device: "iphone"))
         var dog = watchdog()
         #expect(await dog.poll() == .exit(0))
-        #expect(detached.stops.contains { $0.pid == 7001 })
+        #expect(!detached.stops.contains { $0.pid == 7001 })
         #expect(state("U1") == "Shutdown")
-        #expect(lines.value.contains("stopped the iphone UI runner"))
+        #expect(!lines.value.contains { $0.contains("UI runner") })
     }
 
     @Test func aStaleLeaseWithALiveRecordingIsShutDownAndTheRecordingStopped() async throws {

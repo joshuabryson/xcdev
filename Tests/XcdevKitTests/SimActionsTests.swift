@@ -242,8 +242,8 @@ import XcdevTestSupport
         #expect(report.notes.count == 1 && report.text.contains("\nstopped the iphone recording after"))
     }
 
-    @Test func shutdownStopsThatDevicesUIRunner() async throws {
-        defer { try? FileManager.default.removeItem(atPath: dir) }
+    /// A runner of the booted `iphone` clone, recorded as an earlier xcd would have, and the processes it runs among.
+    func bootedWithARunner() async throws -> (WorktreeContext, FakeDetachedProcesses) {
         _ = try FakeSimulators(runner: fake, catalogJSON: Fixture.string("simctl-list.json"))
         var ctx = try context()
         let phone = try await provisioner.boot("iphone", in: &ctx)
@@ -254,9 +254,22 @@ import XcdevTestSupport
                                       runnerKey: "k", log: dir + "/l", readyFile: dir + "/r", startedAt: Date(),
                                       restarts: [], failed: false),
                          to: ctx.paths.runnerFile(device: "iphone"))
+        return (ctx, detached)
+    }
+
+    @Test func shutdownNoLongerStopsRunners() async throws {
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let (ctx, detached) = try await bootedWithARunner()
         let report = try await provisioner.shutdownReport(nil, in: ctx, detached: detached)
-        #expect(detached.stops == [.init(pid: 5151, signal: SIGTERM)])
-        #expect(report.notes == ["stopped the iphone UI runner"])
-        #expect(ctx.paths.runnerFiles.isEmpty)
+        #expect(detached.stops.isEmpty && report.notes.isEmpty && !report.text.contains("UI runner"))
+        #expect(ctx.paths.runnerFiles.count == 1)
+    }
+
+    @Test func eraseNoLongerStopsRunners() async throws {
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let (ctx, detached) = try await bootedWithARunner()
+        let report = try await provisioner.eraseReport("iphone", in: ctx, detached: detached)
+        #expect(detached.stops.isEmpty && report.notes.isEmpty && !report.text.contains("UI runner"))
+        #expect(ctx.paths.runnerFiles.count == 1)
     }
 }

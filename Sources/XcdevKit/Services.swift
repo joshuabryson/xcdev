@@ -108,7 +108,7 @@ public struct Services: Sendable {
     public var builds: BuildService {
         BuildService(runner: runner, provisioner: provisioner, progress: progress, hooks: hooks)
     }
-    public var tests: TestService { TestService(builds: builds, detached: detached) }
+    public var tests: TestService { TestService(builds: builds, companions: companions) }
     public var apps: RunService {
         RunService(builds: builds, watcher: crashWatcher, isolation: MacIsolationService(runner: runner))
     }
