@@ -1,0 +1,249 @@
+import Foundation
+import GRPCCore
+import Testing
+import XcdevTestSupport
+@testable import XcdevKit
+
+/// `xcd ui` on a simulator through idb's companion: finding the clone, the clone's lock, and what a companion that
+/// stops answering, an old one, and a slow one come to.
+@Suite struct UIServiceIdbTests {
+    let options = SimulatorUIRig.options
+    static let gone = RPCError(code: .unavailable, message: "the socket closed")
+
+    /// A companion whose connection is lost on every read.
+    static func losingReads() throws -> ScriptedCompanion {
+        try ScriptedCompanion { call in
+            guard case .accessibilityInfo = call else { return nil }
+            return .failure(gone)
+        }
+    }
+
+    // MARK: - The clone and its lock
+
+    @Test func aSecondCommandOnTheSameCloneIsRefused() async throws {
+        let companion = try ScriptedCompanion()
+        let rig = try SimulatorUIRig([companion])
+        defer { rig.remove() }
+        _ = try await rig.service.tree(all: false, options, in: &rig.ctx)
+        let calls = companion.calls.count
+        let error = try await FileLock.withLock(at: try rig.files().uiLock) {
+            await #expect(throws: XcdError.self) { _ = try await rig.service.tree(all: false, options, in: &rig.ctx) }
+        }
+        #expect(error?.code == .runnerFailed && error?.message == "another ui command is running in this worktree")
+        #expect(error?.next == "wait for it to finish, then retry")
+        #expect(companion.calls.count == calls && rig.detached.starts.count == 1)
+    }
+
+    /// The lock is held while the companion starts and while the engine calls it, and let go after.
+    @Test func theLockIsHeldForTheWholeRequest() async throws {
+        let lock = Shared<String?>(nil)
+        let duringStart = Shared<[Bool]>([])
+        let duringCalls = Shared<[Bool]>([])
+        let companion = try ScriptedCompanion { _ in
+            if let path = lock.value { duringCalls.change { $0.append(FileLock.isHeld(at: path)) } }
+            return nil
+        }
+        let rig = try SimulatorUIRig([companion], onStart: {
+            if let path = lock.value { duringStart.change { $0.append(FileLock.isHeld(at: path)) } }
+        })
+        defer { rig.remove() }
+        _ = try await rig.service.supervisor.provisioner.ensure("iphone", in: &rig.ctx)
+        lock.set(try rig.files().uiLock)
+        _ = try await rig.service.tap("id:signInButton", options, in: &rig.ctx)
+        #expect(duringStart.value == [true])
+        #expect(duringCalls.value.count == companion.calls.count && duringCalls.value.allSatisfy { $0 })
+        #expect(try !companion.calls.isEmpty && !FileLock.isHeld(at: rig.files().uiLock))
+    }
+
+    /// A live companion proves the clone is booted, so the command asks simctl nothing.
+    @Test func theFastPathSkipsSimctl() async throws {
+        let rig = try SimulatorUIRig([try ScriptedCompanion()])
+        defer { rig.remove() }
+        _ = try await rig.service.tree(all: false, options, in: &rig.ctx)
+        #expect(rig.commands(after: 0).contains { $0.contains("simctl list") })
+        let count = rig.worktree.runner.commandLines.count
+        let report = try await rig.service.tree(all: false, options, in: &rig.ctx)
+        #expect(rig.commands(after: count) == [])
+        #expect(try report.udid == rig.udid() && !report.restarted && rig.detached.starts.count == 1)
+    }
+
+    @Test func aDeadRecordTakesTheFullPath() async throws {
+        let rig = try SimulatorUIRig([try ScriptedCompanion()])
+        defer { rig.remove() }
+        _ = try await rig.service.tree(all: false, options, in: &rig.ctx)
+        let first = try #require(try rig.record())
+        rig.detached.exit(pid: first.pid)
+        let count = rig.worktree.runner.commandLines.count
+        let report = try await rig.service.tree(all: false, options, in: &rig.ctx)
+        #expect(rig.commands(after: count).contains { $0.contains("simctl list") })
+        #expect(try rig.detached.starts.count == 2 && rig.record()?.pid != first.pid)
+        // A companion that left by itself is no news: only one that stopped answering during the command is.
+        #expect(!report.restarted)
+    }
+
+    /// SpringBoard's pid is the record's while that process runs; once it has gone it is looked up again, and the
+    /// record keeps the new one.
+    @Test func aGoneSpringBoardIsLookedUpAgain() async throws {
+        let rig = try SimulatorUIRig([try ScriptedCompanion()])
+        defer { rig.remove() }
+        _ = try await rig.service.tree(all: false, options, in: &rig.ctx)
+        #expect(try rig.record()?.springBoardPid == SimulatorUIRig.springBoard)
+        let spawns = { rig.worktree.runner.commandLines.filter { $0.contains("simctl spawn") }.count }
+        #expect(spawns() == 1)
+        rig.ended.change { $0.insert(SimulatorUIRig.springBoard) }
+        // SpringBoard came back as the sample app's process, so the app now reads as the system.
+        rig.worktree.runner.stub(["xcrun", "simctl", "spawn"], stdout: SimulatorUIRig.launchctl(90036))
+        var system = options
+        system.system = true
+        let report = try await rig.service.tree(all: false, system, in: &rig.ctx)
+        #expect(spawns() == 2 && rig.made.value.last?.springBoardPid == 90036)
+        #expect(try rig.record()?.springBoardPid == 90036 && report.tree.notes == nil)
+    }
+
+    // MARK: - A companion that stops answering
+
+    @Test func aReadIsResentOnceOnANewCompanion() async throws {
+        let fresh = try ScriptedCompanion()
+        let rig = try SimulatorUIRig([try Self.losingReads(), fresh])
+        defer { rig.remove() }
+        let report = try await rig.service.tree(all: false, options, in: &rig.ctx)
+        #expect(report.restarted && report.text.hasSuffix("\n" + UIText.restartNote))
+        #expect(try rig.detached.starts.count == 2 && fresh.screenReads == 1 && rig.record()?.restarted == true)
+    }
+
+    @Test func anActionThatSentInputIsNotResent() async throws {
+        let lost = try ScriptedCompanion { call in
+            guard case .hid = call else { return nil }
+            return .failure(Self.gone)
+        }
+        let fresh = try ScriptedCompanion()
+        let rig = try SimulatorUIRig([lost, fresh])
+        defer { rig.remove() }
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await rig.service.tap("id:signInButton", options, in: &rig.ctx)
+        }
+        #expect(error?.code == .runnerFailed)
+        #expect(error?.message == "the UI driver stopped answering during the tap, so it may or may not have happened")
+        #expect(error?.next == "check with `xcd ui tree`; idb's companion has been restarted")
+        // Sent once, and the companion was replaced.
+        #expect(lost.hidStreams.count == 1 && fresh.calls.isEmpty && rig.detached.starts.count == 2)
+    }
+
+    /// An action whose connection was lost before any touch went out cannot have happened, so it is sent again.
+    @Test func anActionThatSentNothingIsResent() async throws {
+        let lost = try Self.losingReads()
+        let fresh = try ScriptedCompanion()
+        let rig = try SimulatorUIRig([lost, fresh])
+        defer { rig.remove() }
+        let report = try await rig.service.tap("id:signInButton", options, in: &rig.ctx)
+        #expect(report.restarted && report.element?.identifier == "signInButton")
+        #expect(lost.hidStreams.isEmpty && fresh.hidStreams.count == 1 && rig.detached.starts.count == 2)
+    }
+
+    @Test func aSecondLossIsRunnerFailed() async throws {
+        let rig = try SimulatorUIRig([try Self.losingReads()])
+        defer { rig.remove() }
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await rig.service.tree(all: false, options, in: &rig.ctx)
+        }
+        #expect(error?.code == .runnerFailed
+                && error?.message == "idb's companion stopped answering again right after a restart")
+        #expect(error?.next == "run `xcd ui stop`, then retry")
+        #expect(try error?.details == ["log: \(rig.files().companionLog)"] && rig.detached.starts.count == 2)
+    }
+
+    // MARK: - An old companion, a slow one, and the reply check
+
+    @Test func anOldCompanionIsToolMissing() async throws {
+        // A reply in the legacy shape: a companion too old to know the COMPLETE format answers so.
+        let legacy = Fixture.string("Idb/sample/full.ax.json")
+        let cellar = "/opt/homebrew/Cellar/idb-companion/1.7.6/bin/idb_companion"
+        for (executable, named) in [(cellar, " (1.7.6)"), (SimulatorUIRig.executable, "")] {
+            let old = try ScriptedCompanion { call in
+                guard case .accessibilityInfo = call else { return nil }
+                return .json(legacy)
+            }
+            let rig = try SimulatorUIRig([old], executable: executable)
+            defer { rig.remove() }
+            let error = await #expect(throws: XcdError.self) {
+                _ = try await rig.service.tree(all: false, options, in: &rig.ctx)
+            }
+            #expect(error?.code == .toolMissing
+                    && error?.message == "this idb_companion\(named) is older than 1.7.8, which xcd needs")
+            #expect(error?.next == "`brew upgrade idb-companion`" && error?.details.isEmpty == false)
+            #expect(try rig.detached.starts.count == 1 && rig.record()?.replyChecked == false)
+        }
+    }
+
+    /// A missed deadline names the step and the time it had, and is neither restarted nor sent again.
+    @Test func aDeadlineNamesTheStep() async throws {
+        let slow = try ScriptedCompanion { call in
+            guard case .accessibilityInfo = call else { return nil }
+            return .failure(RPCError(code: .deadlineExceeded, message: "the call timed out"))
+        }
+        let rig = try SimulatorUIRig([slow])
+        defer { rig.remove() }
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await rig.service.tree(all: false, options, in: &rig.ctx)
+        }
+        #expect(error?.code == .runnerFailed && error?.message == "idb's companion did not answer the read within 5.0s")
+        #expect(error?.next == "run `xcd ui stop`, then retry")
+        #expect(try error?.details == ["log: \(rig.files().companionLog)"])
+        #expect(rig.detached.starts.count == 1 && slow.screenReads == 1)
+    }
+
+    /// A deadline missed after the tap went out, on the look at the front application that follows it, still ends
+    /// the command, though the engine reports the tap done.
+    @Test func aDeadlineAfterTheEngineFinishedStillEndsTheCommand() async throws {
+        let late = try ScriptedCompanion { call in
+            guard case .accessibilityInfo(let request) = call, request.keys == ["pid"] else { return nil }
+            return .failure(RPCError(code: .deadlineExceeded, message: "the call timed out"))
+        }
+        let rig = try SimulatorUIRig([late])
+        defer { rig.remove() }
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await rig.service.tap("id:signInButton", options, in: &rig.ctx)
+        }
+        #expect(error?.code == .runnerFailed)
+        #expect(error?.message == "idb's companion did not answer the front within 5.0s")
+        #expect(late.hidStreams.count == 1 && rig.detached.starts.count == 1)
+    }
+
+    /// The first passing reply is written to the record once; the next request's backend starts from it, and the
+    /// record is not written again.
+    @Test func aPassingReplyCheckIsRecordedOnce() async throws {
+        let rig = try SimulatorUIRig([try ScriptedCompanion()])
+        defer { rig.remove() }
+        _ = try await rig.service.tree(all: false, options, in: &rig.ctx)
+        #expect(try rig.record()?.replyChecked == true && rig.made.value.map(\.replyChecked) == [false])
+        // A mark in the record, which a rewrite would drop.
+        let file = try rig.files().companionRecord
+        var json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: file)))
+            as? [String: Any])
+        json["mark"] = true
+        try JSONSerialization.data(withJSONObject: json).write(to: URL(fileURLWithPath: file))
+        _ = try await rig.service.tree(all: false, options, in: &rig.ctx)
+        #expect(rig.made.value.map(\.replyChecked) == [false, true])
+        #expect(try String(contentsOfFile: file, encoding: .utf8).contains("\"mark\""))
+    }
+
+    // MARK: - A Mac
+
+    @Test func macDevicesStillUseTheMacSession() async throws {
+        let mac = UIServiceMacTests()
+        defer { mac.worktree.remove() }
+        var (service, ctx) = try mac.setup(FakeAccessibility(app: UIServiceMacTests.app))
+        let detached = FakeDetachedProcesses()
+        let paths = GlobalPaths(base: mac.worktree.root + "/home")
+        let made = Counter()
+        service.companions = CompanionSupervisor(detached: detached, runner: mac.worktree.runner, globalPaths: paths,
+                                                 environment: [:], isExecutable: { _ in true })
+        service.makeCalls = { _ in
+            made.increment()
+            return FakeCompanionCalls()
+        }
+        let report = try await service.tree(all: false, mac.options, in: &ctx)
+        #expect(report.tree.hidden == true && report.udid == "pid 7")
+        #expect(made.value == 0 && detached.starts.isEmpty && !Disk.exists(paths.devicesDirectory))
+    }
+}

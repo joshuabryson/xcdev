@@ -4,11 +4,10 @@ import Testing
 import XcdevTestSupport
 @testable import XcdevKit
 
-/// Which driver a `ui` command uses, and that no device ever has both running: choosing one stops the other, `ui stop`
-/// and UI tests stop both.
+/// What an earlier xcd's runner and sim agent leave for `ui stop` and UI tests to stop: `ui stop` stops both, and UI
+/// tests stop the agent.
 @Suite struct UIServiceAgentTests {
     let agentTests = AgentSupervisorTests()
-    let uiTests = UIServiceTests()
     static let udid = AgentSupervisorTests.clone.udid
     static let runnerPid: Int32 = 11
     static let agentPid: Int32 = 4_242
@@ -38,60 +37,6 @@ import XcdevTestSupport
         }
     }
 
-    // MARK: - Choosing
-
-    @Test func choosingTheAgentStopsTheDevicesRunner() async throws {
-        defer { agentTests.worktree.remove() }
-        let agentTransport = FakeRunnerTransport(AgentSupervisorTests.tree)
-        var fake = try agentTests.setup(transport: agentTransport)
-        fake.ctx.state.devices["iphone"] = AgentSupervisorTests.clone
-        let socket = try agentTests.placeAgent(Self.udid, fingerprint: AgentSupervisorTests.current(), in: fake)
-        defer { close(socket) }
-        try placeRunner(paths: fake.ctx.paths, detached: fake.detached)
-        let runnerTransport = FakeRunnerTransport()
-        // No `--driver`: an iOS 27 iPhone gets the agent.
-        let report = try await agentTests.service(fake, runnerTransport: runnerTransport, requested: nil)
-            .tree(all: false, AgentSupervisorTests.options, in: &fake.ctx)
-        #expect(report.udid == Self.udid && agentTransport.calls == ["/tree"] && runnerTransport.calls.isEmpty)
-        #expect(fake.detached.stops == [.init(pid: Self.runnerPid, signal: SIGTERM)])
-        #expect(fake.ctx.paths.runnerFiles.isEmpty)
-    }
-
-    @Test func choosingTheRunnerStopsTheAgent() async throws {
-        defer { uiTests.worktree.remove() }
-        let fake = try uiTests.setup { _, _ in
-            FakeRunnerTransport.reply(Result<TreeResult, RunnerFailure>.success(UIServiceTests.tree))
-        }
-        var ctx = fake.ctx
-        let paths = fake.service.supervisor.globalPaths
-        // The first command makes the clone; the agent is there for the second.
-        _ = try await fake.service.tree(all: false, uiTests.options, in: &ctx)
-        let udid = try #require(ctx.state.devices["iphone"]?.udid)
-        try placeRecord(udid: udid, globalPaths: paths, detached: fake.detached)
-        let stopsBefore = fake.detached.stops
-        _ = try await fake.service.tree(all: false, uiTests.options, in: &ctx)
-        #expect(Array(fake.detached.stops.dropFirst(stopsBefore.count)) == [.init(pid: Self.agentPid, signal: SIGTERM)])
-        let files = DeviceFiles(udid: udid, globalPaths: paths)
-        #expect(SimAgents.record(files) == nil)
-        // A stop on purpose: the agent's start is no failure for the crash-loop rule.
-        #expect(try SimAgents.withStarts(in: files) { $0 }.map(\.clean) == [true])
-    }
-
-    @Test func askingForTheAgentOnAnOlderRuntimeStartsNothing() async throws {
-        defer { agentTests.worktree.remove() }
-        // `--driver agent` on a device it cannot drive is refused before anything starts.
-        var fake = try agentTests.setup()
-        fake.ctx.state.devices["iphone"] = ProvisionedDevice(
-            udid: Self.udid, deviceType: "iPhone 17", deviceTypeIdentifier: "x", runtime: "iOS 26.2",
-            runtimeIdentifier: "com.apple.CoreSimulator.SimRuntime.iOS-26-2")
-        let service = try agentTests.service(fake, runnerTransport: FakeRunnerTransport(), requested: .agent)
-        let error = await #expect(throws: XcdError.self) {
-            _ = try await service.tree(all: false, AgentSupervisorTests.options, in: &fake.ctx)
-        }
-        #expect(error?.code == .platformUnsupported && error?.next == "use `--driver runner`")
-        #expect(fake.detached.starts.isEmpty)
-    }
-
     // MARK: - Stopping
 
     @Test func uiStopStopsBoth() async throws {
@@ -99,7 +44,7 @@ import XcdevTestSupport
         var fake = try agentTests.setup()
         fake.ctx.state.devices["iphone"] = AgentSupervisorTests.clone
         let files = fake.files(Self.udid)
-        let service = try agentTests.service(fake, runnerTransport: FakeRunnerTransport(), requested: nil)
+        let service = try agentTests.service(fake, runnerTransport: FakeRunnerTransport())
         func place() throws {
             try placeRunner(paths: fake.ctx.paths, detached: fake.detached)
             try placeRecord(globalPaths: fake.paths, detached: fake.detached)
@@ -143,35 +88,5 @@ import XcdevTestSupport
         #expect(try SimAgents.withStarts(in: files) { $0 }.map(\.clean) == [true])
         #expect(report.notes.first == "stopped the sim agent first: "
                 + "these tests may drive the UI themselves; the next `xcd ui` command starts it again")
-    }
-
-    // MARK: - What stays with the runner
-
-    @Test func thePasteboardImageStillGoesThroughTheRunner() async throws {
-        defer { uiTests.worktree.remove() }
-        let fake = try uiTests.setup { _, _ in
-            FakeRunnerTransport.reply(Result<PasteboardResult, RunnerFailure>.success(
-                PasteboardResult(hasImages: true)))
-        }
-        let agentTransport = FakeRunnerTransport()
-        let supervisor = fake.service.supervisor
-        let service = UIService(supervisor: supervisor, client: supervisor.client,
-                                agentClient: RunnerClient(transport: agentTransport), requestedDriver: .agent)
-        let file = uiTests.worktree.root + "/logo.png"
-        try Data([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]).write(to: URL(fileURLWithPath: file))
-        var ctx = fake.ctx
-        _ = try await service.setPasteboardImage(file: file, device: nil, in: &ctx)
-        #expect(fake.transport.calls.last == "/pasteboard" && agentTransport.calls.isEmpty)
-    }
-
-    @Test func theArrivalCheckUsesTheChosenDriver() {
-        var services = Services(runner: FakeProcessRunner(), globalPaths: GlobalPaths(base: "/h"),
-                                currentDirectory: "/", environment: [:])
-        #expect(services.ui.requestedDriver == nil)
-        services.driver = .agent
-        #expect(services.ui.requestedDriver == .agent)
-        #expect((services.routes.arrival as? UIService)?.requestedDriver == .agent)
-        services.driver = .runner
-        #expect((services.routes.arrival as? UIService)?.requestedDriver == .runner)
     }
 }

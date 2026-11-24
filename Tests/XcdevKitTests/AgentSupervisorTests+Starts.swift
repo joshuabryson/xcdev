@@ -73,36 +73,21 @@ extension AgentSupervisorTests {
                                           fingerprint: current(), developerDir: developerDir), in: files)
     }
 
-    /// Choosing the runner stops the agent on purpose, so going back and forth between the drivers twice within a
-    /// minute is no crash loop.
+    /// `ui stop` stops the agent on purpose, so stopping and starting it again twice within a minute is no crash loop.
     @Test func aDeliberateStopIsNotAFailure() async throws {
         defer { worktree.remove() }
-        let files = Shared<DeviceFiles?>(nil)
-        let detached = FakeDetachedProcesses(onStart: { invocation, log in
-            guard invocation.environment["TEST_RUNNER_XCD_READY_FILE"] != nil else { return }
-            try RunnerSupervisorTests.writesReady(invocation, log)
-        })
-        let agentTransport = FakeRunnerTransport { path, body in
-            if path == RunnerProtocol.healthPath, let files = files.value {
-                try Self.recordLastAgent(in: files, detached)
-            }
-            return try Self.tree(path, body)
-        }
-        var fake = try setup(transport: agentTransport, detached: detached)
-        RunnerSupervisorTests.stubRunnerBuild(worktree.runner)
-        files.set(fake.files(try await fake.agents.provisioner.ensure("iphone", in: &fake.ctx).udid))
-        let runnerTransport = FakeRunnerTransport(Self.tree)
-        let agent = try service(fake, runnerTransport: runnerTransport, requested: .agent)
-        let runner = try service(fake, runnerTransport: runnerTransport, requested: .runner)
+        var fake = try setup()
+        var udid = ""
         for second in [0, 10, 20] {
             fake.elapsed.set(.seconds(second))
-            _ = try await agent.tree(all: false, Self.options, in: &fake.ctx)
+            udid = try await fake.agents.session(device: nil, in: &fake.ctx).udid
+            try Self.recordLastAgent(in: fake.files(udid), fake.detached)
             fake.elapsed.set(.seconds(second + 5))
-            _ = try await runner.tree(all: false, Self.options, in: &fake.ctx)
+            _ = await fake.agents.stop(udid: udid, reason: .deliberate)
         }
         let agents = fake.detached.starts.filter { $0.invocation.arguments.first == SimAgents.marker }
         #expect(agents.count == 3)
-        let starts = try SimAgents.withStarts(in: try #require(files.value)) { $0 }
+        let starts = try SimAgents.withStarts(in: fake.files(udid)) { $0 }
         #expect(starts.count == 3 && starts.allSatisfy(\.clean))
     }
 
@@ -121,30 +106,5 @@ extension AgentSupervisorTests {
         }
         #expect(error?.message.contains("keeps stopping") == true)
         #expect(fake.detached.stops.map(\.signal) == [SIGTERM, SIGTERM])
-    }
-
-    /// An agent that ends during a command removes its own record and socket before the command restarts it; the
-    /// report still says it was restarted.
-    @Test func anAgentThatEndedDuringACommandIsReportedRestarted() async throws {
-        defer { worktree.remove() }
-        let files = Shared<DeviceFiles?>(nil)
-        let reads = Counter()
-        let agentTransport = FakeRunnerTransport { path, body in
-            if path == RunnerProtocol.treePath, reads.increment() == 1, let files = files.value {
-                unlink(files.driverRecord)
-                unlink(files.driverSocket)
-                throw RunnerUnreachable(reason: "the sim agent closed its socket without a reply")
-            }
-            return try Self.tree(path, body)
-        }
-        var fake = try setup(transport: agentTransport)
-        let udid = try await fake.agents.provisioner.ensure("iphone", in: &fake.ctx).udid
-        files.set(fake.files(udid))
-        let socket = try placeAgent(udid, fingerprint: Self.current(), in: fake)
-        defer { close(socket) }
-        let report = try await service(fake, runnerTransport: FakeRunnerTransport()).tree(all: false, Self.options,
-                                                                                          in: &fake.ctx)
-        #expect(report.restarted && report.text.hasSuffix(UIText.restartNote))
-        #expect(agentTransport.calls == ["/tree", "/health", "/tree"] && fake.detached.stops.isEmpty)
     }
 }

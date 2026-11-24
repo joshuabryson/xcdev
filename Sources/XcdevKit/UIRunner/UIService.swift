@@ -14,7 +14,8 @@ public struct UIOptions: Sendable {
     public var timeout: Duration
     /// For an action: print the tree as it is afterwards.
     public var tree = false
-    /// The driver this command asked for with `--driver`; nil leaves the choice to xcd.
+    /// The driver this command asked for with `--driver`, which no longer chooses one: a simulator is driven through
+    /// idb's companion.
     public var driver: UIDriver?
 
     public init(device: String?, bundle: String?, system: Bool, role: String?, index: Int?, timeout: Duration) {
@@ -30,16 +31,15 @@ public struct UIOptions: Sendable {
     var effectiveTimeout: Duration { min(max(timeout, .zero), .seconds(120)) }
 }
 
-/// One request to the runner: where it goes, what it says, and whether a lost answer allows sending it again.
+/// One request to the engine: where it goes, what it says, and whether a lost answer allows sending it again.
 struct RunnerExchange<Request: Encodable> {
     let path: String
     let request: Request
     /// "tap", "wait", or "read", for the error that says what may have happened.
     let what: String
-    /// A read can be sent again after a restart; an action may already have happened.
+    /// A read or a wait can be sent again after a restart; an action only when it sent nothing yet, since one that did
+    /// may already have happened.
     let resend: Bool
-    /// How long the runner may take beyond the element timeout: to snapshot, act, and reply.
-    var slack: Duration = .seconds(30)
 }
 
 /// `xcd ui tree`, `tap`, `wait`, and `stop`. The other actions are in UIActions.swift.
@@ -49,7 +49,7 @@ public struct UIService: Sendable {
     /// Starts, finds, and replaces the clones' sim agents, and `agentClient` carries requests to them.
     public let agents: AgentSupervisor
     public let agentClient: RunnerClient
-    /// The driver this command asked for; nil leaves the choice to xcd.
+    /// The driver this command asked for, which no longer chooses one: a simulator is driven through idb's companion.
     public let requestedDriver: UIDriver?
     /// Finds the crash report of an app that an action ended.
     public let crashes: CrashReportLocator
@@ -62,6 +62,16 @@ public struct UIService: Sendable {
     let running: @Sendable (String) -> [Int32]
     /// Whether the Mac's screen is locked, which makes every window read meaningless.
     let screenLocked: @Sendable () -> Bool
+    /// Starts, finds, and restarts the clones' idb companions. `Services` gives its own; without it, one over the
+    /// supervisor's launcher, runner, and folders.
+    var companions: CompanionSupervisor
+    /// Makes the client one simulator request speaks to its companion through.
+    var makeCalls: @Sendable (CompanionRecord) -> any CompanionCalls = { CompanionConnection(socket: $0.socket) }
+    /// How long a call to the companion is waited for past its deadline.
+    var waitMargin: Duration = .seconds(1)
+    /// The simulator driver's clock, pause, and process check; the check also tells whether the SpringBoard the
+    /// companion's record names still runs.
+    var driverSystem = DriverSystem()
 
     /// Without `agents`, the agents are started from this xcd's executable, over the runner supervisor's simulators.
     public init(supervisor: RunnerSupervisor, client: RunnerClient, agents: AgentSupervisor? = nil,
@@ -86,6 +96,9 @@ public struct UIService: Sendable {
         self.hostApp = hostApp
         self.running = running
         self.screenLocked = screenLocked
+        companions = CompanionSupervisor(detached: supervisor.detached, runner: supervisor.provisioner.runner,
+                                         globalPaths: supervisor.globalPaths,
+                                         environment: ProcessInfo.processInfo.environment)
     }
 
     public func tree(all: Bool, _ options: UIOptions, in ctx: inout WorktreeContext) async throws -> UITreeReport {
@@ -190,76 +203,16 @@ public struct UIService: Sendable {
         return id
     }
 
-    /// Sends one request. If the runner doesn't answer, it is restarted once; a read is then sent again, an action is
-    /// not, because it may already have happened. A live runner's refusal (an `XcdError`) is not a restart.
+    /// Sends one request: on a Mac to the engine over the Accessibility API, on a simulator to the engine over idb's
+    /// companion (UIService+Simulator.swift), which is restarted once if it stops answering.
     func send<Request: Encodable, Payload: Codable>(
         _ exchange: RunnerExchange<Request>, as payload: Payload.Type, _ options: UIOptions,
         in ctx: inout WorktreeContext
     ) async throws -> (RunnerSession, Result<Payload, RunnerFailure>) {
-        // The runner keeps looking for `timeout`; give the HTTP request that long plus time to snapshot, act, and
-        // reply.
-        let httpTimeout = options.effectiveTimeout + exchange.slack
         if let mac = try await macSession(options, in: ctx) {
             return (mac.session, try mac.perform(exchange.path, exchange.request))
         }
-        let (session, client) = try await driverSession(options, restart: false, in: &ctx)
-        func call(_ session: RunnerSession) async throws -> Result<Payload, RunnerFailure> {
-            try await client.call(exchange.path, exchange.request, to: session.endpoint, timeout: httpTimeout)
-        }
-        do {
-            return (session, try await call(session))
-        } catch is RunnerUnreachable {
-            let fresh = try await driverSession(options, restart: true, in: &ctx).session
-            guard exchange.resend else {
-                throw XcdError(.runnerFailed, "the UI runner stopped answering during the \(exchange.what), so it may "
-                                   + "or may not have happened",
-                               next: "check with `xcd ui tree`; the runner has been restarted")
-            }
-            do {
-                return (fresh, try await call(fresh))
-            } catch is RunnerUnreachable {
-                throw XcdError(.runnerFailed, "the UI runner stopped answering again right after a restart",
-                               next: "run `xcd ui stop`, then `xcd doctor`")
-            }
-        }
-    }
-
-    /// The session this command drives its clone through, and the client that carries its requests: the runner's, or
-    /// the agent's. A live agent is found without simctl; a restart always takes the full path, which replaces it.
-    /// Only one driver runs for a device: choosing one stops the other.
-    func driverSession(_ options: UIOptions, restart: Bool,
-                       in ctx: inout WorktreeContext) async throws -> (session: RunnerSession, client: RunnerClient) {
-        let name = try supervisor.provisioner.deviceName(options.device, config: ctx.config)
-        switch try await chosenDriver(options, name: name, in: &ctx) {
-        case .runner:
-            if !restart, let udid = ctx.state.devices[name]?.udid {
-                _ = await agents.stop(udid: udid, reason: .deliberate)
-            }
-            return (try await supervisor.session(device: options.device, in: &ctx, restart: restart), client)
-        case .agent:
-            if !restart, Runners.load(ctx.paths.runnerFile(device: name)) != nil {
-                _ = await Runners.stopAll(in: ctx.paths, device: name, detached: supervisor.detached)
-            }
-            if !restart, let live = try agents.fastSession(device: options.device, in: ctx) {
-                return (live, agentClient)
-            }
-            return (try await agents.session(device: options.device, in: &ctx, restart: restart), agentClient)
-        }
-    }
-
-    /// The driver for the device: what `--driver` asks for, else the agent where it can drive and the runner
-    /// elsewhere. A request for the runner needs no look at the clone.
-    func chosenDriver(_ options: UIOptions, name: String, in ctx: inout WorktreeContext) async throws -> UIDriver {
-        let requested = options.driver ?? requestedDriver
-        if requested == .runner { return .runner }
-        let device: ProvisionedDevice
-        if let known = ctx.state.devices[name] {
-            device = known
-        } else {
-            device = try await supervisor.provisioner.ensure(name, in: &ctx)
-        }
-        let recipes = try PostureRecipeStore(globalPaths: supervisor.globalPaths).load()
-        return try UIDriverChoice.resolve(requested: requested, device: device, name: name, recipes: recipes)
+        return try await simulatorSend(exchange, as: payload, options, in: &ctx)
     }
 }
 

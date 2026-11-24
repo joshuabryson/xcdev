@@ -16,7 +16,19 @@ import XcdevTestSupport
         }
         #expect(elapsed < .milliseconds(400))
         #expect(outcome.backendError?.kind == .deadline)
-        #expect(outcome.backendError?.step == "read")
+        #expect(outcome.backendError?.step == "read" && outcome.backendError?.deadline == .milliseconds(100))
+    }
+
+    /// The companion's own word that a call ran out of time names the time the call was given, as a wait that ran
+    /// out does.
+    @Test func aDeadlineTheCompanionReportsCarriesTheCallsDeadline() async {
+        let (outcome, _) = await EngineThread.timed {
+            try Blocking.run(step: "read", deadline: .seconds(5), margin: .patient) { () async throws -> Int in
+                throw RPCError(code: .deadlineExceeded, message: "the call timed out")
+            }
+        }
+        #expect(outcome.backendError == BackendError(kind: .deadline, step: "read", message: "the call timed out",
+                                                     deadline: .seconds(5)))
     }
 
     /// A call stuck where cancellation does not reach still lets the caller go at its deadline, and is cancelled.

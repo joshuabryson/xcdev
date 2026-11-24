@@ -73,6 +73,10 @@ import XcdevTestSupport
         #expect(services.runners.client.transport as? FakeRunnerTransport === transport)
         #expect(services.ui.supervisor.client.transport as? FakeRunnerTransport === transport)
         #expect(services.runnerBuilder.globalPaths == GlobalPaths(base: "/h"))
+        // The companions are started as this xcd's other detached processes are, and found on its PATH.
+        let companions = services.ui.companions
+        #expect(companions.detached as? FakeDetachedProcesses === detached)
+        #expect(companions.globalPaths == GlobalPaths(base: "/h") && companions.environment == [:])
     }
 
     /// A real checkout, its services, and the leases of its devices.

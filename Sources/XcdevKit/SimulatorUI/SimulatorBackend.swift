@@ -107,11 +107,14 @@ public struct BackendError: Error, Equatable, CustomStringConvertible {
     /// "orientation", "set orientation", or "describe".
     public let step: String
     public let message: String
+    /// For a missed deadline, the time the call was given; nil when it is not known, and for any other failure.
+    public var deadline: Duration?
 
-    public init(kind: Kind, step: String, message: String) {
+    public init(kind: Kind, step: String, message: String, deadline: Duration? = nil) {
         self.kind = kind
         self.step = step
         self.message = message
+        self.deadline = deadline
     }
 
     public var description: String { "\(step): \(message)" }

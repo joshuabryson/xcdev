@@ -1,128 +1,113 @@
 import Foundation
-import Synchronization
+import GRPCCore
 import Testing
 import XcdevTestSupport
 @testable import XcdevKit
 
 /// `xcd ui button` and `rotate`, the tree after them, and an image sent to the pasteboard.
 extension UIActionsTests {
+    /// The button presses that went out, by the button each one pressed.
+    static func buttons(_ companion: ScriptedCompanion) -> [Idb_HIDEvent.HIDButtonType] {
+        companion.hidStreams.compactMap { $0.first?.press.action.button.button }
+    }
+
     @Test func buttonsAndRotationNeedNoApp() async throws {
-        defer { base.worktree.remove() }
-        let (fake, sent) = try setup(ActionResult(element: nil, x: nil, y: nil, ms: 310))
-        var (service, ctx) = (fake.service, fake.ctx)
-        #expect(try await service.button("home", options, in: &ctx).text == "pressed home  310ms")
-        #expect(try sent.last(as: DeviceRequest.self) == ("/button", DeviceRequest(scope: Self.scope, name: "home")))
-        #expect(try await service.rotate("landscape-left", options, in: &ctx).text
-                == "rotated to landscape-left  310ms")
-        #expect(try sent.last(as: DeviceRequest.self)
-                == ("/rotate", DeviceRequest(scope: Self.scope, name: "landscape-left")))
+        let turned = Shared(false)
+        // Home sends the sample app away, and the device reports a turn once it is asked for one.
+        let companion = try ScriptedCompanion(afterInput: "home") { call in
+            switch call {
+            case .setOrientation:
+                turned.set(true)
+                return nil
+            case .getOrientation where turned.value:
+                return .orientation(.landscapeLeft)
+            default:
+                return nil
+            }
+        }
+        let rig = try SimulatorUIRig([companion])
+        defer { rig.remove() }
+        #expect(try await rig.service.button("home", options, in: &rig.ctx).text.hasPrefix("pressed home  "))
+        #expect(Self.buttons(companion) == [.home])
+        #expect(try await rig.service.rotate("landscape-left", options, in: &rig.ctx).text
+                    .hasPrefix("rotated to landscape-left  "))
+        #expect(companion.calls.contains(.setOrientation(.landscapeLeft)))
         // With no build there is no app to name: the action still happens, reporting on the Home Screen.
-        try AppStateStore.save(AppState(), ctx.paths)
-        _ = try await service.button("home", options, in: &ctx)
-        #expect(try sent.last(as: DeviceRequest.self).request.scope
+        try AppStateStore.save(AppState(), rig.ctx.paths)
+        #expect(rig.service.deviceScope(options, in: rig.ctx)
                 == ActionScope(bundleId: nil, system: true, timeout: 2, tree: false))
+        _ = try await rig.service.button("home", options, in: &rig.ctx)
+        #expect(Self.buttons(companion) == [.home, .home])
         let button = await #expect(throws: XcdError.self) {
-            _ = try await service.button("volume-up", options, in: &ctx)
+            _ = try await rig.service.button("volume-up", options, in: &rig.ctx)
         }
         #expect(button?.code == .usage && button?.next == "use one of: home, action, camera")
-        let turn = await #expect(throws: XcdError.self) { _ = try await service.rotate("sideways", options, in: &ctx) }
+        let turn = await #expect(throws: XcdError.self) {
+            _ = try await rig.service.rotate("sideways", options, in: &rig.ctx)
+        }
         #expect(turn?.code == .usage
                 && turn?.next == "use one of: portrait, portrait-upside-down, landscape-left, landscape-right")
-        #expect(sent.count == 3)
+        #expect(companion.hidStreams.count == 2)
     }
 
     @Test func treeAfterADeviceActionUsesTheHomeScreenAndNotesAFailedRead() async throws {
-        defer { base.worktree.remove() }
-        let sent = SentRequests()
-        let failing = Mutex(false)
-        let fake = try base.setup { path, body in
-            sent.add(path, body ?? Data())
-            if failing.withLock({ $0 }) {
-                return FakeRunnerTransport.reply(Result<TreeResult, RunnerFailure>.failure(
-                    RunnerFailure(code: RunnerFailure.Code.internal, message: "the read failed")))
-            }
-            return FakeRunnerTransport.reply(Result<TreeResult, RunnerFailure>.success(UIServiceTests.tree))
+        let failing = Shared(false)
+        let companion = try ScriptedCompanion("home") { call in
+            guard failing.value, case .accessibilityInfo = call else { return nil }
+            return .failure(RPCError(code: .internalError, message: "the read failed"))
         }
-        var (service, ctx) = (fake.service, fake.ctx)
-        try AppStateStore.save(AppState(), ctx.paths)
+        let rig = try SimulatorUIRig([companion])
+        defer { rig.remove() }
+        try AppStateStore.save(AppState(), rig.ctx.paths)
         var report = UIActionReport(action: "rotated to", target: "portrait", element: nil, x: nil, y: nil, ms: 1,
                                     restarted: false, device: "duo", udid: "U", worktree: "main")
-        await service.attachTreeAfterDeviceAction(to: &report, options, in: &ctx)
-        #expect(try sent.last(as: TreeRequest.self)
-                == (RunnerProtocol.treePath, TreeRequest(bundleId: nil, system: true, all: false)))
-        #expect(report.tree == UIServiceTests.tree && report.notes.isEmpty)
-        failing.withLock { $0 = true }
+        await rig.service.attachTreeAfterDeviceAction(to: &report, options, in: &rig.ctx)
+        // SpringBoard is in front, so the Home Screen's own tree, with nothing to note.
+        #expect(report.tree?.state == "system" && report.tree?.notes == nil && report.notes.isEmpty)
+        #expect(report.tree?.elements.isEmpty == false)
+        failing.set(true)
         var failed = report
         failed.tree = nil
-        await service.attachTreeAfterDeviceAction(to: &failed, options, in: &ctx)
+        await rig.service.attachTreeAfterDeviceAction(to: &failed, options, in: &rig.ctx)
         #expect(failed.tree == nil)
         #expect(failed.notes == ["note: the tree could not be read after the action; run `xcd ui tree`"])
     }
 
     @Test func aButtonTheDeviceLacksIsUnsupported() async throws {
-        defer { base.worktree.remove() }
-        let fake = try base.setup(answering: .failure(
-            RunnerFailure(code: RunnerFailure.Code.unsupported, message: "this device has no action button")))
-        var (service, ctx) = (fake.service, fake.ctx)
-        let error = await #expect(throws: XcdError.self) { _ = try await service.button("action", options, in: &ctx) }
+        let companion = try ScriptedCompanion()
+        let rig = try SimulatorUIRig([companion])
+        defer { rig.remove() }
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await rig.service.button("action", options, in: &rig.ctx)
+        }
         #expect(error?.code == .platformUnsupported && error?.code.exitCode == 2
                 && error?.message == "this device has no action button")
         #expect(error?.next == "pick a device from .xcdev.yml that can do this with `--device <name>`, "
                 + "or leave this step out")
+        #expect(companion.hidStreams.isEmpty)
     }
 
-    @Test func anImageIsSentToTheRunnersPasteboard() async throws {
-        defer { base.worktree.remove() }
-        let sent = Mutex<[PasteboardRequest]>([])
-        let answer = Mutex<Result<PasteboardResult, RunnerFailure>>(.success(PasteboardResult(hasImages: true)))
-        let fake = try base.setup { _, body in
-            let request = try JSONDecoder().decode(PasteboardRequest.self, from: body ?? Data())
-            sent.withLock { $0.append(request) }
-            return FakeRunnerTransport.reply(answer.withLock { $0 })
-        }
-        var (service, ctx) = (fake.service, fake.ctx)
+    /// idb has no pasteboard call. The file is still checked first, and nothing reaches the companion.
+    @Test func theImagePasteboardIsRefusedOnASimulator() async throws {
+        let companion = try ScriptedCompanion()
+        let rig = try SimulatorUIRig([companion])
+        defer { rig.remove() }
         func refusal(of path: String) async -> XcdError? {
             await #expect(throws: XcdError.self) {
-                _ = try await service.setPasteboardImage(file: path, device: nil, in: &ctx)
+                _ = try await rig.service.setPasteboardImage(file: path, device: nil, in: &rig.ctx)
             }
         }
-        let file = base.worktree.root + "/logo.png"
-        let bytes = Data([0x89, 0x50, 0x4E, 0x47, 1, 2, 3])
-        try bytes.write(to: URL(fileURLWithPath: file))
-        let report = try await service.setPasteboardImage(file: file, device: nil, in: &ctx)
-        #expect(report.text.hasPrefix("set the pasteboard to the image logo.png (7 bytes)  device=iphone  udid="))
-        #expect(sent.withLock { $0 } == [PasteboardRequest(image: bytes)] && fake.transport.calls.last == "/pasteboard")
-
-        answer.withLock {
-            $0 = .failure(RunnerFailure(code: RunnerFailure.Code.badRequest,
-                                        message: "the data is not an image iOS can read"))
-        }
-        let notImage = await refusal(of: file)
-        #expect(notImage?.code == .usage && notImage?.message == "\(file) is not an image iOS can read"
-                && notImage?.next == "pass a PNG or JPEG file")
-        // The refusal is known by its code and message, whatever else XCTest noted while the runner handled it.
-        answer.withLock {
-            $0 = .failure(RunnerFailure(code: RunnerFailure.Code.badRequest, message: PasteboardRequest.notAnImage,
-                                        issues: ["an unrelated issue"]))
-        }
-        let noted = await refusal(of: file)
-        #expect(noted?.code == .usage && noted?.message == "\(file) is not an image iOS can read")
-        // Another refusal is not taken for it.
-        answer.withLock {
-            $0 = .failure(RunnerFailure(code: RunnerFailure.Code.badRequest, message: "the request has no image"))
-        }
+        let file = rig.worktree.root + "/logo.png"
+        try Data([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]).write(to: URL(fileURLWithPath: file))
         let refused = await refusal(of: file)
-        #expect(refused?.code == .runnerFailed
-                && refused?.message == "the UI runner refused the request: the request has no image")
-        answer.withLock { $0 = .failure(RunnerFailure(code: RunnerFailure.Code.internal, message: "boom")) }
-        let broken = await refusal(of: file)
-        #expect(broken?.code == .runnerFailed && broken?.message == "boom")
+        #expect(refused?.code == .platformUnsupported && refused?.message
+                    == "idb has no pasteboard call, so xcd cannot put an image on a simulator's pasteboard")
+        #expect(refused?.next == "copy text with `xcd sim pasteboard set --text …`; images are not supported")
         let missing = await refusal(of: file + ".nope")
-        #expect(missing?.code == .usage && missing?.next == "pass a PNG or JPEG file")
-        // One byte over the limit is refused before anything is sent.
+        #expect(missing?.code == .usage && missing?.message == "\(file).nope doesn't exist or is empty")
         try Data(count: 16 * 1024 * 1024 + 1).write(to: URL(fileURLWithPath: file))
         let huge = await refusal(of: file)
-        #expect(huge?.code == .usage && huge?.message == "\(file) is larger than 16 MB, the most xcd can copy"
-                && sent.withLock { $0.count } == 5)
+        #expect(huge?.code == .usage && huge?.message == "\(file) is larger than 16 MB, the most xcd can copy")
+        #expect(companion.calls.isEmpty && rig.detached.starts.isEmpty)
     }
 }

@@ -215,13 +215,9 @@ import XcdevTestSupport
 // MARK: - Through the UI service
 
 extension AgentSupervisorTests {
-    static let options = UIOptions(device: nil, bundle: nil, system: false, role: nil, index: nil,
-                                   timeout: .seconds(2))
-
-    /// A UI service that drives through the agent (or as `requested` says), with the build record a `ui` command takes
-    /// its app from. The runner's requests go to `runnerTransport`.
-    func service(_ fake: Setup, runnerTransport: FakeRunnerTransport,
-                 requested: UIDriver? = .agent) throws -> UIService {
+    /// A UI service over these agents, for `ui stop`, with the build record a `ui` command takes its app from. The
+    /// runner's requests go to `runnerTransport`.
+    func service(_ fake: Setup, runnerTransport: FakeRunnerTransport) throws -> UIService {
         var state = AppState()
         let product = AppProduct(path: "/A.app", bundleId: "dev.xcdev.App", executableName: "App",
                                  platform: "iphonesimulator")
@@ -232,47 +228,6 @@ extension AgentSupervisorTests {
                                        detached: fake.detached, client: RunnerClient(transport: runnerTransport),
                                        globalPaths: fake.paths, sleep: Instant.sleep)
         return UIService(supervisor: runners, client: runners.client, agents: fake.agents,
-                         agentClient: fake.agents.client, requestedDriver: requested)
-    }
-
-    static func tree(_ path: String, _ body: Data?) throws -> (status: Int, body: Data) {
-        guard path == RunnerProtocol.treePath else { return try FakeRunnerTransport.healthy(path, body) }
-        return FakeRunnerTransport.reply(Result<TreeResult, RunnerFailure>.success(UIServiceTests.tree))
-    }
-
-    @Test func aUICommandThroughALiveAgentAsksNoSimctl() async throws {
-        defer { worktree.remove() }
-        let agentTransport = FakeRunnerTransport(Self.tree)
-        var fake = try setup(transport: agentTransport)
-        fake.ctx.state.devices["iphone"] = Self.clone
-        let socket = try placeAgent(Self.clone.udid, fingerprint: Self.current(), in: fake)
-        defer { close(socket) }
-        let runnerTransport = FakeRunnerTransport()
-        let report = try await service(fake, runnerTransport: runnerTransport).tree(all: false, Self.options,
-                                                                                    in: &fake.ctx)
-        #expect(report.udid == Self.clone.udid && !report.restarted)
-        #expect(agentTransport.calls == ["/tree"] && runnerTransport.calls.isEmpty)
-        #expect(!worktree.runner.commandLines.contains { $0.contains("simctl") })
-        #expect(fake.detached.starts.isEmpty)
-    }
-
-    @Test func anAgentThatStopsAnsweringIsReplacedOnceAndTheReadSentAgain() async throws {
-        defer { worktree.remove() }
-        let reads = Counter()
-        let agentTransport = FakeRunnerTransport { path, body in
-            if path == RunnerProtocol.treePath, reads.increment() == 1 { throw RunnerUnreachable(reason: "ended") }
-            return try Self.tree(path, body)
-        }
-        var fake = try setup(transport: agentTransport)
-        let udid = try await fake.agents.provisioner.ensure("iphone", in: &fake.ctx).udid
-        let socket = try placeAgent(udid, fingerprint: Self.current(), in: fake)
-        defer { close(socket) }
-        let runnerTransport = FakeRunnerTransport()
-        let report = try await service(fake, runnerTransport: runnerTransport).tree(all: false, Self.options,
-                                                                                    in: &fake.ctx)
-        #expect(report.restarted && agentTransport.calls == ["/tree", "/health", "/tree"])
-        #expect(fake.detached.stops == [FakeDetachedProcesses.Stop(pid: 4_242, signal: SIGTERM)])
-        #expect(fake.detached.starts.map(\.invocation.arguments.first) == [SimAgents.marker])
-        #expect(runnerTransport.calls.isEmpty)
+                         agentClient: fake.agents.client)
     }
 }

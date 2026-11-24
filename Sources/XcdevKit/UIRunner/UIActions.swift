@@ -1,6 +1,6 @@
 import Foundation
 
-/// One action for the runner, and what its errors call it and the thing it acts on.
+/// One action for the engine, and what its errors call it and the thing it acts on.
 struct ActionCall<Request: Encodable> {
     let path: String
     let request: Request
@@ -8,7 +8,6 @@ struct ActionCall<Request: Encodable> {
     let what: String
     /// The target as the user gave it, or what stands in for one ("the screen").
     let target: String
-    var slack: Duration = .seconds(30)
 }
 
 /// An action the runner carried out, ready to be reported.
@@ -65,13 +64,12 @@ extension UIService {
     /// The longest text one `xcd ui type` takes: typing is slow, and the runner serves one request at a time.
     static let maxTypedCharacters = 2000
 
-    /// Sends an action and returns what the runner did. An action is never sent twice. When the runner says the app is
-    /// gone, the error carries the app's crash report if one was written.
+    /// Sends an action and returns what the engine did. An action that may have happened is never sent twice. When the
+    /// engine says the app is gone, the error carries the app's crash report if one was written.
     func act<Request: Encodable>(_ call: ActionCall<Request>, _ options: UIOptions,
                                  in ctx: inout WorktreeContext) async throws -> ActionDone {
         let started = now()
-        let exchange = RunnerExchange(path: call.path, request: call.request, what: call.what, resend: false,
-                                      slack: call.slack)
+        let exchange = RunnerExchange(path: call.path, request: call.request, what: call.what, resend: false)
         let (session, result) = try await send(exchange, as: ActionResult.self, options, in: &ctx)
         switch result {
         case .success(let action):
@@ -225,10 +223,8 @@ extension UIService {
         }
         let request = TypeRequest(scope: try scope(options, in: ctx), text: text, into: into, clear: typing.clear,
                                   submit: typing.submit)
-        // About four characters a second, at the slowest.
         let call = ActionCall(path: RunnerProtocol.typePath, request: request, what: "typing",
-                              target: typing.into ?? "the focused element",
-                              slack: .seconds(30) + .milliseconds(250 * text.count))
+                              target: typing.into ?? "the focused element")
         let done = try await act(call, options, in: &ctx)
         let count = "\(text.count) character\(text.count == 1 ? "" : "s")"
         let method = "by \(done.result.method ?? "keyboard")"
@@ -261,35 +257,21 @@ extension UIService {
         return done.report("rotated to", target: orientation)
     }
 
-    /// The largest image file `xcd sim pasteboard set --image` takes: it travels to the runner inside one request.
+    /// The largest image file `xcd sim pasteboard set --image` takes.
     static let maxImageBytes = 16 * 1024 * 1024
 
-    /// Puts an image file on the device's pasteboard through the runner: simctl can only copy text.
+    /// `xcd sim pasteboard set --image`, which is refused: on a Mac at once, since its pasteboard is the person's; on a
+    /// simulator once the file is checked, since simctl copies only text and idb has no pasteboard call.
     public func setPasteboardImage(file: String, device: String?,
                                    in ctx: inout WorktreeContext) async throws -> DeviceStateReport {
         if isMac(device, in: ctx) {
             throw XcdError(.platformUnsupported, "the Mac's pasteboard is the person's; xcd never reads or writes it",
                            next: "copy on the Mac yourself, or use a simulator device")
         }
-        let image = try Self.pasteboardImage(file)
-        var options = UIOptions(device: device, bundle: nil, system: true, role: nil, index: nil, timeout: .zero)
-        // The image pasteboard is the runner's alone for now.
-        options.driver = .runner
-        let exchange = RunnerExchange(path: RunnerProtocol.pasteboardPath, request: PasteboardRequest(image: image),
-                                      what: "copy", resend: true)
-        let (session, result) = try await send(exchange, as: PasteboardResult.self, options, in: &ctx)
-        switch result {
-        case .success(let set) where set.hasImages:
-            break
-        case .failure(let failure) where failure.code != RunnerFailure.Code.badRequest
-                                         || failure.message != PasteboardRequest.notAnImage:
-            throw UIRunnerErrors.error(failure, target: file, timeout: .zero)
-        case .success, .failure:                // the runner says it is not an image, or the pasteboard holds none
-            throw XcdError(.usage, "\(file) is not an image iOS can read", next: "pass a PNG or JPEG file")
-        }
-        let name = (file as NSString).lastPathComponent
-        return DeviceStateReport(action: "set the pasteboard to the image \(name) (\(image.count) bytes)",
-                                 device: session.device, udid: session.udid, worktree: ctx.state.name)
+        _ = try Self.pasteboardImage(file)
+        throw XcdError(.platformUnsupported,
+                       "idb has no pasteboard call, so xcd cannot put an image on a simulator's pasteboard",
+                       next: "copy text with `xcd sim pasteboard set --text …`; images are not supported")
     }
 
     /// The contents of the image file to copy, refused when it is missing, empty, or too large to send.

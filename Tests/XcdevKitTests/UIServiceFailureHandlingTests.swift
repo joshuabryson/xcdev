@@ -1,19 +1,17 @@
 import Foundation
-import Synchronization
+import GRPCCore
 import Testing
 import XcdevTestSupport
 @testable import XcdevKit
 
-/// How the service treats each runner failure code, a refusing runner, point waits, and the timeout clamp.
+/// How the service treats each failure code the engine gives, a companion that refuses a call, point waits, and the
+/// timeout clamp.
 @Suite struct UIServiceFailureHandlingTests {
-    let base = UIServiceTests()
-    let options = UIOptions(device: nil, bundle: nil, system: false, role: nil, index: nil, timeout: .seconds(2))
+    let options = SimulatorUIRig.options
 
-    func tapError(_ failure: RunnerFailure, target: String = "id:x") async throws -> XcdError? {
-        defer { base.worktree.remove() }
-        let fake = try base.setup(answering: .failure(failure))
-        var (service, ctx) = (fake.service, fake.ctx)
-        return await #expect(throws: XcdError.self) { _ = try await service.tap(target, options, in: &ctx) }
+    /// What a tap on `target` throws when the engine answers `failure`.
+    func tapError(_ failure: RunnerFailure, target: String = "id:x") -> XcdError? {
+        UIRunnerErrors.error(failure, target: target, timeout: options.effectiveTimeout)
     }
 
     @Test func everyRunnerFailureCodeMapsToAnErrorWithANext() {
@@ -35,8 +33,8 @@ import XcdevTestSupport
         #expect(unknown.code == .runnerFailed && unknown.message.contains("something_new"))
     }
 
-    @Test func anAppThatIsNotInFrontSaysSoAndHowToFixIt() async throws {
-        let error = try await tapError(RunnerFailure(code: RunnerFailure.Code.appNotForeground,
+    @Test func anAppThatIsNotInFrontSaysSoAndHowToFixIt() {
+        let error = tapError(RunnerFailure(code: RunnerFailure.Code.appNotForeground,
                                                      message: "the app is in the background"))
         #expect(error?.code == .elementNotFound && error?.code.exitCode == 1)
         #expect(error?.message.contains("isn't in the foreground") == true
@@ -44,34 +42,34 @@ import XcdevTestSupport
         #expect(error?.next == "bring the app to the foreground with `xcd launch` or `xcd run`, then retry")
     }
 
-    @Test func badRequestAndInternalAreRunnerFailures() async throws {
-        let bad = try await tapError(RunnerFailure(code: RunnerFailure.Code.badRequest, message: "unknown path /x"))
+    @Test func badRequestAndInternalAreRunnerFailures() {
+        let bad = tapError(RunnerFailure(code: RunnerFailure.Code.badRequest, message: "unknown path /x"))
         #expect(bad?.code == .runnerFailed && bad?.code.exitCode == 3
                 && bad?.message.contains("unknown path /x") == true)
         #expect(bad?.next?.contains("xcd ui stop") == true)
-        let inner = try await tapError(RunnerFailure(code: RunnerFailure.Code.internal, message: "the tap failed",
+        let inner = tapError(RunnerFailure(code: RunnerFailure.Code.internal, message: "the tap failed",
                                                      issues: ["boom"]))
         #expect(inner?.code == .runnerFailed && inner?.code.exitCode == 3 && inner?.details == ["boom"]
                 && inner?.next?.isEmpty == false)
     }
 
-    @Test func aCoveredElementKeepsWhatCoversIt() async throws {
-        let alert = try await tapError(RunnerFailure(code: RunnerFailure.Code.notHittable,
+    @Test func aCoveredElementKeepsWhatCoversIt() {
+        let alert = tapError(RunnerFailure(code: RunnerFailure.Code.notHittable,
                                                      message: "the element is covered by a system alert",
                                                      frame: ScreenRect(x: 1, y: 2, w: 3, h: 4)))
         #expect(alert?.code == .elementNotHittable && alert?.message == "id:x is covered by a system alert (1,2 3x4)")
         #expect(alert?.next?.contains("system alert") == true)
-        let keyboard = try await tapError(RunnerFailure(code: RunnerFailure.Code.notHittable,
+        let keyboard = tapError(RunnerFailure(code: RunnerFailure.Code.notHittable,
                                                         message: "the element is covered by the keyboard"))
         #expect(keyboard?.message == "id:x is covered by the keyboard" && keyboard?.next?.contains("keyboard") == true)
     }
 
-    @Test func anAmbiguousReplyListsItsCandidatesWithTheirRefs() async throws {
+    @Test func anAmbiguousReplyListsItsCandidatesWithTheirRefs() {
         var one = UIServiceTests.element
         one.ref = "e1"
         var two = UIServiceTests.element
         two.ref = "e2"
-        let error = try await tapError(RunnerFailure(code: RunnerFailure.Code.ambiguous, message: "2 elements match",
+        let error = tapError(RunnerFailure(code: RunnerFailure.Code.ambiguous, message: "2 elements match",
                                                      candidates: [one, two]),
                                        target: "label:Sign In")
         #expect(error?.code == .elementAmbiguous && error?.details.count == 2)
@@ -80,48 +78,42 @@ import XcdevTestSupport
         #expect(error?.next?.contains("`ref:eN`") == true && error?.next?.contains("earlier tree") == false)
     }
 
-    @Test func suggestionsCompareTheTargetsTextWithoutItsPrefix() async throws {
+    @Test func suggestionsCompareTheTargetsTextWithoutItsPrefix() {
         let seen = ["Sign In", "signIn", "Email", "Welcome back"]
         for target in ["label~Emial", "label:Emial", "id:Emial"] {
             let failure = RunnerFailure(code: RunnerFailure.Code.notFound, message: "no element matches", seen: seen)
-            let error = try await tapError(failure, target: target)
+            let error = tapError(failure, target: target)
             #expect(error?.message == "no element matches \(target)")
             #expect(error?.next == "closest on screen: Email; run `xcd ui tree` to see everything", "\(target)")
         }
     }
 
-    @Test func anElementThatDidNotGoAwayIsStillOnScreenAfterTheTimeout() async throws {
-        defer { base.worktree.remove() }
-        let fake = try base.setup(answering: .failure(
-            RunnerFailure(code: RunnerFailure.Code.waitTimeout, message: "the element is still on screen")))
-        var (service, ctx) = (fake.service, fake.ctx)
-        var three = options
-        three.timeout = .seconds(3)
-        let error = await #expect(throws: XcdError.self) {
-            _ = try await service.wait("id:spinner", gone: true, three, in: &ctx)
-        }
-        #expect(error?.code == .waitTimeout && error?.message == "id:spinner is still on screen after 3.0s")
+    @Test func anElementThatDidNotGoAwayIsStillOnScreenAfterTheTimeout() {
+        let error = UIRunnerErrors.error(RunnerFailure(code: RunnerFailure.Code.waitTimeout,
+                                                       message: "the element is still on screen"),
+                                         target: "id:spinner", timeout: .seconds(3))
+        #expect(error.code == .waitTimeout && error.message == "id:spinner is still on screen after 3.0s")
     }
 
-    @Test func anUnknownRoleIsRefusedBeforeAnyRunnerStarts() async throws {
-        defer { base.worktree.remove() }
-        let fake = try base.setup(answering: .success(ActionResult(element: nil, x: nil, y: nil, ms: 1)))
-        var (service, ctx) = (fake.service, fake.ctx)
+    @Test func anUnknownRoleIsRefusedBeforeAnyCompanionStarts() async throws {
+        let companion = try ScriptedCompanion()
+        let rig = try SimulatorUIRig([companion])
+        defer { rig.remove() }
         var wrong = options
         wrong.role = "buton"
-        let tap = await #expect(throws: XcdError.self) { _ = try await service.tap("label:Sign In", wrong, in: &ctx) }
+        let tap = await #expect(throws: XcdError.self) {
+            _ = try await rig.service.tap("label:Sign In", wrong, in: &rig.ctx)
+        }
         #expect(tap?.code == .usage && tap?.message == "'buton' is not a role")
         #expect(tap?.next == "use one of: " + ElementRole.all.joined(separator: ", "))
         let wait = await #expect(throws: XcdError.self) {
-            _ = try await service.wait("label:Sign In", gone: false, wrong, in: &ctx)
+            _ = try await rig.service.wait("label:Sign In", gone: false, wrong, in: &rig.ctx)
         }
-        #expect(wait?.code == .usage && fake.transport.calls.isEmpty && fake.detached.starts.isEmpty)
-        for role in ["button", "text", "cell", "other"] {
-            var right = options
-            right.role = role
-            _ = try await service.tap("label:Sign In", right, in: &ctx)
-        }
-        #expect(fake.transport.calls.filter { $0 == "/tap" }.count == 4)
+        #expect(wait?.code == .usage && companion.calls.isEmpty && rig.detached.starts.isEmpty)
+        var right = options
+        right.role = "button"
+        _ = try await rig.service.tap("label:Sign In", right, in: &rig.ctx)
+        #expect(companion.hidStreams.count == 1)
     }
 
     @Test func theRoleNamesAreEveryRoleTheTreeCanShow() {
@@ -149,51 +141,54 @@ import XcdevTestSupport
             + "so it wasn't acted on.")
     }
 
-    @Test func aWaitForAPointIsRefusedBeforeAnyRunnerStarts() async throws {
-        defer { base.worktree.remove() }
-        let fake = try base.setup(answering: .success(ActionResult(element: nil, x: nil, y: nil, ms: 1)))
-        var (service, ctx) = (fake.service, fake.ctx)
+    @Test func aWaitForAPointIsRefusedBeforeAnyCompanionStarts() async throws {
+        let companion = try ScriptedCompanion()
+        let rig = try SimulatorUIRig([companion])
+        defer { rig.remove() }
         let error = await #expect(throws: XcdError.self) {
-            _ = try await service.wait("@10,20", gone: false, options, in: &ctx)
+            _ = try await rig.service.wait("@10,20", gone: false, options, in: &rig.ctx)
         }
         #expect(error?.code == .usage && error?.next?.isEmpty == false)
-        #expect(fake.transport.calls.isEmpty && fake.detached.starts.isEmpty)
+        #expect(companion.calls.isEmpty && rig.detached.starts.isEmpty)
     }
 
     @Test func theTimeoutIsClampedToTwoMinutes() async throws {
-        defer { base.worktree.remove() }
-        let seen = Mutex<[Double]>([])
-        let fake = try base.setup { _, body in
-            let request = try JSONDecoder().decode(TargetRequest.self, from: body ?? Data())
-            seen.withLock { $0.append(request.timeout) }
-            return FakeRunnerTransport.reply(Result<ActionResult, RunnerFailure>.failure(
-                RunnerFailure(code: RunnerFailure.Code.waitTimeout, message: "the element did not appear")))
-        }
-        var (service, ctx) = (fake.service, fake.ctx)
+        let rig = try SimulatorUIRig([try ScriptedCompanion()])
+        defer { rig.remove() }
         var long = options
         long.timeout = .seconds(900)
+        #expect(try rig.service.targetRequest("id:x", gone: false, long, in: rig.ctx).timeout == 120)
+        let error = UIRunnerErrors.error(RunnerFailure(code: RunnerFailure.Code.waitTimeout,
+                                                       message: "the element did not appear"),
+                                         target: "id:x", timeout: long.effectiveTimeout)
+        #expect(error.message == "id:x did not appear within 2m00s")
+    }
+
+    /// A companion that answers a call with an error of its own is alive: the error is the command's, and the
+    /// companion is neither restarted nor asked again.
+    @Test func aCompanionThatRefusesACallIsNotRestarted() async throws {
+        let refusing = try ScriptedCompanion { call in
+            guard case .accessibilityInfo = call else { return nil }
+            return .failure(RPCError(code: .internalError, message: "boom"))
+        }
+        let rig = try SimulatorUIRig([refusing])
+        defer { rig.remove() }
         let error = await #expect(throws: XcdError.self) {
-            _ = try await service.wait("id:x", gone: false, long, in: &ctx)
+            _ = try await rig.service.tree(all: false, options, in: &rig.ctx)
         }
-        #expect(seen.withLock { $0 } == [120] && error?.message == "id:x did not appear within 2m00s")
+        #expect(error?.code == .runnerFailed && error?.message.contains("boom") == true)
+        #expect(error?.next?.isEmpty == false)
+        #expect(rig.detached.starts.count == 1 && refusing.screenReads == 1)
     }
 
-    @Test func aRunnerThatRefusesARequestIsNotRestarted() async throws {
-        defer { base.worktree.remove() }
-        let fake = try base.setup { _, _ in (400, Data()) }
-        var (service, ctx) = (fake.service, fake.ctx)
-        let error = await #expect(throws: XcdError.self) { _ = try await service.tree(all: false, options, in: &ctx) }
-        #expect(error?.code == .runnerFailed && error?.message.contains("refused") == true)
-        #expect(fake.detached.starts.count == 1 && fake.transport.calls.filter { $0 == "/tree" }.count == 1)
-    }
-
+    /// `ui stop` still stops the device's UI runner, which an earlier xcd may have left.
     @Test func stopWithRebuildDiscardsTheBuildAfterStopping() async throws {
-        defer { base.worktree.remove() }
-        let fake = try base.setup { _, _ in
-            FakeRunnerTransport.reply(Result<TreeResult, RunnerFailure>.success(UIServiceTests.tree))
-        }
-        var (service, ctx) = (fake.service, fake.ctx)
-        _ = try await service.tree(all: false, options, in: &ctx)
+        let runners = RunnerSupervisorTests()
+        defer { runners.worktree.remove() }
+        let (supervisor, opened) = try runners.setup()
+        var ctx = opened
+        let service = UIService(supervisor: supervisor, client: supervisor.client)
+        _ = try await supervisor.session(device: nil, in: &ctx)
         let report = try await service.stop(device: nil, rebuild: true, in: &ctx)
         #expect(report.text == "stopped the iphone UI runner\nthe UI runner will be rebuilt on next use")
         let xcode = try await service.supervisor.provisioner.ensureXcode(&ctx)

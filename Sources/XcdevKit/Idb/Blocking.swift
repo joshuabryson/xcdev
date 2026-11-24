@@ -7,7 +7,8 @@ enum Blocking {
     /// Runs `call` and waits for it on a semaphore, for `deadline` plus `margin`. Never call it from a
     /// cooperative-pool thread: the call needs one of those threads to run while this one waits, so call it from
     /// `EngineThread`. When the wait runs out, the call is cancelled and `.deadline` is thrown at once, without
-    /// waiting for the call to end. Every thrown error is a `BackendError` (see `BackendError.from`).
+    /// waiting for the call to end. Every thrown error is a `BackendError` (see `BackendError.from`); a missed
+    /// deadline carries `deadline`, the time the call was given.
     static func run<T: Sendable>(step: String, deadline: Duration, margin: Duration = .seconds(1),
                                  _ call: @escaping @Sendable () async throws -> T) throws -> T {
         assert(withUnsafeCurrentTask { $0 == nil }, "Blocking.run waits on a semaphore; call it from EngineThread")
@@ -23,12 +24,15 @@ enum Blocking {
         guard let result = outcome.wait(seconds: DurationText.seconds(limit)) else {
             task.cancel()
             throw BackendError(kind: .deadline, step: step,
-                               message: "idb's companion did not answer within \(DurationText.format(limit))")
+                               message: "idb's companion did not answer within \(DurationText.format(limit))",
+                               deadline: deadline)
         }
         do {
             return try result.get()
         } catch {
-            throw BackendError.from(error, step: step)
+            var failure = BackendError.from(error, step: step)
+            if failure.kind == .deadline, failure.deadline == nil { failure.deadline = deadline }
+            throw failure
         }
     }
 
