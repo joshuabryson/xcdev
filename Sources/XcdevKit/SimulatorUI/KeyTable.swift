@@ -1,10 +1,16 @@
 import Foundation
 
 /// One key press: a usage on page 7, with shift or command held around it.
-struct KeyStroke: Equatable {
-    let usage: Int
-    let shift: Bool
-    let command: Bool
+public struct KeyStroke: Equatable, Sendable {
+    public let usage: Int
+    public let shift: Bool
+    public let command: Bool
+
+    public init(usage: Int, shift: Bool, command: Bool) {
+        self.usage = usage
+        self.shift = shift
+        self.command = command
+    }
 }
 
 /// The characters the table has no key for.

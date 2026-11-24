@@ -1,13 +1,17 @@
 import Foundation
-@testable import XcdevKit
+import XcdevKit
 
-/// Compares a tree the sim agent read with the XCUITest runner's saved one (`Tests/IntegrationTests/RunnerTrees`).
+/// Compares a tree the UI driver read with the XCUITest runner's saved one (`Tests/IntegrationTests/RunnerTrees`).
 /// The saved trees hold `<udid>`, `<home>`, `<clock>`, and `<date>` where `scripts/record-runner-trees.sh` replaced
 /// what changes from run to run; the agent's tree gets the same replacements, and a token in the saved tree stands for
 /// any value.
-enum SimDriverTreeComparison {
+private struct SavedTreeBody: Decodable { let tree: TreeResult }
+
+private struct SavedTreeEnvelope: Decodable { let data: SavedTreeBody }
+
+public enum RunnerTreeComparison {
     /// How closely a tree must match.
-    enum Bar {
+    public enum Bar {
         /// The same elements in the same order, with every field equal and frames within 0.5 pt.
         case exact
         /// The same named elements with the same roles and frames, and each `id:` and `label:` target resolving to the
@@ -15,20 +19,27 @@ enum SimDriverTreeComparison {
         case loose(ignoring: @Sendable (TreeElement) -> Bool)
     }
 
-    static let framePoints = 0.5
+    public static let framePoints = 0.5
+
+    /// The package's folder: this file sits in `Tests/XcdevTestSupport`.
+    private static let repoRoot = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().path
+
+    /// The sample app's tab buttons.
+    private static let probeTabs = ["Sample", "Controls", "Touch", "Web", "Lists"]
 
     /// Loads `<name>.json` from the saved trees.
-    static func saved(_ name: String) throws -> [TreeElement] {
+    public static func saved(_ name: String) throws -> [TreeElement] {
         let url = URL(fileURLWithPath: repoRoot + "/Tests/IntegrationTests/RunnerTrees/\(name).json")
-        return try JSONDecoder().decode(AgentEnvelope.self, from: Data(contentsOf: url)).data.tree.elements
+        return try JSONDecoder().decode(SavedTreeEnvelope.self, from: Data(contentsOf: url)).data.tree.elements
     }
 
     /// A scroll bar: how many there are, and what they say, varies with how far content has loaded.
-    @Sendable static func scrollBar(_ element: TreeElement) -> Bool { element.label.contains("scroll bar") }
+    @Sendable public static func scrollBar(_ element: TreeElement) -> Bool { element.label.contains("scroll bar") }
 
     /// What a run may lack of the Photos alert: the scroll bars, the alert's image (named by a path in the clone), and
     /// the permission extension's own texts, which load late and which even the runner misses at times.
-    @Sendable static func photosAlertExtras(_ element: TreeElement) -> Bool {
+    @Sendable public static func photosAlertExtras(_ element: TreeElement) -> Bool {
         scrollBar(element) || (element.source == .system && (element.role == "image" || element.depth >= 18))
     }
 
@@ -79,8 +90,8 @@ enum SimDriverTreeComparison {
 
     /// What differs, empty when the trees match to `bar`. `keepTabIdentifiers` compares the tab buttons' identifiers
     /// too, for a screen read in a fresh launch before any typing.
-    static func differences(saved: [TreeElement], actual: [TreeElement], udid: String, bar: Bar,
-                            keepTabIdentifiers: Bool = false) -> [String] {
+    public static func differences(saved: [TreeElement], actual: [TreeElement], udid: String, bar: Bar,
+                                   keepTabIdentifiers: Bool = false) -> [String] {
         let actual = normalized(actual, udid: udid)
         switch bar {
         case .exact:
@@ -147,7 +158,7 @@ enum SimDriverTreeComparison {
         return same ? [] : ["\(target) resolves to \(describe(actual)), the runner's is \(describe(saved))"]
     }
 
-    static func describe(_ element: TreeElement) -> String {
+    public static func describe(_ element: TreeElement) -> String {
         "\(element.role) \"\(element.label)\" id=\"\(element.identifier)\" value=\(element.value ?? "nil") "
             + "at \(element.frame.x),\(element.frame.y) \(element.frame.w)x\(element.frame.h)"
     }

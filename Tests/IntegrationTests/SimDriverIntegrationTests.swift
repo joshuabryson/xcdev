@@ -26,16 +26,16 @@ struct SimDriverIntegrationTests {
     /// animation end, as the recording script's does; a mismatch is read again up to three times, since a screen can
     /// still be settling. Returns the last tree read.
     @discardableResult
-    func compare(_ name: String, _ bar: SimDriverTreeComparison.Bar, _ project: TempProject, system: Bool = false,
+    func compare(_ name: String, _ bar: RunnerTreeComparison.Bar, _ project: TempProject, system: Bool = false,
                  keepTabIdentifiers: Bool = false) async throws -> AgentTree {
-        let saved = try SimDriverTreeComparison.saved(name)
+        let saved = try RunnerTreeComparison.saved(name)
         var found: [String] = []
         var last: AgentTree?
         for _ in 1...4 {
             try await Task.sleep(for: .seconds(1))
             let read = try await tree(project, all: true, system: system)
             last = read.tree
-            found = SimDriverTreeComparison.differences(saved: saved, actual: read.tree.elements, udid: read.run.udid,
+            found = RunnerTreeComparison.differences(saved: saved, actual: read.tree.elements, udid: read.run.udid,
                                                         bar: bar, keepTabIdentifiers: keepTabIdentifiers)
             if found.isEmpty { break }
         }
@@ -65,7 +65,7 @@ struct SimDriverIntegrationTests {
             try await showTab("Touch", waitFor: "id:touchCanvas", project)
             try await compare("touch", .exact, project)
             try await showTab("Web", waitFor: "label:Web button", project)
-            try await compare("web", .loose(ignoring: SimDriverTreeComparison.scrollBar), project)
+            try await compare("web", .loose(ignoring: RunnerTreeComparison.scrollBar), project)
             try await showTab("Lists", waitFor: "id:bigList", project)
             try await compare("lists", .exact, project)
 
@@ -78,11 +78,11 @@ struct SimDriverIntegrationTests {
             try await showTab("Sample", waitFor: "id:askPhotos", project)
             try await xcdOK(["ui", "tap", "id:askPhotos"], project)
             try await waitForThePhotosAlert(project)
-            try await compare("photos-alert", .loose(ignoring: SimDriverTreeComparison.photosAlertExtras), project)
+            try await compare("photos-alert", .loose(ignoring: RunnerTreeComparison.photosAlertExtras), project)
             try await xcdOK(["ui", "tap", "id:kTCCServicePhotos-deny-button"], project)
 
             try await xcdOK(["ui", "button", "home"], project)
-            try await compare("home", .loose(ignoring: SimDriverTreeComparison.scrollBar), project, system: true)
+            try await compare("home", .loose(ignoring: RunnerTreeComparison.scrollBar), project, system: true)
         }
     }
 
@@ -190,7 +190,7 @@ struct SimDriverIntegrationTests {
             for button in ["allow", "limited", "deny"] {
                 let found = read.element(id: "kTCCServicePhotos-\(button)-button")
                 let system = read.elements.filter { $0.source == .system }.map(\.label)
-                let said = "\(button) is \(found.map(SimDriverTreeComparison.describe) ?? "missing"); "
+                let said = "\(button) is \(found.map(RunnerTreeComparison.describe) ?? "missing"); "
                     + "the system elements are \(system)"
                 #expect(found?.source == .system && found?.role == "button", "\(said)")
             }

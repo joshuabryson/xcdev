@@ -20,7 +20,7 @@ public struct RefSignature: Codable, Sendable, Equatable, Hashable {
 }
 
 /// A snapshot element in flattened (depth-first) order.
-public struct FlatNode: Sendable, Equatable {
+public struct FlatNode: Codable, Sendable, Equatable {
     public var role: String
     public var identifier: String
     public var label: String
