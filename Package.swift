@@ -11,12 +11,22 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.8.2"),
         .package(url: "https://github.com/jpsim/Yams", from: "6.2.2"),
+        .package(url: "https://github.com/grpc/grpc-swift-2", from: "2.4.4"),
+        .package(url: "https://github.com/grpc/grpc-swift-nio-transport", from: "2.13.2"),
+        .package(url: "https://github.com/grpc/grpc-swift-protobuf", from: "2.5.0"),
+        .package(url: "https://github.com/apple/swift-protobuf", from: "1.41.0"),
     ],
     targets: [
         .target(
             name: "XcdevKit",
-            dependencies: [.product(name: "Yams", package: "Yams")],
-            exclude: ["UIRunner/Project", "SimDriver/UPSTREAM.md"],
+            dependencies: [
+                .product(name: "Yams", package: "Yams"),
+                .product(name: "GRPCCore", package: "grpc-swift-2"),
+                .product(name: "GRPCNIOTransportHTTP2", package: "grpc-swift-nio-transport"),
+                .product(name: "GRPCProtobuf", package: "grpc-swift-protobuf"),
+                .product(name: "SwiftProtobuf", package: "swift-protobuf"),
+            ],
+            exclude: ["UIRunner/Project", "SimDriver/UPSTREAM.md", "Idb/idb.proto", "Idb/UPSTREAM.md"],
             linkerSettings: [.linkedFramework("IOKit")]
         ),
         .executableTarget(
@@ -37,7 +47,10 @@ let package = Package(
         ),
         .testTarget(
             name: "XcdevKitTests",
-            dependencies: ["XcdevKit", "XcdevTestSupport"],
+            dependencies: [
+                "XcdevKit", "XcdevTestSupport",
+                .product(name: "GRPCInProcessTransport", package: "grpc-swift-2"),
+            ],
             resources: [.copy("Fixtures")],
             linkerSettings: [.linkedFramework("IOKit")]
         ),

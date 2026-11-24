@@ -2,7 +2,7 @@ xcdev includes code adapted from the following project. Its licence follows.
 
 --------------------------------------------------------------------------------
 idb (https://github.com/facebook/idb)
-Adapted in Sources/XcdevKit/SimDriver/; the files are listed in Sources/XcdevKit/SimDriver/UPSTREAM.md.
+Adapted in Sources/XcdevKit/SimDriver/ and Sources/XcdevKit/Idb/ (idb.proto and the code generated from it); the files are listed in Sources/XcdevKit/SimDriver/UPSTREAM.md and Sources/XcdevKit/Idb/UPSTREAM.md.
 --------------------------------------------------------------------------------
 
 MIT License

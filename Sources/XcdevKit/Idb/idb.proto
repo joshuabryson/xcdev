@@ -1,0 +1,495 @@
+/*
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+syntax = "proto3";
+
+package idb;
+
+// The idb companion service definition.
+service CompanionService {
+  // Management
+  rpc describe(TargetDescriptionRequest) returns (TargetDescriptionResponse) {}
+  // Interaction
+  rpc accessibility_info(AccessibilityInfoRequest)
+      returns (AccessibilityInfoResponse) {}
+  rpc get_orientation(GetOrientationRequest) returns (GetOrientationResponse) {}
+  rpc set_orientation(SetOrientationRequest) returns (SetOrientationResponse) {}
+  rpc hinge_angle(HingeAngleRequest) returns (HingeAngleResponse) {}
+  rpc hid(stream HIDEvent) returns (HIDResponse) {}
+  // App
+  rpc list_apps(ListAppsRequest) returns (ListAppsResponse) {}
+}
+
+message GetOrientationRequest {}
+
+message GetOrientationResponse {
+  enum Orientation {
+    UNKNOWN = 0;
+    PORTRAIT = 1;
+    PORTRAIT_UPSIDE_DOWN = 2;
+    LANDSCAPE_LEFT = 3;
+    LANDSCAPE_RIGHT = 4;
+    FACE_UP = 5;
+    FACE_DOWN = 6;
+  }
+  // Physical device orientation, independent of application interface rotation.
+  Orientation orientation = 1;
+}
+
+message SetOrientationRequest {
+  // Physical landscape directions; legacy HID orientation encoding is
+  // unchanged.
+  HIDEvent.HIDOrientationType orientation = 1;
+}
+
+message SetOrientationResponse {}
+
+message HingeAngleRequest {}
+
+message HingeAngleResponse {
+  // A fresh measured hinge angle in degrees, from 0 (closed) to 180 (flat).
+  double angle = 1;
+}
+
+message Payload {
+  oneof source {
+    string file_path = 1;
+    bytes data = 2;
+    string url = 3;
+    // Declares how the payload that follows is compressed. It is a frame of
+    // its own, sent before that payload; without one the payload is GZIP.
+    Compression compression = 4;
+  }
+  enum Compression {
+    GZIP = 0;
+    ZSTD = 1;
+  }
+}
+
+message CompanionInfo {
+  string udid = 1;
+  bool is_local = 4;
+  bytes metadata = 6;
+  // The compressions the companion can extract an app stream from. Companions
+  // that predate this field leave it empty, and only extract GZIP.
+  repeated Payload.Compression supported_compressions = 7;
+  // Whether the companion can install a zstd compressed zip app stream. The
+  // stream starts with a zstd skippable frame whose magic is 0x184D2A5E and
+  // whose 8 byte content is "idb-zip\0", which tells it apart from a
+  // compressed tar. Companions without this must be sent the zip as is.
+  bool zstd_zip_streams = 8;
+  // The destinations whose stream the companion reads as a zip, or as a zstd
+  // compressed zip if zstd_zip_streams is set, telling it apart from a tar by
+  // its first bytes. Companions that predate this field leave it empty, and
+  // read only an app stream as a zip.
+  repeated InstallRequest.Destination zip_stream_destinations = 9;
+  // Whether the companion accepts InstallRequest.connect_to with a url
+  // payload. Companions without it reject an install stream that carries one.
+  bool install_connect_to = 10;
+}
+
+message ListAppsRequest {
+  bool suppress_process_state = 1;
+}
+
+message ListAppsResponse {
+  repeated InstalledAppInfo apps = 1;
+}
+
+message InstalledAppInfo {
+  string bundle_id = 1;
+  string name = 2;
+  repeated string architectures = 3;
+  string install_type = 4;
+  enum AppProcessState {
+    UNKNOWN = 0;
+    NOT_RUNNING = 1;
+    RUNNING = 2;
+  }
+  AppProcessState process_state = 5;
+  bool debuggable = 6;
+  uint64 process_identifier = 7;
+}
+
+message InstallRequest {
+  enum Destination {
+    APP = 0;
+    XCTEST = 1;
+    DYLIB = 2;
+    DSYM = 3;
+    FRAMEWORK = 4;
+  }
+  message LinkDsymToBundle {
+    enum BundleType {
+      APP = 0;
+      XCTEST = 1;
+    }
+    BundleType bundle_type = 1;
+    string bundle_id = 2;
+  }
+  // Where to open a url payload's connection instead of the address its host
+  // resolves to, as curl's --connect-to does. The url's host is still the name
+  // TLS verifies the server against and the HTTP Host it asks for.
+  message ConnectTo {
+    // A host name, or an IPv4 or IPv6 address without brackets.
+    string host = 1;
+    // 1 to 65535.
+    uint32 port = 2;
+  }
+  // 5 was `bundle_id`, the form link_dsym_to_bundle replaced.
+  reserved 5;
+  reserved "bundle_id";
+  // An install is a stream of frames: the destination first, then each option
+  // at most once, then the payload. A data payload continues across as many
+  // frames as it needs. The compression frame counts as an option.
+  //
+  // Current companions accept the options in any order and reject a repeated
+  // one. Older companions accept only this order: name_hint, make_debuggable,
+  // override_modification_time, skip_signing_bundles, link_dsym_to_bundle,
+  // compression. Clients send that order so they work with either, with
+  // connect_to just before compression.
+  //
+  // connect_to is accepted only with a url payload. A companion that predates
+  // it rejects the stream instead of ignoring the option.
+  oneof value {
+    Destination destination = 1;
+    Payload payload = 2;
+    string name_hint = 3;
+    bool make_debuggable = 4;
+    LinkDsymToBundle link_dsym_to_bundle = 6;
+    bool override_modification_time = 7;
+    bool skip_signing_bundles = 8;
+    ConnectTo connect_to = 9;
+  }
+}
+
+message Point {
+  double x = 1;
+  double y = 2;
+}
+
+message AccessibilityInfoRequest {
+  enum Format {
+    LEGACY = 0;
+    NESTED = 1;
+    // A consolidated document: the element tree plus the read's provenance
+    // (which backend served it, what was asked, screen bounds, truncation,
+    // any blocking modal). An older server does not recognize this value and
+    // falls back to LEGACY — a caller can detect that by the response shape.
+    COMPLETE = 2;
+  }
+  // Which backend serves the read. UNSPECIFIED preserves the historical
+  // behaviour, so an older client — or one that does not ask — is unaffected;
+  // an older server ignores this field entirely and serves the read as if it
+  // were unset.
+  enum Backend {
+    BACKEND_UNSPECIFIED = 0;
+    AX = 1;
+    AXBRIDGE = 2;
+    AXBRIDGE_PERSISTENT = 3;
+    // The host translation sent through CoreSimulator's own accessibility
+    // client rather than idb's connection to CoreSimulatorBridge. An older
+    // server does not recognize it and serves the read as if it were unset.
+    AX_CORESIMULATOR = 4;
+  }
+  Point point = 2;
+  Format format = 3;
+  // Optional: describe a single element by marker (substring match against
+  // match_key, within depth) instead of by point / the whole screen.
+  string marker = 4;
+  AccessibilityActionRequest.SearchableKey match_key = 5;
+  uint32 depth = 6;
+  // Restricts the described accessibility keys to this set; an empty list
+  // returns the default key set.
+  repeated string keys = 7;
+  Backend backend = 8;
+  // Collect element counts and timings for the read. Reported by the COMPLETE
+  // format only; the legacy formats collect but have nowhere to report, so
+  // their output is unchanged.
+  bool profile = 9;
+  // Collect upper-region frame coverage for the read. Reported by the
+  // COMPLETE format only, like profile.
+  bool collect_frame_coverage = 10;
+  // Which elements the read reports. FILTER_ALL is the historical behaviour,
+  // so an older client — or one that does not ask — is unaffected.
+  enum Filter {
+    FILTER_ALL = 0;
+    // Only the elements a caller could actually interact with.
+    FILTER_INTERACTABLE = 1;
+  }
+  // Report only the elements whose match_key value contains this substring;
+  // empty reports every element, which is the historical behaviour. Unlike
+  // marker, which selects the first matching element and only it, match
+  // reports all of them and finding none is an empty result rather than an
+  // error. Setting both marker and match is INVALID_ARGUMENT.
+  string match = 11;
+  // Compare match — and, on a marker read, marker — case-insensitively.
+  bool ignore_case = 12;
+  Filter filter = 13;
+  // The assistive client the read claims to be, which decides what the
+  // application answers with: the automation tree (every container and
+  // identifier, as XCUITest sees it) for the automation clients, the flattened
+  // tree VoiceOver reads for the rest. UNSPECIFIED claims no client, the
+  // historical behaviour, so an older client is unaffected; an older server
+  // ignores this field. These numbers are not the accessibility translator's
+  // own values; the companion maps each one by name.
+  enum ClientType {
+    CLIENT_TYPE_UNSPECIFIED = 0;
+    CLIENT_TYPE_NO_CLIENT = 1;
+    CLIENT_TYPE_UNIDENTIFIED = 2;
+    // Automation clients.
+    CLIENT_TYPE_APPLICATION = 3;
+    CLIENT_TYPE_XCODE_HELPER = 4;
+    CLIENT_TYPE_XCTEST = 5;
+    CLIENT_TYPE_SCRIPTER = 6;
+    CLIENT_TYPE_SYSTEM_EVENTS = 7;
+    // Assistive technologies.
+    CLIENT_TYPE_VOICE_OVER = 8;
+    CLIENT_TYPE_SWITCH_CONTROL = 9;
+    CLIENT_TYPE_FULL_KEYBOARD_ACCESS = 10;
+    CLIENT_TYPE_VOICE_CONTROL = 11;
+    CLIENT_TYPE_ACCESSIBILITY_INSPECTOR = 12;
+  }
+  ClientType client_type = 14;
+}
+
+message AccessibilityInfoResponse {
+  string json = 1;
+}
+
+message AccessibilityActionRequest {
+  enum SearchableKey {
+    LABEL = 0;
+    UNIQUE_ID = 1;
+    VALUE = 2;
+    TITLE = 3;
+    ROLE = 4;
+    ROLE_DESCRIPTION = 5;
+    SUBROLE = 6;
+    HELP = 7;
+    PLACEHOLDER = 8;
+  }
+  // No target means the frontmost application element.
+  oneof target {
+    string marker = 1;
+    Point point = 2;
+  }
+  SearchableKey match_key = 3;
+  uint32 depth = 4;
+  // Compare a marker — the source and, on a drag, the destination —
+  // case-insensitively. Absent on an older client, which matches
+  // case-sensitively as before.
+  bool ignore_case = 9;
+  // Which backend serves the action, for every action including wait.
+  // UNSPECIFIED preserves the historical behaviour, so an older client — or
+  // one that does not ask — is unaffected; an older server ignores this field
+  // entirely and acts as if it were unset.
+  AccessibilityInfoRequest.Backend backend = 11;
+
+  message Tap {
+    bool check_expected_value = 1;
+    string expected_value = 2;
+    SearchableKey expected_key = 3;
+  }
+
+  message Scroll {
+    enum Direction {
+      UP = 0;
+      DOWN = 1;
+      LEFT = 2;
+      RIGHT = 3;
+      VISIBLE = 4;
+    }
+    Direction direction = 1;
+  }
+
+  message SetValue {
+    string value = 1;
+  }
+
+  // Press and hold the request's target, drag to the destination below, and
+  // release. All durations are in seconds; a zero value means the server
+  // default noted against each field.
+  message Drag {
+    // A destination is required; unlike the source, it has no frontmost
+    // default.
+    oneof destination {
+      string marker = 1;
+      Point point = 2;
+    }
+    SearchableKey destination_match_key = 3;
+    uint32 destination_depth = 4;
+    // How long to hold the source before moving. Default 0.5.
+    double press_duration = 5;
+    // How long the movement itself takes. Default 0.5.
+    double duration = 6;
+    // How long to hold the destination before releasing. Default 0.1.
+    double release_duration = 7;
+    // Distance between interpolated touch points, in points. Default 10.
+    double delta = 8;
+  }
+
+  message Wait {
+    double timeout = 1;
+    double poll_interval = 2;
+    // Superseded by AccessibilityActionRequest.backend, which every action
+    // shares. Still read when that field is unset, so a client older than it
+    // keeps selecting a backend for wait.
+    AccessibilityInfoRequest.Backend backend = 3 [ deprecated = true ];
+  }
+
+  oneof action {
+    Wait wait = 10;
+    Tap tap = 5;
+    Scroll scroll = 6;
+    SetValue set_value = 7;
+    Drag drag = 8;
+  }
+}
+
+message TargetDescriptionRequest {
+  bool fetch_diagnostics = 1;
+}
+
+message TargetDescriptionResponse {
+  TargetDescription target_description = 1;
+  CompanionInfo companion = 2;
+}
+
+message HIDEvent {
+  enum HIDDirection {
+    DOWN = 0;
+    UP = 1;
+  }
+
+  message HIDTouch {
+    Point point = 1;
+  }
+
+  enum HIDButtonType {
+    APPLE_PAY = 0;
+    HOME = 1;
+    LOCK = 2;
+    SIDE_BUTTON = 3;
+    SIRI = 4;
+    PLAY_PAUSE = 5;
+    VOLUME_UP = 6;
+    VOLUME_DOWN = 7;
+    EJECT = 8;
+  }
+
+  message HIDButton {
+    HIDButtonType button = 1;
+  }
+
+  message HIDKey {
+    uint64 keycode = 1;
+  }
+
+  message HIDPressAction {
+    oneof action {
+      HIDTouch touch = 1;
+      HIDButton button = 2;
+      HIDKey key = 3;
+    }
+  }
+
+  message HIDPress {
+    HIDPressAction action = 1;
+    HIDDirection direction = 2;
+  }
+
+  message HIDSwipe {
+    Point start = 1;
+    Point end = 2;
+    double delta = 5;
+    double duration = 6;
+  }
+
+  message HIDDelay {
+    double duration = 1;
+  }
+
+  message HIDPinch {
+    Point center = 1;
+    double scale = 2;
+    double duration = 3;
+    double radius = 4;
+  }
+
+  enum HIDOrientationType {
+    PORTRAIT = 0;
+    PORTRAIT_UPSIDE_DOWN = 1;
+    LANDSCAPE_LEFT = 2;
+    LANDSCAPE_RIGHT = 3;
+  }
+
+  message HIDOrientation {
+    HIDOrientationType orientation = 1;
+  }
+
+  message HIDShake {}
+
+  message HIDHinge {
+    // Degrees from 0 (closed) to 180 (flat), inclusive.
+    double angle = 1;
+  }
+
+  // Experimental display-selection clients used field 7.
+  reserved 7;
+
+  oneof event {
+    HIDPress press = 1;
+    HIDSwipe swipe = 2;
+    HIDDelay delay = 3;
+    HIDPinch pinch = 4;
+    HIDOrientation orientation = 5;
+    HIDShake shake = 6;
+    HIDHinge hinge = 8;
+  }
+}
+
+message HIDResponse {}
+
+message ScreenDimensions {
+  uint64 width = 1;
+  uint64 height = 2;
+  double density = 3;
+  uint64 width_points = 4;
+  uint64 height_points = 5;
+}
+
+message TargetDescription {
+  string udid = 1;
+  string name = 2;
+  ScreenDimensions screen_dimensions = 3;
+  string state = 4;
+  string target_type = 5;
+  string os_version = 6;
+  string architecture = 7;
+  bytes extended = 9;
+  bytes diagnostics = 10;
+  // Every display a booted simulator reports. Empty for any other target, and
+  // from a companion that predates this field.
+  repeated Display displays = 11;
+}
+
+message Display {
+  // Names this display in a video request.
+  string unique_id = 1;
+  // The runtime's name, which need not be readable: an iPhone Duo reports
+  // "LCD" for its cover display and "LCD-1" for its inner one.
+  string name = 2;
+  // Whether the guest is presenting on this display.
+  bool active = 3;
+  // Built into the device, rather than external or wireless.
+  bool integrated = 4;
+  // Pixels, in the current interface orientation.
+  uint64 width = 5;
+  uint64 height = 6;
+  double density = 7;
+}
