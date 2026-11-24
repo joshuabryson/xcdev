@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-/// What a `ui` command needs to talk to its clone's runner, or to its sim agent.
+/// What a `ui` command needs to talk to its clone's runner.
 public struct RunnerSession: Sendable, Equatable {
     public let device: String
     public let udid: String
@@ -9,11 +9,9 @@ public struct RunnerSession: Sendable, Equatable {
     public let token: String
     /// True when this command had to replace a runner that had stopped working.
     public let restarted: Bool
-    /// The sim agent's socket, when the agent drives the clone.
-    public var socket: String?
 
     public var endpoint: RunnerEndpoint {
-        socket.map { RunnerEndpoint(socket: $0) } ?? RunnerEndpoint(port: port, token: token)
+        RunnerEndpoint(port: port, token: token)
     }
 }
 

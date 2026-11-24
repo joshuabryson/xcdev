@@ -1,10 +1,10 @@
 import Foundation
 
-/// Where a clone's idle session and its sim agent are kept: `<XCDEV_HOME>/devices/<udid>/`.
+/// Where a clone's idle session and its idb companion are kept: `<XCDEV_HOME>/devices/<udid>/`.
 public struct DeviceFiles: Sendable, Equatable {
     public let folder, lease, lock, watchdog, startLock: String
-    /// The sim agent's socket, its record, its log, the lock its start holds, and its recent starts.
-    public let driverSocket, driverRecord, driverLog, driverStartLock, driverStarts: String
+    /// The socket and record a sim agent of an earlier xcd left: only the leftover reaping reads them.
+    public let driverSocket, driverRecord: String
     /// idb's companion: its record and its log, and the lock a `ui` command holds while it uses the clone.
     public let companionRecord, companionLog, uiLock: String
 
@@ -16,9 +16,6 @@ public struct DeviceFiles: Sendable, Equatable {
         startLock = folder + "/start.lock"
         driverSocket = folder + "/driver.sock"
         driverRecord = folder + "/driver.json"
-        driverLog = folder + "/driver.log"
-        driverStartLock = folder + "/driver-start.lock"
-        driverStarts = folder + "/driver-starts.json"
         companionRecord = folder + "/companion.json"
         companionLog = folder + "/companion.log"
         uiLock = folder + "/ui.lock"

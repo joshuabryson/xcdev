@@ -26,7 +26,7 @@ let package = Package(
                 .product(name: "GRPCProtobuf", package: "grpc-swift-protobuf"),
                 .product(name: "SwiftProtobuf", package: "swift-protobuf"),
             ],
-            exclude: ["UIRunner/Project", "SimDriver/UPSTREAM.md", "Idb/idb.proto", "Idb/UPSTREAM.md"],
+            exclude: ["UIRunner/Project", "Idb/idb.proto", "Idb/UPSTREAM.md"],
             linkerSettings: [.linkedFramework("IOKit")]
         ),
         .executableTarget(

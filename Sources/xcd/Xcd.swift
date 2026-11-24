@@ -16,12 +16,11 @@ struct Xcd: AsyncParsableCommand {
             XcodeCommand.self, WorktreeCommand.self, SimCommand.self, UICommand.self, ConfigCommand.self,
             ContextCommand.self, InitCommand.self, GuideCommand.self, DoctorCommand.self, PruneCommand.self,
             LintCommand.self, FormatCommand.self, RecordWindowCommand.self, WatchDeviceCommand.self,
-            SimAgentCommand.self,
         ]
     )
 
     /// Built-in commands as `xcd help` lists them, from the command tree; the hidden ones (`_record-window`,
-    /// `_watch-device`, `_sim-agent`) are left out.
+    /// `_watch-device`) are left out.
     static var builtins: [BuiltinCommandInfo] {
         configuration.subcommands.filter { $0.configuration.shouldDisplay }.map {
             BuiltinCommandInfo(name: $0._commandName, aliases: $0.configuration.aliases,
@@ -35,14 +34,14 @@ struct Xcd: AsyncParsableCommand {
     }
 
     /// `xcd help …` and unknown command names are handled here; everything else goes to ArgumentParser.
-    /// Ctrl-C and SIGTERM are handled for every command from the start (see `Interrupts`), except in the three detached
+    /// Ctrl-C and SIGTERM are handled for every command from the start (see `Interrupts`), except in the detached
     /// helpers: on SIGINT the window recorder takes no more stills and finishes its MP4, which the handler would
-    /// pre-empt (it exits 130 at once), and a SIGTERM ends the idle watchdog and the sim agent plainly.
+    /// pre-empt (it exits 130 at once), and a SIGTERM ends the idle watchdog plainly.
     static func main() async {
         assert(builtinNames.isSubset(of: BuiltinCommands.reservedNames),
                "add new built-in names to BuiltinCommands.reservedNames")
         signal(SIGPIPE, SIG_IGN)    // a reader that went away is EPIPE, not death; children get SIGPIPE back
-        let helpers = [MacWindowRecorder.marker, Watchdogs.marker, SimAgents.marker]
+        let helpers = [MacWindowRecorder.marker, Watchdogs.marker]
         if helpers.contains(CommandLine.arguments.dropFirst().first ?? "") {
             await runBuiltin()
             return

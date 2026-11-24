@@ -179,7 +179,7 @@ public struct UIStopReport: Reportable {
     static let macRebuildNote = "--rebuild does nothing on a Mac"
 
     public var text: String {
-        var lines = stopped.isEmpty ? ["no UI runner was running for \(device)"] : stopped
+        var lines = stopped
         if rebuild, !stopped.contains(Self.macRebuildNote) { lines.append("the UI runner will be rebuilt on next use") }
         return lines.joined(separator: "\n")
     }
