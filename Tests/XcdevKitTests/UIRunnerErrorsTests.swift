@@ -1,7 +1,7 @@
 import Testing
 @testable import XcdevKit
 
-/// The Mac driver's and the sim agent's refusals and failures, as xcd errors with their own `next:`.
+/// The Mac driver's and the simulator driver's refusals and failures, as xcd errors with their own `next:`.
 @Suite struct UIRunnerErrorsTests {
     func error(_ code: String, _ message: String) -> XcdError {
         UIRunnerErrors.error(RunnerFailure(code: code, message: message), target: "id:name", timeout: .seconds(1))
@@ -39,16 +39,26 @@ import Testing
         #expect(keyboard.next == "dismiss the keyboard first (tap its Return or Done key), then retry")
     }
 
-    /// The sim agent refuses what only the runner does for now, and names the runner in its message.
-    @Test func whatTheSimAgentCannotDoYetSaysToUseTheRunner() {
-        let refused = error(RunnerFailure.Code.unsupported,
-                            "rotation goes through the runner for now; use `--driver runner`")
+    /// Text with a character idb cannot type says how to paste it instead.
+    @Test func untypeableTextSaysPaste() {
+        let refused = error(RunnerFailure.Code.unsupported, "\(SimulatorDriver.untypeable); it cannot type: é")
         #expect(refused.code == .platformUnsupported
-                && refused.message == "rotation goes through the runner for now; use `--driver runner`")
-        #expect(refused.next == "use `--driver runner`")
+                && refused.message == "idb types only characters on a US keyboard; it cannot type: é")
+        #expect(refused.next == SimulatorDriver.pasteNext)
         let absent = error(RunnerFailure.Code.unsupported, "this device has no action button")
         #expect(absent.next
                 == "pick a device from .xcdev.yml that can do this with `--device <name>`, or leave this step out")
+    }
+
+    /// The driver's read of an app whose tree stayed empty, as an action's failure and wrapped in the tree's words.
+    @Test func anEmptyTreeSaysRelaunch() {
+        let empty = RunnerFailure(code: RunnerFailure.Code.internal, message: SimulatorDriver.emptyTree)
+        for message in [SimulatorDriver.emptyTree, "could not read the screen: \(empty)"] {
+            let failed = error(RunnerFailure.Code.internal, message)
+            #expect(failed.code == .runnerFailed && failed.message == "the app's accessibility tree is empty")
+            #expect(failed.next == "relaunch the app with `xcd run` or `xcd launch`; xcd turns on its accessibility "
+                + "before every launch it makes")
+        }
     }
 
     @Test func behindAnAlertSaysAnswerTheAlert() {

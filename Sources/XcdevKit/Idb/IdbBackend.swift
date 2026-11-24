@@ -49,6 +49,10 @@ final class IdbBackend: SimulatorBackend {
     /// The whole read; a lookup asks for the same, since it needs every field the read gives.
     func readScreen(lookup _: Bool) throws -> ScreenRead {
         let (json, header) = try read(Self.request(), step: "read")
+        guard !header.elements.isEmpty else {
+            throw BackendError(kind: .nothingInFront, step: "read",
+                               message: "idb's reply names no application in front")
+        }
         let display = header.screen?.display
         guard let scale = display?.scale, let rotation = display?.rotation else {
             throw BackendError(kind: .failed, step: "read", message: "idb's reply does not give the screen's scale "
@@ -68,9 +72,10 @@ final class IdbBackend: SimulatorBackend {
     }
 
     /// The running app's process, from the companion's app list; SpringBoard's is the one xcd was given, since the
-    /// list names SpringBoard with no process.
+    /// list names SpringBoard with no process. SpringBoard's bundle id is matched in any case: xcd also spells it
+    /// `com.apple.SpringBoard`.
     func appProcess(_ bundleId: String) throws -> Int32? {
-        if bundleId == Self.springBoard { return springBoardPid }
+        if bundleId.lowercased() == Self.springBoard { return springBoardPid }
         let apps = try call("app list", deadline: Self.callDeadline) {
             try await $0.listApps(deadline: Self.callDeadline)
         }

@@ -43,19 +43,23 @@ extension IdbBackend {
 
     /// The Home button; the companion has no other button xcd offers.
     func press(_ button: HardwareButton) throws {
-        guard capabilities.buttons.contains(button) else {
+        let type: Idb_HIDEvent.HIDButtonType
+        switch button {
+        case .home:
+            type = .home
+        case .action, .camera:
             throw BackendError(kind: .failed, step: "button",
                                message: "idb's companion has no \(button.rawValue) button")
         }
-        let home = { (direction: Idb_HIDEvent.HIDDirection) in
+        let event = { (direction: Idb_HIDEvent.HIDDirection) in
             Idb_HIDEvent.with {
                 $0.press = .with {
-                    $0.action = .with { $0.button = .with { $0.button = .home } }
+                    $0.action = .with { $0.button = .with { $0.button = type } }
                     $0.direction = direction
                 }
             }
         }
-        try send([home(.down), Self.delay(Self.homeHold), home(.up)], step: "button", lasting: Self.homeHold)
+        try send([event(.down), Self.delay(Self.homeHold), event(.up)], step: "button", lasting: Self.homeHold)
     }
 
     /// The device's physical orientation; nil when it lies face up or face down, or the simulator does not know it yet

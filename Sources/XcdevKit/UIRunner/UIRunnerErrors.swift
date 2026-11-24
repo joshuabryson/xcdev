@@ -121,9 +121,9 @@ enum UIRunnerErrors {
     }
 
     static func unsupported(_ failure: RunnerFailure, target _: String, _: Duration) -> XcdError {
-        // The sim agent's refusals: the runner does what the agent cannot yet.
-        if failure.message.contains(SimDriver.useRunner) {
-            return XcdError(.platformUnsupported, failure.message, next: SimDriver.useRunner)
+        // Text with a character the simulator driver has no key for, which can be pasted instead.
+        if failure.message.contains(SimulatorDriver.untypeable) {
+            return XcdError(.platformUnsupported, failure.message, next: SimulatorDriver.pasteNext)
         }
         return XcdError(.platformUnsupported, failure.message,
                         next: "pick a device from .xcdev.yml that can do this with `--device <name>`, or leave this "
@@ -149,9 +149,9 @@ enum UIRunnerErrors {
                             next: "run `xcd ui screenshot` to see the window, or ask the user whether a system prompt "
                                 + "is up")
         }
-        // The sim agent's read of an app whose accessibility is off, or not up yet after its launch.
-        if failure.message.contains(SimDriver.emptyTreeWords) {
-            return XcdError(.runnerFailed, SimDriver.emptyTree,
+        // The simulator driver's read of an app whose accessibility is off, or not up yet after its launch.
+        if failure.message.contains(SimulatorDriver.emptyTreeWords) {
+            return XcdError(.runnerFailed, SimulatorDriver.emptyTree,
                             next: "relaunch the app with `xcd run` or `xcd launch`; xcd turns on its accessibility "
                                 + "before every launch it makes")
         }

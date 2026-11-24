@@ -80,17 +80,22 @@ extension IdbIntegrationTests {
         return value
     }
 
-    /// What a `describe` costs, which `IdbBackend` asks once per command on iOS 27.
+    /// What a `describe` costs, which `IdbBackend` asks once per command on iOS 27. A call that fails is listed with
+    /// its error, so its time is not taken for a describe's.
     private static func measureDescribe(_ calls: any CompanionCalls) {
-        var times: [Double] = []
+        var times: [String] = []
         for _ in 1...5 {
             let start = ContinuousClock.now
-            _ = try? Blocking.run(step: "describe", deadline: .seconds(5)) {
-                try await calls.describe(deadline: .seconds(5))
+            do {
+                _ = try Blocking.run(step: "describe", deadline: .seconds(5)) {
+                    try await calls.describe(deadline: .seconds(5))
+                }
+                times.append(String(format: "%.1f", DurationText.seconds(ContinuousClock.now - start) * 1000))
+            } catch {
+                times.append("failed (\(error))")
             }
-            times.append(DurationText.seconds(ContinuousClock.now - start) * 1000)
         }
-        let line = "MEASURED describe: \(times.map { String(format: "%.1f", $0) }.joined(separator: ", ")) ms\n"
+        let line = "MEASURED describe: \(times.joined(separator: ", ")) ms\n"
         print(line, terminator: "")
         FileHandle.standardError.write(Data(line.utf8))
     }

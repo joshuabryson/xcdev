@@ -201,6 +201,15 @@ import XcdevTestSupport
         #expect(fronts == [nil, nil])
     }
 
+    /// A reply with no element names no front application either, so the read is tried again like one.
+    @Test func aReadWithNoElementIsNothingInFront() async throws {
+        let fake = FakeCompanionCalls([.json(IdbRecording.reply(elements: "[]"))])
+        let error = try await IdbRecording.run(fake) { backend in
+            IdbRecording.error { _ = try backend.readScreen(lookup: false) }
+        }.get()
+        #expect(error?.kind == .nothingInFront && error?.step == "read")
+    }
+
     @Test(arguments: IdbRecording.screens)
     func aPointReadIsTranslatedLikeAFullRead(_ screen: String) async throws {
         let calls = try IdbRecording.calls(screen)
@@ -264,6 +273,15 @@ import XcdevTestSupport
         let fake = FakeCompanionCalls([.apps([stopped])])
         let pid = try await IdbRecording.run(fake) { try $0.appProcess("dev.example.stopped") }.get()
         #expect(pid == nil)
+    }
+
+    /// The engine spells SpringBoard's bundle id `com.apple.SpringBoard`, so its id is compared without case.
+    @Test func springBoardIsFoundUnderEitherSpelling() async throws {
+        let fake = FakeCompanionCalls()
+        let pids = try await IdbRecording.run(fake) { backend in
+            try ["com.apple.SpringBoard", "com.apple.springboard"].map { try backend.appProcess($0) }
+        }.get()
+        #expect(pids == [70720, 70720] && fake.calls.isEmpty)
     }
 }
 
