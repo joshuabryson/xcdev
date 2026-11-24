@@ -65,7 +65,7 @@ xcd help                  # every command, project command, and plugin
   `isolation: suffix` gives each worktree its own copy of the app under a suffixed bundle id, so worktrees do not
   share its data, for apps whose entitlements allow an ad-hoc re-sign. `--show` brings the app forward when a person
   wants to see it.
-- `xcd sim fold open|half|closed` and `xcd ui rotate` on the iPhone Duo (Xcode 27.1, iOS 27.1 runtime) go through
+- `xcd sim fold open|half|closed` on the iPhone Duo (Xcode 27.1, iOS 27.1 runtime) goes through
   the simulator's pose pipeline. No public command opens a foldable's hinge, so this uses a private CoreSimulator
   interface, the same one RocketSim uses, looked up by name at run time. If an Xcode update changes it, the command
   fails and says which piece is missing.
