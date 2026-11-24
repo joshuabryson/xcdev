@@ -4,7 +4,8 @@ import Foundation
 /// One serves one command; `memory` and `notes` are what the session keeps after it.
 ///
 /// A whole read tells which application is in front, so `appState` makes one, and the `appSnapshot`,
-/// `systemSnapshot`, and `systemAlert` that follow it use that read until input is sent.
+/// `systemSnapshot`, and `systemAlert` that follow it use that read until input is sent. Around an action, where no
+/// read would be reused, `appState` asks only which application is in front.
 final class SimulatorDriver: DeviceDriving {
     /// Why text with a character outside the key table is refused. xcd reads these words.
     static let untypeable = "idb types only characters on a US keyboard"
@@ -49,6 +50,11 @@ final class SimulatorDriver: DeviceDriving {
     private(set) var current: ScreenRead?
     /// What `appState`'s read gave, until `appSnapshot` or `systemSnapshot` takes it or input is sent.
     private var stateRead: Result<ScreenRead, any Error>?
+    /// The front application `stillThere` just read, for the next `appState`; nil once used, or once input is sent or
+    /// the screen read.
+    private var keptFront: FrontApp?
+    /// Whether input was sent since the last whole read of the screen.
+    private var inputSinceRead = false
 
     init(backend: any SimulatorBackend, memory: DriverMemory,
          now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime },
@@ -77,6 +83,9 @@ final class SimulatorDriver: DeviceDriving {
 
     /// A gesture ended now: the next read waits for the screen to settle.
     func markGesture() { memory.lastGesture = clock() }
+
+    /// Keeps the front application `stillThere` read, so the `appState` that follows needs no call.
+    func keepFront(_ front: FrontApp) { keptFront = front }
 }
 
 // MARK: - The app and the system
@@ -86,6 +95,11 @@ extension SimulatorDriver {
     /// in front; not running when the app has no process.
     func appState(_ bundleId: String) -> AppRunState {
         guard let pid = (try? appPid(bundleId)) ?? nil else { return .notRunning }
+        if let front = quickFront(), let state = state(from: front, pid: pid) {
+            // A whole read made before this answer is older than it.
+            stateRead = nil
+            return state
+        }
         let outcome = Result { try freshRead() }
         stateRead = outcome
         switch outcome {
@@ -101,6 +115,30 @@ extension SimulatorDriver {
             // `appSnapshot`'s to throw. With the connection lost nothing more can be read, so a wait for the app to
             // leave the front ends at once.
             return connectionLost ? .background : .foreground
+        }
+    }
+
+    /// The front application without a whole read, where none would be reused: the answer `stillThere` just had, or,
+    /// with input sent since the last read, one `front()`. After an action the engine asks only whether the app is
+    /// still running, and the tree it reads next is read again anyway. Nil when the whole read is due.
+    private func quickFront() -> Result<FrontApp?, any Error>? {
+        if let kept = keptFront {
+            keptFront = nil
+            return .success(kept)
+        }
+        guard inputSinceRead else { return nil }
+        return Result { try call { try backend.front() } }
+    }
+
+    /// The app's state from the front application alone; nil when SpringBoard is in front, since only a whole read
+    /// shows whether an alert is up. Nothing in front yet is an app still launching; a failure is left to the read
+    /// that follows, unless the connection is lost.
+    private func state(from front: Result<FrontApp?, any Error>, pid: Int32) -> AppRunState? {
+        switch front {
+        case .success(let found?) where found.isSystem: nil
+        case .success(let found?): found.pid == pid ? .foreground : .background
+        case .success(nil): .foreground
+        case .failure: connectionLost ? .background : .foreground
         }
     }
 
@@ -188,6 +226,8 @@ extension SimulatorDriver {
         }
         latest = read
         current = read
+        inputSinceRead = false
+        keptFront = nil
         return read
     }
 
@@ -213,8 +253,10 @@ extension SimulatorDriver {
         if connectionLost, let lastError { throw lastError }
         if input {
             inputSent = true
+            inputSinceRead = true
             stateRead = nil
             current = nil
+            keptFront = nil
         }
         do {
             return try body()

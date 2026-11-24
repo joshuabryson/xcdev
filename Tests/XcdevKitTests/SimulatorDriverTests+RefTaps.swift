@@ -8,11 +8,13 @@ import XcdevTestSupport
 extension SimulatorDriverTests {
     /// A backend with the app in front and `answer` at every point, and a driver that knows the app's process.
     func refDriver(front: FrontApp? = FrontApp(pid: SimulatorDriverTests.appPid, isSystem: false),
-                   answer: ScreenElement? = SimulatorDriverTests.goButton) -> (SimulatorDriver, FakeBackend) {
+                   answer: ScreenElement? = SimulatorDriverTests.goButton,
+                   clock: Clock = Clock()) -> (SimulatorDriver, FakeBackend) {
         let fake = backend([Self.appRead()])
         fake.fronts = [front]
         fake.elements = [answer]
-        return (make(fake, memory: DriverMemory(lastGesture: nil, appPids: [Self.bundle: Self.appPid])), fake)
+        let memory = DriverMemory(lastGesture: nil, appPids: [Self.bundle: Self.appPid])
+        return (make(fake, memory: memory, clock: clock), fake)
     }
 
     @Test func stillThereWhenTheSameElementAnswers() {
@@ -78,5 +80,105 @@ extension SimulatorDriverTests {
         let (failing, fake) = refDriver()
         fake.fail(.pointRead, with: BackendError(kind: .failed, step: "point read", message: "odd reply"))
         #expect(!failing.stillThere(Self.flatNode(Self.goButton)))
+    }
+}
+
+/// What an action reads: a whole read where the engine looks at the tree, and only the front application around the
+/// action itself, where no whole read would be reused.
+extension SimulatorDriverTests {
+    func target(_ target: TargetSpec, timeout: Double = 1) -> TargetRequest {
+        TargetRequest(bundleId: Self.bundle, system: false, target: target, role: nil, index: nil, timeout: timeout,
+                      gone: false)
+    }
+
+    /// A new command's engine, with the ref table the command before saved: `e1` is the Go button.
+    func engineWithSavedRef(_ driver: SimulatorDriver) -> RunnerEngine {
+        let goNode = Self.flatNode(Self.goButton)
+        return RunnerEngine(device: driver, refs: ["e1": goNode.signature], lastRef: 1, refNodes: ["e1": goNode],
+                            refScreen: Self.screen)
+    }
+
+    @Test func aQuickRefTapMakesNoScreenRead() throws {
+        let (driver, fake) = refDriver()
+        _ = try engineWithSavedRef(driver).tap(target(.ref("e1"))).get()
+        #expect(fake.log == [.front, .pointRead, .touch, .front])
+        #expect(fake.sent == [.touch(.tap(ScreenPoint(x: 201, y: 725)))])
+    }
+
+    @Test func anOrdinaryTapMakesOneScreenReadThenAFrontRead() throws {
+        let (driver, fake) = refDriver()
+        _ = try RunnerEngine(device: driver).tap(target(.id("go"))).get()
+        #expect(fake.log == [.read, .touch, .front])
+    }
+
+    /// The first look after a tap reads the front, then the screen until it settles; each later look is one read,
+    /// which the tree and the alert both use.
+    @Test func aWaitAfterATapReadsTheFrontThenTheSettledScreen() throws {
+        let clock = Clock()
+        let (driver, fake) = refDriver(clock: clock)
+        try driver.tap(x: 1, y: 2)
+        let waited = RunnerEngine(device: driver).wait(target(.id("missing"), timeout: 0.3))
+        #expect(throws: RunnerFailure.self) { try waited.get() }
+        let laterLooks = clock.pauses.count
+        let expected: [FakeBackend.Member] = [.touch, .front, .read, .read] + Array(repeating: .read, count: laterLooks)
+        #expect(laterLooks >= 2 && fake.log == expected)
+    }
+
+    /// SpringBoard in front after a tap may mean an alert, which only a whole read shows.
+    @Test func aSystemFrontAfterATapIsReadWholeForAnAlert() throws {
+        let (driver, fake) = refDriver(front: FrontApp(pid: Self.springBoardPid, isSystem: true))
+        fake.reads = [Self.systemRead(alert: true)]
+        try driver.tap(x: 1, y: 2)
+        #expect(driver.appState(Self.bundle) == .foreground)
+        #expect(driver.notes == [SimulatorDriver.behindAlertNote])
+        // The read settles after the tap; the tree and the alert then use it.
+        #expect(fake.log == [.touch, .front, .read, .read])
+        #expect(try driver.appSnapshot(Self.bundle) == Self.standIn && driver.systemAlert() != nil)
+        #expect(fake.log.count == 4)
+    }
+
+    /// After input, the front alone answers: another application is background, nothing in front yet is an app
+    /// still launching, and a failed call is left to the read that follows.
+    @Test func afterInputTheFrontAloneAnswers() throws {
+        let answers: [(FrontApp?, AppRunState)] = [
+            (FrontApp(pid: 777, isSystem: false), .background), (nil, .foreground),
+        ]
+        for (front, state) in answers {
+            let (driver, fake) = refDriver(front: front)
+            try driver.press(x: 1, y: 2, duration: 1)
+            #expect(driver.appState(Self.bundle) == state)
+            #expect(fake.log == [.touch, .front])
+        }
+        let (failing, fake) = refDriver()
+        fake.fail(.front, with: BackendError(kind: .deadline, step: "front", message: "late"))
+        try failing.typeText("a")
+        #expect(failing.appState(Self.bundle) == .foreground && failing.lastError?.step == "front")
+        #expect(fake.log == [.keys, .front])
+    }
+
+    /// The front `stillThere` read answers only the `appState` right after it, and a whole read made before it is
+    /// not used after it.
+    @Test func aFrontFromStillThereAnswersOnce() throws {
+        let (driver, fake) = refDriver()
+        _ = driver.appState(Self.bundle)
+        #expect(driver.stillThere(Self.flatNode(Self.goButton)))
+        #expect(driver.appState(Self.bundle) == .foreground)
+        #expect(fake.log == [.read, .front, .pointRead])
+        #expect(try driver.appSnapshot(Self.bundle) == Self.appRead().root.snapshot)
+        #expect(fake.log == [.read, .front, .pointRead, .read])
+
+        // Used once: the `appState` after the next makes the whole read again.
+        let (twice, twiceFake) = refDriver()
+        #expect(twice.stillThere(Self.flatNode(Self.goButton)))
+        _ = twice.appState(Self.bundle)
+        _ = twice.appState(Self.bundle)
+        #expect(twiceFake.log == [.front, .pointRead, .read])
+
+        // Input after `stillThere` ends its answer: the next `appState` asks for the front itself.
+        let (tapped, tappedFake) = refDriver()
+        #expect(tapped.stillThere(Self.flatNode(Self.goButton)))
+        try tapped.tap(x: 1, y: 2)
+        _ = tapped.appState(Self.bundle)
+        #expect(tappedFake.log == [.front, .pointRead, .touch, .front])
     }
 }

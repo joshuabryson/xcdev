@@ -7,10 +7,12 @@ extension SimulatorDriver {
     /// disabled one is left to the full read, which refuses it. The app in front must be one whose process xcd looked
     /// up, and never SpringBoard: an alert puts SpringBoard in front, and a point outside the alert can still name the
     /// app's element. A web page's elements are WebKit's, so a ref tap there takes the full read. Any failure is no.
+    /// The front application read here answers the `appState` that follows, which then makes no call.
     func stillThere(_ node: FlatNode) -> Bool {
         do {
-            guard let front = try call({ try backend.front() }), !front.isSystem,
-                  memory.appPids.values.contains(front.pid) else { return false }
+            guard let front = try call({ try backend.front() }) else { return false }
+            keepFront(front)
+            guard !front.isSystem, memory.appPids.values.contains(front.pid) else { return false }
             let centre = ScreenPoint(x: node.frame.midX, y: node.frame.midY)
             guard let found = try call({ try backend.element(at: centre) }) else { return false }
             return found.pid == front.pid && found.node.enabled

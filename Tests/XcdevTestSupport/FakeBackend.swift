@@ -29,6 +29,8 @@ public final class FakeBackend: SimulatorBackend {
     public private(set) var sent: [Sent] = []
     /// How many times each member was called.
     public private(set) var calls: [Member: Int] = [:]
+    /// Every member called, in the order of the calls.
+    public private(set) var log: [Member] = []
     /// The lookup flag of each `readScreen`, in order.
     public private(set) var lookups: [Bool] = []
     private var failures: [Member: [BackendError]] = [:]
@@ -93,6 +95,7 @@ public final class FakeBackend: SimulatorBackend {
 
     private func enter(_ member: Member) throws {
         calls[member, default: 0] += 1
+        log.append(member)
         if var queued = failures[member], !queued.isEmpty {
             let error = queued.removeFirst()
             failures[member] = queued
