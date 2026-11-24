@@ -5,6 +5,8 @@ public struct DeviceFiles: Sendable, Equatable {
     public let folder, lease, lock, watchdog, startLock: String
     /// The sim agent's socket, its record, its log, the lock its start holds, and its recent starts.
     public let driverSocket, driverRecord, driverLog, driverStartLock, driverStarts: String
+    /// idb's companion: its record and its log, and the lock a `ui` command holds while it uses the clone.
+    public let companionRecord, companionLog, uiLock: String
 
     public init(udid: String, globalPaths: GlobalPaths) {
         folder = globalPaths.devicesDirectory + "/" + udid
@@ -17,6 +19,9 @@ public struct DeviceFiles: Sendable, Equatable {
         driverLog = folder + "/driver.log"
         driverStartLock = folder + "/driver-start.lock"
         driverStarts = folder + "/driver-starts.json"
+        companionRecord = folder + "/companion.json"
+        companionLog = folder + "/companion.log"
+        uiLock = folder + "/ui.lock"
     }
 }
 

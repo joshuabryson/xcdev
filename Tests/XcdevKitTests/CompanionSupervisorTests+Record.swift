@@ -1,0 +1,63 @@
+import Foundation
+import Testing
+import XcdevTestSupport
+@testable import XcdevKit
+
+extension CompanionSupervisorTests {
+    // MARK: - SpringBoard and the checked flag
+
+    @Test func springBoardsPidIsRecordedAtAStart() async throws {
+        let fake = setup()
+        defer { remove(fake) }
+        let record = try await fake.supervisor.companion(for: fake.target())
+        #expect(record.springBoardPid == 612)
+        let spawn = try #require(fake.runner.calls.first { $0.arguments.starts(with: ["simctl", "spawn"]) })
+        #expect(spawn.arguments == ["simctl", "spawn", Self.udid, "launchctl", "list"])
+        #expect(spawn.environment == ["DEVELOPER_DIR": Self.developerDir])
+    }
+
+    @Test func aFailedSpringBoardLookupStillStarts() async throws {
+        let fake = setup()
+        defer { remove(fake) }
+        fake.runner.stub(["xcrun", "simctl", "spawn"], exitCode: 1, stderr: "boom")
+        let failed = try await fake.supervisor.companion(for: fake.target())
+        #expect(failed.springBoardPid == nil)
+        fake.runner.stub(["xcrun", "simctl", "spawn"], stdout: "-\t0\tcom.apple.SpringBoard\n")
+        _ = await fake.supervisor.stop(udid: Self.udid)
+        let dash = try await fake.supervisor.companion(for: fake.target())
+        #expect(dash.springBoardPid == nil)
+    }
+
+    @Test func refreshRewritesTheRecord() async throws {
+        let fake = setup()
+        defer { remove(fake) }
+        fake.runner.stub(["xcrun", "simctl", "spawn"], stdout: "")
+        let first = try await fake.supervisor.companion(for: fake.target())
+        #expect(first.springBoardPid == nil)
+        fake.runner.stub(["xcrun", "simctl", "spawn"], stdout: Self.launchctl)
+        #expect(await fake.supervisor.refreshSpringBoard(udid: Self.udid) == 612)
+        let saved = try #require(fake.supervisor.live(udid: Self.udid))
+        #expect(saved.springBoardPid == 612)
+        #expect(saved.pid == first.pid)
+        #expect(await fake.supervisor.refreshSpringBoard(udid: Self.other) == nil)      // no record
+    }
+
+    @Test func markCheckedKeepsTheRestOfTheRecord() async throws {
+        let fake = setup()
+        defer { remove(fake) }
+        let first = try await fake.supervisor.companion(for: fake.target())
+        try fake.supervisor.markChecked(udid: Self.udid)
+        var expected = first
+        expected.replyChecked = true
+        #expect(fake.supervisor.live(udid: Self.udid) == expected)
+        try fake.supervisor.markChecked(udid: Self.other)                        // no record: nothing happens
+    }
+
+    @Test func theRecordIsPrivate() async throws {
+        let fake = setup()
+        defer { remove(fake) }
+        _ = try await fake.supervisor.companion(for: fake.target())
+        let attributes = try FileManager.default.attributesOfItem(atPath: fake.files().companionRecord)
+        #expect((attributes[.posixPermissions] as? Int) == 0o600)
+    }
+}

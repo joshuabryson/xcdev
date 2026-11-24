@@ -168,18 +168,32 @@ struct BootedSimulator: Sendable {
         return nil
     }
 
-    /// When each of `udids` booted: the start of the `launchd_sim` whose arguments name its device folder
-    /// (`…/Devices/<udid>/data/var/run/launchd_bootstrap.plist`). A process that exited since `ps` listed it, or
-    /// whose arguments cannot be read, is skipped, and so is a failed `ps`: that simulator has no boot time.
+    /// When each of `udids` booted, from the start of its `launchd_sim` (see `CloneBoot`).
     static func bootTimes(_ udids: [String], _ env: DoctorEnvironment) async -> [String: Date] {
-        let pids = (try? await ProcessLookup(runner: env.runner).pids(named: "launchd_sim")) ?? []
-        var times: [String: Date] = [:]
+        await CloneBoot.startTimes(udids, runner: env.runner, inspector: env.detached.inspector)
+            .mapValues { Date(timeIntervalSince1970: $0) }
+    }
+}
+
+/// When a simulator clone booted: the start of the `launchd_sim` whose arguments name its device folder
+/// (`…/Devices/<udid>/data/var/run/launchd_bootstrap.plist`).
+enum CloneBoot {
+    /// Seconds since 1970 when each of `udids` booted. A process that exited since `ps` listed it, or whose arguments
+    /// cannot be read, is skipped, and so is a failed `ps`: that simulator has no boot time.
+    static func startTimes(_ udids: [String], runner: any ProcessRunning,
+                           inspector: any ProcessInspecting) async -> [String: Double] {
+        let pids = (try? await ProcessLookup(runner: runner).pids(named: "launchd_sim")) ?? []
+        var times: [String: Double] = [:]
         for pid in pids.sorted() {
-            guard let process = env.detached.inspector.identity(of: pid) else { continue }
+            guard let process = inspector.identity(of: pid) else { continue }
             for udid in udids where process.arguments.contains(where: { $0.contains("/Devices/\(udid)/") }) {
-                times[udid] = Date(timeIntervalSince1970: process.startTime)
+                times[udid] = process.startTime
             }
         }
         return times
+    }
+
+    static func startTime(udid: String, runner: any ProcessRunning, inspector: any ProcessInspecting) async -> Double? {
+        await startTimes([udid], runner: runner, inspector: inspector)[udid]
     }
 }
