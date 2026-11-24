@@ -82,4 +82,24 @@ import Testing
         #expect(error?.next == Self.next(devices))
         #expect(error?.next?.hasSuffix("`ls -l '\(devices)'`") == true)
     }
+
+    /// A try fails as a hold does: every simulator `ui` command takes one on its clone's `ui.lock`, which a `sudo xcd`
+    /// can leave in a folder this user cannot write, and a file can stand where the lock's folder should be.
+    @Test func aTryAtALockThatCannotBeMadeNamesWhatToLookAt() async throws {
+        let base = NSTemporaryDirectory() + "try-\(UUID().uuidString)", folder = base + "/devices/U1"
+        try Self.readOnly(folder)
+        defer { Self.cleanUp(base, readOnly: folder) }
+        let unwritable = await #expect(throws: XcdError.self) {
+            _ = try await FileLock.withLockIfFree(at: folder + "/ui.lock") { true }
+        }
+        #expect(unwritable?.code == .internalError && unwritable?.message.contains(folder + "/ui.lock") == true)
+        #expect(unwritable?.next == Self.next(folder))
+        let file = base + "/devices/plain"
+        try Data().write(to: URL(fileURLWithPath: file))
+        let blocked = await #expect(throws: XcdError.self) {
+            _ = try await FileLock.withLockIfFree(at: file + "/U2/ui.lock") { true }
+        }
+        #expect(blocked?.code == .internalError && blocked?.message.contains(file + "/U2/ui.lock") == true)
+        #expect(blocked?.next == Self.next(file))
+    }
 }

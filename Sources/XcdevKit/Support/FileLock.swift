@@ -65,13 +65,7 @@ public enum FileLock {
     /// file held while any one of them is. Waits while an exclusive holder has it. A lock file this user cannot make,
     /// open, or lock fails with a `next:` naming its folder (`unusable`).
     public static func hold(at path: String) async throws -> Int32 {
-        do {
-            try Disk.makeFolder((path as NSString).deletingLastPathComponent)
-        } catch {
-            throw unusable(path, "cannot make the folder of lock file \(path)", details: [error.localizedDescription])
-        }
-        let descriptor = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
-        guard descriptor >= 0 else { throw unusable(path, "cannot open lock file \(path) (\(describe(errno)))") }
+        let descriptor = try openUsable(at: path)
         let lockErrno = await take(LOCK_SH, on: descriptor, at: path)
         guard lockErrno == 0 else {
             close(descriptor)
@@ -80,8 +74,22 @@ public enum FileLock {
         return descriptor
     }
 
-    /// A lock file `hold` cannot use, most often because a `sudo xcd` left its folder owned by root. `next:` names the
-    /// nearest folder that exists: the lock's own, or the one above it that could not be written into.
+    /// Makes the lock file's folder and opens the file, close-on-exec. A folder or file this user cannot make or open
+    /// fails with a `next:` naming its folder (`unusable`).
+    private static func openUsable(at path: String) throws -> Int32 {
+        do {
+            try Disk.makeFolder((path as NSString).deletingLastPathComponent)
+        } catch {
+            throw unusable(path, "cannot make the folder of lock file \(path)", details: [error.localizedDescription])
+        }
+        let descriptor = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
+        guard descriptor >= 0 else { throw unusable(path, "cannot open lock file \(path) (\(describe(errno)))") }
+        return descriptor
+    }
+
+    /// A lock file `hold` or `withLockIfFree` cannot use, most often because a `sudo xcd` left its folder owned by
+    /// root. `next:` names the nearest folder that exists: the lock's own, or the one above it that could not be
+    /// written into.
     static func unusable(_ path: String, _ message: String, details: [String] = []) -> XcdError {
         var folder = (path as NSString).deletingLastPathComponent
         while !Disk.exists(folder), folder.count > 1 { folder = (folder as NSString).deletingLastPathComponent }
@@ -102,20 +110,14 @@ public enum FileLock {
     }
 
     /// Like `withLock`, but never waits: returns nil without running `body` when someone else holds the lock.
-    /// Doctor uses it for a worktree's lock, which a `wt create` or `wt remove` holds for up to 30 minutes.
+    /// Doctor uses it for a worktree's lock, which a `wt create` or `wt remove` holds for up to 30 minutes, and every
+    /// simulator `ui` command for its clone's. A lock file this user cannot make, open, or lock fails as `hold`'s does.
     public static func withLockIfFree<T: Sendable>(at path: String, _ body: () async throws -> T) async throws -> T? {
-        let directory = (path as NSString).deletingLastPathComponent
-        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-        let descriptor = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
-        guard descriptor >= 0 else {
-            throw XcdError(.internalError, "cannot open lock file \(path) (errno \(errno))")
-        }
+        let descriptor = try openUsable(at: path)
         defer { close(descriptor) }
         let lockErrno = attempt(LOCK_EX | LOCK_NB, on: descriptor)
         if lockErrno == EWOULDBLOCK { return nil }
-        guard lockErrno == 0 else {
-            throw XcdError(.internalError, "cannot lock \(path) (\(describe(lockErrno)))")
-        }
+        guard lockErrno == 0 else { throw unusable(path, "cannot lock \(path) (\(describe(lockErrno)))") }
         defer { flock(descriptor, LOCK_UN) }
         return try await body()
     }

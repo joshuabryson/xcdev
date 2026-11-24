@@ -5,7 +5,8 @@ import XcdevTestSupport
 @testable import XcdevKit
 
 /// The look `xcd open` makes for a route's `expect`, through idb's companion: the companion answers with the
-/// recordings of the sample screen, or of the Home Screen with the sample app behind it.
+/// recordings of the sample screen, or of the Home Screen with the sample app behind it. The driver's clock moves only
+/// when the engine pauses between looks, so it shows how long a look waited.
 @Suite struct UIArrivalTests {
     /// Looks on `companion`'s screen for `target`.
     func look(_ companion: ScriptedCompanion, for target: String = "id:signInButton",
@@ -15,25 +16,33 @@ import XcdevTestSupport
         return try await rig.service.look(for: target, timeout: timeout, device: "iphone", in: &rig.ctx)
     }
 
+    /// The element is there at the first look, so the look takes no time on the driver's clock. A look that waited for
+    /// the element to be gone would have waited out its 10 s instead.
     @Test func anElementThatIsThereIsFound() async throws {
-        guard case .found = try await look(try ScriptedCompanion()) else {
-            Issue.record("the Sign In button was not found")
-            return
-        }
+        let companion = try ScriptedCompanion()
+        let rig = try SimulatorUIRig([companion])
+        defer { rig.remove() }
+        let sight = try await rig.service.look(for: "id:signInButton", timeout: .seconds(10), device: "iphone",
+                                               in: &rig.ctx)
+        #expect(sight == .found(seconds: 0) && rig.clock.value == 1_000 && companion.screenReads == 1)
     }
 
-    /// A look before a delivery asks for no waiting at all, and says what is on screen.
+    /// A look before a delivery asks for no waiting at all, and says what is on screen; a look with a timeout waits it
+    /// out for an element that never comes.
     @Test func aLookWithNoTimeoutAsksTheEngineNotToWait() async throws {
-        let rig = try SimulatorUIRig([try ScriptedCompanion()])
+        let companion = try ScriptedCompanion()
+        let rig = try SimulatorUIRig([companion])
         defer { rig.remove() }
-        let options = UIOptions(device: "iphone", bundle: nil, system: false, role: nil, index: nil, timeout: .zero)
-        #expect(try rig.service.targetRequest("id:welcome", gone: false, options, in: rig.ctx).timeout == 0)
         let sight = try await rig.service.look(for: "id:welcome", timeout: .zero, device: "iphone", in: &rig.ctx)
         guard case .missing(let onScreen, let away) = sight else {
             Issue.record("a missing element was found")
             return
         }
         #expect(away == nil && onScreen.contains("Sign In"))
+        // One look, and the driver never paused.
+        #expect(rig.clock.value == 1_000 && companion.screenReads == 1)
+        _ = try await rig.service.look(for: "id:welcome", timeout: .seconds(1), device: "iphone", in: &rig.ctx)
+        #expect(abs(rig.clock.value - 1_001) < 0.15, "\(rig.clock.value)")
     }
 
     /// The engine keeps looking while the app is away and then says so: that is where a link that opened Safari ends.

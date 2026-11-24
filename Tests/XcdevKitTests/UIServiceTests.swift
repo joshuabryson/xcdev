@@ -60,6 +60,18 @@ import XcdevTestSupport
                 + "or build first with `xcd build --device iphone`")
     }
 
+    /// `--all` lists what is off the screen; without it, only what is on it. The lists screen has cards scrolled off
+    /// to the right.
+    @Test func treeAllListsWhatIsOffTheScreen() async throws {
+        let rig = try SimulatorUIRig([try ScriptedCompanion("lists")])
+        defer { rig.remove() }
+        let all = try await rig.service.tree(all: true, options, in: &rig.ctx).tree.elements
+        let visible = try await rig.service.tree(all: false, options, in: &rig.ctx).tree.elements
+        #expect(all.contains { $0.label == "Card 6" && $0.offscreen })
+        #expect(!visible.contains { $0.label == "Card 6" } && !visible.contains(where: \.offscreen))
+        #expect(visible.contains { $0.label == "Card 1" })
+    }
+
     @Test func aTapReportsWhatItHit() async throws {
         let companion = try ScriptedCompanion()
         let rig = try SimulatorUIRig([companion])
