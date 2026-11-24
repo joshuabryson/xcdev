@@ -1,3 +1,4 @@
+import ApplicationServices
 import Foundation
 import Testing
 import XcdevTestSupport
@@ -60,6 +61,13 @@ import XcdevTestSupport
         }
         #expect(failure.code == RunnerFailure.Code.notHittable
                 && failure.message == "the element is covered by a system alert")
+    }
+
+    /// A driver that does not override the protocol's members gets the defaults: it reads the app behind alerts and
+    /// its connection is never lost.
+    @Test func aDriverThatOverridesNothingGetsTheProtocolDefaults() {
+        let driver: DeviceDriving = MacDriver(pid: 7, api: FakeAccessibility(app: FakeApp(windows: [])))
+        #expect(driver.readsAppBehindAlerts && !driver.connectionLost)
     }
 
     @Test func aLostConnectionEndsThePollAtOnce() {
