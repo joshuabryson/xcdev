@@ -86,23 +86,23 @@ struct CompanionSupervisor: Sendable {
     /// The clone's live companion, else a new one. A companion this xcd did not record is never stopped or adopted.
     func companion(for target: CompanionTarget) async throws -> CompanionRecord {
         if let live = live(udid: target.udid) { return live }
-        return try await start(target)
+        return try await start(target, restarted: false)
     }
 
     /// A new companion after the connection to the old one was lost. Throws `runner_failed` when the companion it
-    /// replaces had started under a minute ago: it keeps stopping.
+    /// replaces was itself a restart that started under a minute ago: it keeps stopping.
     func restart(for target: CompanionTarget) async throws -> CompanionRecord {
         if let replaced = record(udid: target.udid) {
             let age = now().timeIntervalSince(replaced.startedAt)
-            if age >= 0, age < Self.restartWindow {
+            if replaced.restarted == true, age >= 0, age < Self.restartWindow {
                 throw failure(target, "idb's companion for \(target.device) stopped twice within a minute")
             }
         }
-        return try await start(target)
+        return try await start(target, restarted: true)
     }
 
     /// The full path: retire what is there, start a companion, and wait until its socket takes connections.
-    private func start(_ target: CompanionTarget) async throws -> CompanionRecord {
+    private func start(_ target: CompanionTarget, restarted: Bool) async throws -> CompanionRecord {
         guard let executable = CompanionRecord.executable(environment: environment, exists: isExecutable) else {
             throw XcdError(.toolMissing, "idb's companion (idb_companion) is not installed",
                            next: "run the install commands above, then retry", details: Self.installLines)
@@ -123,8 +123,15 @@ struct CompanionSupervisor: Sendable {
                                          ?? executable),
                                      socket: socket, bootedAt: bootedAt ?? now().timeIntervalSince1970,
                                      startedAt: now(), replyChecked: false, springBoardPid: springBoard,
-                                     developerDir: target.developerDir)
-        try save(record, udid: target.udid)
+                                     developerDir: target.developerDir, restarted: restarted)
+        do {
+            try save(record, udid: target.udid)
+        } catch {
+            _ = await detached.stop(process, marker: nil, signal: SIGTERM, timeout: Self.stopTimeout)
+            unlink(socket)
+            throw failure(target, "idb's companion for \(target.device) could not be recorded: "
+                + error.localizedDescription)
+        }
         return record
     }
 
@@ -176,11 +183,14 @@ struct CompanionSupervisor: Sendable {
             let identity = ProcessIdentity(pid: stopped.pid, startTime: stopped.startTime, arguments: [])
             _ = await detached.stop(identity, marker: nil, signal: SIGTERM, timeout: Self.stopTimeout)
         }
-        if record(udid: udid)?.pid == stopped.pid {
+        let current = record(udid: udid)
+        let removed = current?.pid == stopped.pid && current?.startTime == stopped.startTime
+        if removed {
             unlink(stopped.socket)
             unlink(DeviceFiles(udid: udid, globalPaths: globalPaths).companionRecord)
         }
-        return running ? "stopped idb's companion" : "removed the stale companion record"
+        if running { return "stopped idb's companion" }
+        return removed ? "removed the stale companion record" : nil
     }
 
     /// Stops the `xcd _sim-agent <udid>` processes an earlier xcd left, found by their arguments, and removes the
@@ -190,10 +200,11 @@ struct CompanionSupervisor: Sendable {
         let candidates = (try? await ProcessLookup(runner: runner).pids(named: "xcd")) ?? []
         for pid in candidates.sorted() {
             guard let process = detached.inspector.identity(of: pid),
-                  process.arguments.contains(where: { $0.contains(Self.agentMarker) }),
+                  process.arguments.dropFirst().first == Self.agentMarker,
                   process.arguments.contains(udid) else { continue }
-            _ = await detached.stop(process, marker: Self.agentMarker, signal: SIGTERM, timeout: Self.stopTimeout)
-            notes.append("stopped a leftover sim agent")
+            let outcome = await detached.stop(process, marker: Self.agentMarker, signal: SIGTERM,
+                                              timeout: Self.stopTimeout)
+            if outcome != .notRunning { notes.append("stopped a leftover sim agent") }
         }
         let files = DeviceFiles(udid: udid, globalPaths: globalPaths)
         let present = [files.driverSocket, files.driverRecord].filter { access($0, F_OK) == 0 }
@@ -236,21 +247,10 @@ struct CompanionSupervisor: Sendable {
         return nil
     }
 
-    /// Writes the record for its owner only: to a file of its own first, which is then moved into place, so a reader
-    /// never finds half of one.
+    /// Writes the record for its owner only, whole or not at all.
     private func save(_ record: CompanionRecord, udid: String) throws {
         let files = DeviceFiles(udid: udid, globalPaths: globalPaths)
         try Disk.makeFolder(files.folder)
-        let data = try JSONCoding.encoder(pretty: true).encode(record)
-        let temporary = files.companionRecord + ".\(UUID().uuidString).tmp"
-        do {
-            try Runners.writePrivate(data, to: temporary)
-            guard rename(temporary, files.companionRecord) == 0 else {
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-            }
-        } catch {
-            unlink(temporary)
-            throw error
-        }
+        try Disk.writePrivately(JSONCoding.encoder(pretty: true).encode(record), to: files.companionRecord)
     }
 }

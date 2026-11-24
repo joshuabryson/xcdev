@@ -19,6 +19,8 @@ struct CompanionRecord: Codable, Equatable, Sendable {
     var springBoardPid: Int32?
     /// The Xcode the companion was started under, so a later lookup on the clone uses the same one; nil when none.
     var developerDir: String?
+    /// True for a record `restart` wrote, nil or false for one a first start wrote.
+    var restarted: Bool?
 
     /// The size of `sockaddr_un.sun_path`: a path must be shorter, to leave room for its closing NUL.
     static let socketPathLimit = 104
@@ -30,9 +32,9 @@ struct CompanionRecord: Codable, Equatable, Sendable {
         let path = folder + "xcd-idb-\(udid).sock"
         guard path.utf8.count < socketPathLimit else {
             throw XcdError(.runnerFailed,
-                           "the socket path for idb's companion is \(path.utf8.count) bytes, and macOS takes "
-                               + "\(socketPathLimit - 1) at most: \(path)",
-                           next: "set TMPDIR to a shorter folder for this command, then retry")
+                           "the socket path for idb's companion is too long for a Unix socket: \(path) is "
+                               + "\(path.utf8.count) bytes, and macOS takes \(socketPathLimit - 1) at most",
+                           next: "report this: xcd needs a per-user temporary folder path under 55 bytes")
         }
         return path
     }

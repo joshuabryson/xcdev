@@ -71,4 +71,36 @@ extension CompanionSupervisorTests {
         let attributes = try FileManager.default.attributesOfItem(atPath: fake.files().companionRecord)
         #expect((attributes[.posixPermissions] as? Int) == 0o600)
     }
+
+    // MARK: - Restarting
+
+    @Test func theFirstRestartOfAFreshCompanionIsAllowed() async throws {
+        let fake = setup()
+        defer { remove(fake) }
+        let first = try await fake.supervisor.companion(for: fake.target())
+        fake.advance(5)
+        let second = try await fake.supervisor.restart(for: fake.target())
+        #expect(second.pid != first.pid)
+        #expect(second.restarted == true)
+        #expect(first.restarted == false)
+        #expect(fake.detached.stops.contains(.init(pid: first.pid, signal: SIGTERM)))
+    }
+
+    @Test func aSecondRestartWithinAMinuteIsRunnerFailed() async throws {
+        let fake = setup()
+        defer { remove(fake) }
+        _ = try await fake.supervisor.companion(for: fake.target())
+        fake.advance(5)
+        _ = try await fake.supervisor.restart(for: fake.target())
+        fake.advance(30)
+        let error = await #expect(throws: XcdError.self) { try await fake.supervisor.restart(for: fake.target()) }
+        #expect(error?.code == .runnerFailed)
+        #expect(error?.message == "idb's companion for iphone stopped twice within a minute")
+        #expect(error?.next == "run `xcd ui stop`, then retry")
+        #expect(error?.details == ["log: \(fake.files().companionLog)"])
+        #expect(fake.detached.starts.count == 2)
+        fake.advance(31)                                                       // 61 s after the restart
+        _ = try await fake.supervisor.restart(for: fake.target())
+        #expect(fake.detached.starts.count == 3)
+    }
 }

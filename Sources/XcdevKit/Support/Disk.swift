@@ -54,4 +54,42 @@ enum Disk {
     static func modificationDate(_ path: String) -> Date? {
         (try? FileManager().attributesOfItem(atPath: path))?[.modificationDate] as? Date
     }
+
+    /// Writes `data` to `path` for its owner only: to a file of its own first, which is then moved into place, so a
+    /// reader never finds half of it and a replaced file is replaced whole. Throws a `POSIXError`; nothing is left
+    /// behind when it does.
+    static func writePrivately(_ data: Data, to path: String) throws {
+        let temporary = path + ".\(UUID().uuidString).tmp"
+        do {
+            try createPrivate(data, to: temporary)
+            guard rename(temporary, path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        } catch {
+            unlink(temporary)
+            throw error
+        }
+    }
+
+    /// Creates `file`, which must not exist yet, readable and writable by its owner only, and writes `data` to it.
+    /// A file that could not be written in full is removed.
+    static func createPrivate(_ data: Data, to file: String) throws {
+        let descriptor = open(file, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { close(descriptor) }
+        // The mode asked for is narrowed by the process's umask; this makes it exactly the owner's.
+        var failure = fchmod(descriptor, 0o600) == 0 ? nil : POSIXErrorCode(rawValue: errno) ?? .EIO
+        data.withUnsafeBytes { bytes in
+            var written = 0
+            while failure == nil, written < bytes.count, let base = bytes.baseAddress {
+                let count = write(descriptor, base + written, bytes.count - written)
+                if count >= 0 {
+                    written += count
+                } else if errno != EINTR {
+                    failure = POSIXErrorCode(rawValue: errno) ?? .EIO
+                }
+            }
+        }
+        guard let failure else { return }
+        unlink(file)
+        throw POSIXError(failure)
+    }
 }

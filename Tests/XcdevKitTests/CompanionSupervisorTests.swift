@@ -131,6 +131,34 @@ import XcdevTestSupport
         #expect(!FileManager.default.fileExists(atPath: fake.files().companionRecord))
     }
 
+    @Test func aPidWithAnotherStartTimeIsNotThatCompanion() async throws {
+        let fake = setup()
+        defer { remove(fake) }
+        try place(fake, pid: 4_242, arguments: ["/opt/test/bin/idb_companion", "--udid", Self.udid])
+        // The pid now belongs to a newer process with the same arguments.
+        fake.detached.adopt(ProcessIdentity(pid: 4_242, startTime: 10,
+                                            arguments: ["/opt/test/bin/idb_companion", "--udid", Self.udid]))
+        #expect(fake.supervisor.live(udid: Self.udid) == nil)
+        #expect(await fake.supervisor.stop(udid: Self.udid) == "removed the stale companion record")
+        #expect(fake.detached.stops.isEmpty)
+    }
+
+    @Test func aNewerRecordIsKeptWhenAnOldCompanionIsStopped() async throws {
+        let recordFile = Shared("")
+        let fake = setup(onStop: { _ in
+            // Another command wrote a newer record while the old companion was ending.
+            let newer = CompanionRecord(pid: 4_242, startTime: 77, executable: "x", version: nil, socket: "/tmp/x",
+                                        bootedAt: 1, startedAt: Self.started, replyChecked: false)
+            try? JSONCoding.encoder(pretty: false).encode(newer).write(to: URL(fileURLWithPath: recordFile.value))
+        })
+        defer { remove(fake) }
+        recordFile.set(fake.files().companionRecord)
+        try place(fake, pid: 4_242, arguments: ["/opt/test/bin/idb_companion", "--udid", Self.udid])
+        #expect(await fake.supervisor.stop(udid: Self.udid) == "stopped idb's companion")
+        let kept = try #require(fake.supervisor.record(udid: Self.udid))
+        #expect(kept.startTime == 77)
+    }
+
     @Test func aCompanionStartedByAnotherIsLeftAlone() async throws {
         let fake = setup()
         defer { remove(fake) }
@@ -209,7 +237,7 @@ import XcdevTestSupport
         let error = await #expect(throws: XcdError.self) { try await fake.supervisor.companion(for: fake.target()) }
         #expect(error?.code == .runnerFailed)
         #expect(error?.message.contains(folder + "xcd-idb-\(Self.udid).sock") == true)
-        #expect(error?.next != nil)
+        #expect(error?.next == "report this: xcd needs a per-user temporary folder path under 55 bytes")
         #expect(fake.detached.starts.isEmpty)
 
         let fits = "/" + String(repeating: "a", count: 47) + "/"               // 49 bytes: 98
@@ -234,54 +262,4 @@ import XcdevTestSupport
         #expect(fake.supervisor.live(udid: Self.udid) == nil)
     }
 
-    @Test func leftoverAgentsAndRunnersAreStoppedAtAStart() async throws {
-        let fake = setup(processList: " 777 /opt/xcd/bin/xcd\n 778 /opt/xcd/bin/xcd\n 779 /usr/bin/vim\n")
-        defer { remove(fake) }
-        fake.detached.adopt(ProcessIdentity(pid: 777, startTime: 5, arguments: ["xcd", "_sim-agent", Self.udid]))
-        fake.detached.adopt(ProcessIdentity(pid: 778, startTime: 5, arguments: ["xcd", "_sim-agent", Self.other]))
-        try Disk.makeFolder(fake.files().folder)
-        FileManager.default.createFile(atPath: fake.files().driverSocket, contents: Data())
-        FileManager.default.createFile(atPath: fake.files().driverRecord, contents: Data())
-        // A UI runner of this device in the worktree.
-        let paths = WorktreePaths(root: fake.root + "/wt")
-        let runnerProcess = ProcessIdentity(pid: 888, startTime: 6, arguments: ["xcodebuild", "test-without-building"])
-        fake.detached.adopt(runnerProcess)
-        try Runners.save(RunnerRecord(device: "iphone", udid: Self.udid, process: runnerProcess, token: "t", port: 1,
-                                      runnerKey: "k", log: "l", readyFile: fake.root + "/ready.json",
-                                      startedAt: Self.started, restarts: [], failed: false),
-                         to: paths.runnerFile(device: "iphone"))
-
-        _ = try await fake.supervisor.companion(for: fake.target())
-
-        let stopped = fake.detached.stops.map(\.pid)
-        #expect(stopped.contains(777))
-        #expect(stopped.contains(888))
-        #expect(!stopped.contains(778))                                       // another clone's agent
-        #expect(fake.detached.inspector.identity(of: 778) != nil)
-        #expect(!FileManager.default.fileExists(atPath: fake.files().driverSocket))
-        #expect(!FileManager.default.fileExists(atPath: fake.files().driverRecord))
-        #expect(!FileManager.default.fileExists(atPath: paths.runnerFile(device: "iphone")))
-    }
-
-    // MARK: - Restarting
-
-    @Test func aSecondRestartWithinAMinuteIsRunnerFailed() async throws {
-        let fake = setup()
-        defer { remove(fake) }
-        let first = try await fake.supervisor.companion(for: fake.target())
-        fake.advance(70)
-        let second = try await fake.supervisor.restart(for: fake.target())
-        #expect(second.pid != first.pid)
-        #expect(fake.detached.stops.contains(.init(pid: first.pid, signal: SIGTERM)))
-        fake.advance(10)
-        let error = await #expect(throws: XcdError.self) { try await fake.supervisor.restart(for: fake.target()) }
-        #expect(error?.code == .runnerFailed)
-        #expect(error?.message == "idb's companion for iphone stopped twice within a minute")
-        #expect(error?.next == "run `xcd ui stop`, then retry")
-        #expect(error?.details == ["log: \(fake.files().companionLog)"])
-        #expect(fake.detached.starts.count == 2)
-        fake.advance(51)                                                       // 61 s after the second start
-        _ = try await fake.supervisor.restart(for: fake.target())
-        #expect(fake.detached.starts.count == 3)
-    }
 }
