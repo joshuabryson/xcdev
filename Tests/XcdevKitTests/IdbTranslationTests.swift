@@ -22,9 +22,9 @@ struct IdbPair {
 
 /// Where a translated element differs from the runner's saved one on purpose.
 enum IdbKnownDifference: CaseIterable {
-    case tabButtonIdentifier, datePicker, pageIndicator, emptyFieldValue
+    case tabButtonIdentifier, datePicker, pageIndicator
 
-    enum Field { case role, identifier, value }
+    enum Field { case role, identifier }
 
     var reason: String {
         switch self {
@@ -34,9 +34,6 @@ enum IdbKnownDifference: CaseIterable {
             "idb reads SwiftUI's compact date picker as a plain group around its button; nothing in it says date picker"
         case .pageIndicator:
             "idb types SpringBoard's page dots Slider, with no children, as it types a slider control"
-        case .emptyFieldValue:
-            "idb gives an empty text field's placeholder as its value, which TreeBuilder blanks to \"\"; the runner's "
-                + "saved trees have no value there"
         }
     }
 
@@ -44,7 +41,6 @@ enum IdbKnownDifference: CaseIterable {
         switch self {
         case .tabButtonIdentifier: .identifier
         case .datePicker, .pageIndicator: .role
-        case .emptyFieldValue: .value
         }
     }
 
@@ -57,9 +53,6 @@ enum IdbKnownDifference: CaseIterable {
             pair.runner.role == "datePicker" && pair.ours.role == "other"
         case .pageIndicator:
             pair.runner.role == "pageIndicator" && pair.ours.role == "slider"
-        case .emptyFieldValue:
-            pair.runner.value == nil && pair.ours.value == "" && pair.ours.placeholder != nil
-                && ["textField", "secureTextField"].contains(pair.ours.role)
         }
     }
 
@@ -68,7 +61,6 @@ enum IdbKnownDifference: CaseIterable {
         switch field {
         case .role: pair.ours.role != pair.runner.role
         case .identifier: pair.ours.identifier != pair.runner.identifier
-        case .value: !IdbTranslationTests.sameValue(pair.runner.value, pair.ours.value)
         }
     }
 
@@ -153,23 +145,18 @@ enum IdbKnownDifference: CaseIterable {
     @Test(arguments: screens)
     func controlValuesMatchTheRunnersFormats(_ screen: PairedScreen) throws {
         let pairs = try Self.pairs(screen.name)
-        for pair in pairs where !Self.sameValue(pair.runner.value, pair.ours.value) {
-            #expect(IdbKnownDifference.explains(.value, pair), "\(Self.describe(pair))")
+        for pair in pairs {
+            #expect(Self.sameValue(pair.runner.value, pair.ours.value), "\(Self.describe(pair))")
+            #expect(pair.ours.placeholder == pair.runner.placeholder, "\(Self.describe(pair))")
         }
         for row in try ValueFormatRow.rows(on: screen.name) {
-            // The row's control, as the runner's saved tree names it, with the value the row measured.
+            // The row's control, as the runner's saved tree names it.
             let candidates = pairs.filter {
                 ($0.runner.identifier == row.control || $0.runner.label == row.control) && $0.runner.role == row.role
-            }.map { pair in
-                var runner = pair.runner
-                runner.value = row.runnerValue
-                runner.placeholder = row.runnerPlaceholder
-                return IdbPair(nodes: pair.nodes, index: pair.index, runner: runner)
             }
             #expect(!candidates.isEmpty, "\(row.control)")
             #expect(candidates.contains { pair in
-                pair.ours.placeholder == pair.runner.placeholder
-                    && (Self.sameValue(pair.runner.value, pair.ours.value) || IdbKnownDifference.explains(.value, pair))
+                Self.sameValue(row.runnerValue, pair.ours.value) && pair.ours.placeholder == row.runnerPlaceholder
             }, "\(row.control): \(candidates.map(Self.describe))")
         }
     }
@@ -182,11 +169,13 @@ enum IdbKnownDifference: CaseIterable {
         #expect(try value("1e300") == nil)
     }
 
-    @Test func anEmptyFieldsValueIsItsPlaceholder() throws {
-        let root = try Self.read("sample")
-        let field = try #require(Self.element("emailField", in: root))
-        #expect(field.node.value == "Email" && field.node.placeholder == "Email")
-        #expect(Self.flat(root).first { $0.identifier == "emailField" }?.value == "")
+    /// idb gives an empty field's placeholder as its value; XCUITest gives none. A web field's is kept, as the runner
+    /// kept it (`web.json`).
+    @Test func anEmptyFieldHasNoValueButItsPlaceholder() throws {
+        let field = try #require(Self.element("emailField", in: try Self.read("sample")))
+        #expect(field.node.value == nil && field.node.placeholder == "Email")
+        let web = try #require(try IdbTranslation.element(fromJSON: Fixture.string("Idb/web/web-point-3.ax.json")))
+        #expect(web.node.value == "Search the web" && web.node.placeholder == "Search the web")
     }
 
     // MARK: Other fields
@@ -231,7 +220,7 @@ enum IdbKnownDifference: CaseIterable {
     @Test func aPointReadIsTranslatedTheSameWay() throws {
         let field = try #require(try IdbTranslation.element(fromJSON: Fixture.string("Idb/sample/point-1.ax.json")))
         #expect(field.node.elementType == 49 && field.node.identifier == "emailField" && field.pid == 90036)
-        #expect(field.node.value == "Email" && field.node.placeholder == "Email" && field.node.enabled)
+        #expect(field.node.value == nil && field.node.placeholder == "Email" && field.node.enabled)
         let link = try #require(try IdbTranslation.element(fromJSON: Fixture.string("Idb/web/web-point-5.ax.json")))
         #expect(link.node.elementType == 42 && link.node.label == "A web link" && link.pid == 90631)
         // Only an application's child is a window: this group, read alone, is the list of the rows inside it.

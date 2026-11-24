@@ -124,7 +124,8 @@ enum IdbTranslation {
         let frame = element.frame.map { ScreenRect(x: $0.x, y: $0.y, w: $0.width, h: $0.height) }
         let node = SnapshotNode(elementType: types[index], identifier: element.identifier ?? "",
                                 label: element.label ?? "",
-                                value: valueText(element.value, elementType: types[index], traits: traits),
+                                value: valueText(element.value, elementType: types[index], traits: traits,
+                                                 placeholder: element.placeholder),
                                 placeholder: element.placeholder, frame: frame ?? ScreenRect(x: 0, y: 0, w: 0, h: 0),
                                 enabled: element.enabled ?? true, selected: traits.contains("Selected"), children: [],
                                 focused: element.traits == nil ? nil : traits.contains("IsEditing"))
@@ -133,12 +134,15 @@ enum IdbTranslation {
         return ScreenElement(node: node, pid: pid, children: children)
     }
 
-    /// The value as XCUITest writes it. A string is kept as it is: an empty text field's is its placeholder, which
-    /// `TreeBuilder` blanks. A slider's number is a percentage; a tab button's has no text, and a segment's is empty.
-    private static func valueText(_ value: IdbElement.Value?, elementType: Int, traits: Set<String>) -> String? {
+    /// The value as XCUITest writes it. idb gives an empty text field's placeholder as its value, where XCUITest gives
+    /// none, so a native field's value equal to its placeholder has none (a web field keeps it, as XCUITest's does).
+    /// A slider's number is a percentage; a tab button's has no text, and a segment's is empty.
+    private static func valueText(_ value: IdbElement.Value?, elementType: Int, traits: Set<String>,
+                                  placeholder: String?) -> String? {
         switch value {
         case .text(let text):
-            return text
+            let nativeField = traits.contains("TextEntry") && !traits.contains("WebContent")
+            return nativeField && text == placeholder ? nil : text
         case .number(let number) where elementType == 33:
             return Int(exactly: (number * 100).rounded()).map { "\($0)%" }
         case .number where elementType == 9:
