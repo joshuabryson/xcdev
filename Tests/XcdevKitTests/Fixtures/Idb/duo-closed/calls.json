@@ -1,0 +1,399 @@
+[
+ {
+  "call": "accessibility_info",
+  "request": {
+   "format": "NESTED",
+   "keys": [
+    "AXLabel",
+    "AXFrame",
+    "AXValue",
+    "AXUniqueId",
+    "type",
+    "role",
+    "subrole",
+    "role_description",
+    "title",
+    "help",
+    "custom_actions",
+    "content_required",
+    "enabled",
+    "frame",
+    "traits",
+    "pid",
+    "placeholder"
+   ],
+   "backend": "AX_CORESIMULATOR",
+   "clientType": "CLIENT_TYPE_XCTEST"
+  },
+  "file": "full.ax.json"
+ },
+ {
+  "call": "accessibility_info",
+  "request": {
+   "format": "COMPLETE",
+   "keys": [
+    "AXLabel",
+    "AXUniqueId",
+    "AXValue",
+    "placeholder",
+    "frame",
+    "type",
+    "subrole",
+    "enabled",
+    "traits",
+    "pid"
+   ],
+   "backend": "AX_CORESIMULATOR",
+   "clientType": "CLIENT_TYPE_XCTEST"
+  },
+  "file": "complete.ax.json"
+ },
+ {
+  "call": "accessibility_info",
+  "request": {
+   "format": "NESTED",
+   "keys": [
+    "AXLabel",
+    "AXUniqueId",
+    "AXValue",
+    "placeholder",
+    "frame",
+    "type",
+    "subrole",
+    "enabled",
+    "traits",
+    "pid"
+   ],
+   "backend": "AX_CORESIMULATOR",
+   "clientType": "CLIENT_TYPE_XCTEST"
+  },
+  "file": "lookup.ax.json"
+ },
+ {
+  "call": "accessibility_info",
+  "request": {
+   "format": "COMPLETE",
+   "keys": [
+    "pid"
+   ],
+   "backend": "AX_CORESIMULATOR",
+   "clientType": "CLIENT_TYPE_XCTEST"
+  },
+  "file": "front.ax.json"
+ },
+ {
+  "call": "describe",
+  "request": {},
+  "file": "describe.pb.json"
+ },
+ {
+  "call": "list_apps",
+  "request": {},
+  "file": "list-apps.pb.json"
+ },
+ {
+  "call": "get_orientation",
+  "request": {},
+  "file": "orientation.pb.json"
+ },
+ {
+  "call": "accessibility_info",
+  "request": {
+   "point": {
+    "x": 201.0,
+    "y": 113.0
+   },
+   "format": "COMPLETE",
+   "keys": [
+    "AXLabel",
+    "AXUniqueId",
+    "AXValue",
+    "placeholder",
+    "frame",
+    "type",
+    "subrole",
+    "enabled",
+    "traits",
+    "pid"
+   ],
+   "backend": "AX_CORESIMULATOR",
+   "clientType": "CLIENT_TYPE_XCTEST"
+  },
+  "file": "point-1.ax.json"
+ },
+ {
+  "call": "accessibility_info",
+  "request": {
+   "point": {
+    "x": 201.0,
+    "y": 252.0
+   },
+   "format": "COMPLETE",
+   "keys": [
+    "AXLabel",
+    "AXUniqueId",
+    "AXValue",
+    "placeholder",
+    "frame",
+    "type",
+    "subrole",
+    "enabled",
+    "traits",
+    "pid"
+   ],
+   "backend": "AX_CORESIMULATOR",
+   "clientType": "CLIENT_TYPE_XCTEST"
+  },
+  "file": "point-2.ax.json"
+ },
+ {
+  "call": "accessibility_info",
+  "request": {
+   "point": {
+    "x": 201.0,
+    "y": 304.0
+   },
+   "format": "COMPLETE",
+   "keys": [
+    "AXLabel",
+    "AXUniqueId",
+    "AXValue",
+    "placeholder",
+    "frame",
+    "type",
+    "subrole",
+    "enabled",
+    "traits",
+    "pid"
+   ],
+   "backend": "AX_CORESIMULATOR",
+   "clientType": "CLIENT_TYPE_XCTEST"
+  },
+  "file": "point-3.ax.json"
+ },
+ {
+  "call": "accessibility_info",
+  "request": {
+   "point": {
+    "x": 201.0,
+    "y": 356.0
+   },
+   "format": "COMPLETE",
+   "keys": [
+    "AXLabel",
+    "AXUniqueId",
+    "AXValue",
+    "placeholder",
+    "frame",
+    "type",
+    "subrole",
+    "enabled",
+    "traits",
+    "pid"
+   ],
+   "backend": "AX_CORESIMULATOR",
+   "clientType": "CLIENT_TYPE_XCTEST"
+  },
+  "file": "point-4.ax.json"
+ },
+ {
+  "call": "accessibility_info",
+  "request": {
+   "point": {
+    "x": 201.0,
+    "y": 408.0
+   },
+   "format": "COMPLETE",
+   "keys": [
+    "AXLabel",
+    "AXUniqueId",
+    "AXValue",
+    "placeholder",
+    "frame",
+    "type",
+    "subrole",
+    "enabled",
+    "traits",
+    "pid"
+   ],
+   "backend": "AX_CORESIMULATOR",
+   "clientType": "CLIENT_TYPE_XCTEST"
+  },
+  "file": "point-5.ax.json"
+ },
+ {
+  "call": "accessibility_info",
+  "request": {
+   "point": {
+    "x": 201.0,
+    "y": 495.0
+   },
+   "format": "COMPLETE",
+   "keys": [
+    "AXLabel",
+    "AXUniqueId",
+    "AXValue",
+    "placeholder",
+    "frame",
+    "type",
+    "subrole",
+    "enabled",
+    "traits",
+    "pid"
+   ],
+   "backend": "AX_CORESIMULATOR",
+   "clientType": "CLIENT_TYPE_XCTEST"
+  },
+  "file": "point-6.ax.json"
+ },
+ {
+  "call": "accessibility_info",
+  "request": {
+   "point": {
+    "x": 201.0,
+    "y": 547.0
+   },
+   "format": "COMPLETE",
+   "keys": [
+    "AXLabel",
+    "AXUniqueId",
+    "AXValue",
+    "placeholder",
+    "frame",
+    "type",
+    "subrole",
+    "enabled",
+    "traits",
+    "pid"
+   ],
+   "backend": "AX_CORESIMULATOR",
+   "clientType": "CLIENT_TYPE_XCTEST"
+  },
+  "file": "point-7.ax.json"
+ },
+ {
+  "call": "accessibility_info",
+  "request": {
+   "point": {
+    "x": 201.0,
+    "y": 599.0
+   },
+   "format": "COMPLETE",
+   "keys": [
+    "AXLabel",
+    "AXUniqueId",
+    "AXValue",
+    "placeholder",
+    "frame",
+    "type",
+    "subrole",
+    "enabled",
+    "traits",
+    "pid"
+   ],
+   "backend": "AX_CORESIMULATOR",
+   "clientType": "CLIENT_TYPE_XCTEST"
+  },
+  "file": "point-8.ax.json"
+ },
+ {
+  "call": "accessibility_info",
+  "request": {
+   "point": {
+    "x": 418.0,
+    "y": 423.0
+   },
+   "format": "COMPLETE",
+   "keys": [
+    "AXLabel",
+    "AXUniqueId",
+    "AXValue",
+    "placeholder",
+    "frame",
+    "type",
+    "subrole",
+    "enabled",
+    "traits",
+    "pid"
+   ],
+   "backend": "AX_CORESIMULATOR",
+   "clientType": "CLIENT_TYPE_XCTEST"
+  },
+  "file": "point-9.ax.json"
+ },
+ {
+  "call": "accessibility_info",
+  "request": {
+   "point": {
+    "x": 418.0,
+    "y": 472.833
+   },
+   "format": "COMPLETE",
+   "keys": [
+    "AXLabel",
+    "AXUniqueId",
+    "AXValue",
+    "placeholder",
+    "frame",
+    "type",
+    "subrole",
+    "enabled",
+    "traits",
+    "pid"
+   ],
+   "backend": "AX_CORESIMULATOR",
+   "clientType": "CLIENT_TYPE_XCTEST"
+  },
+  "file": "point-10.ax.json"
+ },
+ {
+  "call": "accessibility_info",
+  "request": {
+   "point": {
+    "x": 418.167,
+    "y": 521.333
+   },
+   "format": "COMPLETE",
+   "keys": [
+    "AXLabel",
+    "AXUniqueId",
+    "AXValue",
+    "placeholder",
+    "frame",
+    "type",
+    "subrole",
+    "enabled",
+    "traits",
+    "pid"
+   ],
+   "backend": "AX_CORESIMULATOR",
+   "clientType": "CLIENT_TYPE_XCTEST"
+  },
+  "file": "point-11.ax.json"
+ },
+ {
+  "call": "accessibility_info",
+  "request": {
+   "point": {
+    "x": 418.0,
+    "y": 572.833
+   },
+   "format": "COMPLETE",
+   "keys": [
+    "AXLabel",
+    "AXUniqueId",
+    "AXValue",
+    "placeholder",
+    "frame",
+    "type",
+    "subrole",
+    "enabled",
+    "traits",
+    "pid"
+   ],
+   "backend": "AX_CORESIMULATOR",
+   "clientType": "CLIENT_TYPE_XCTEST"
+  },
+  "file": "point-12.ax.json"
+ }
+]

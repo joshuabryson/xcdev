@@ -1,0 +1,201 @@
+{
+ "apps": [
+  {
+   "bundleId": "com.apple.EmojiPoster",
+   "name": "EmojiPoster",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.Posters.WeatherPosterApp",
+   "name": "WeatherPosterApp",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "dev.xcdev.SampleApp",
+   "name": "SampleApp",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "user",
+   "processState": "RUNNING",
+   "processIdentifier": "92135"
+  },
+  {
+   "bundleId": "com.apple.PreviewShell",
+   "name": "Xcode Previews",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.livetranscriptionui",
+   "name": "LiveTranscriptionUI",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.SystemIntents",
+   "name": "SystemIntents",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.commandandcontrol",
+   "name": "CommandAndControl",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.GradientPoster",
+   "name": "GradientPoster",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.Preferences",
+   "name": "Preferences",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.ShortcutsActions",
+   "name": "ShortcutsActions",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.springboard",
+   "name": "SpringBoard",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.EscrowSecurityAlert",
+   "name": "EscrowSecurityAlert",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.Posters.UnityPosterApp",
+   "name": "UnityPosterApp",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.webapp",
+   "name": "Web",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "dev.xcdev.XcdRunner.xctrunner",
+   "name": "XcdRunner-Runner",
+   "architectures": [
+    "arm64",
+    "x86_64"
+   ],
+   "installType": "user",
+   "processState": "RUNNING",
+   "processIdentifier": "92198"
+  },
+  {
+   "bundleId": "com.apple.mobilesafari",
+   "name": "MobileSafari",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.NanoUniverse.AegirProxyApp",
+   "name": "AegirProxyApp",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.VoiceOverTouch",
+   "name": "VoiceOverTouch",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.assistivetouchd",
+   "name": "AssistiveTouch",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.Posters.ImagePlaygroundPosterApp",
+   "name": "ImagePlaygroundPosterApp",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.fullkeyboardaccess",
+   "name": "FullKeyboardAccess",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.PridePoster",
+   "name": "PridePosterApp",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.Posters.KaleidoscopePosterApp",
+   "name": "KaleidoscopePosterApp",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.CarPlayApp",
+   "name": "CarPlay",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  }
+ ]
+}
