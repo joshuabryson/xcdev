@@ -111,8 +111,8 @@ enum IdbTranslation {
         }
     }
 
-    /// `root` and everything under it.
-    private static func translate(_ root: IdbElement) -> ScreenElement {
+    /// `root` and everything under it, as a tree of its own.
+    static func translate(_ root: IdbElement) -> ScreenElement {
         let tree = IdbTree(root: root)
         return build(0, in: tree, types: IdbRoles.elementTypes(in: tree), parentPid: 0)
     }

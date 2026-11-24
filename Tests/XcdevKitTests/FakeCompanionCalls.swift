@@ -1,3 +1,5 @@
+import Foundation
+import SwiftProtobuf
 import Synchronization
 @testable import XcdevKit
 
@@ -5,6 +7,8 @@ import Synchronization
 /// call with its deadline. With a `delay`, each reply waits that long first, as a slow companion does; the wait ends
 /// early when the call is cancelled. A call with no reply left, or whose reply is for another kind of call, throws
 /// `FakeCompanionCalls.Unanswered`, which names the call.
+///
+/// Made with `init(recording:)`, it answers from a recording of idb's companion instead (see there).
 final class FakeCompanionCalls: CompanionCalls {
     /// One call, as the fake received it.
     enum Call: Equatable, Sendable {
@@ -38,9 +42,23 @@ final class FakeCompanionCalls: CompanionCalls {
         }
     }
 
-    /// The replies still to give, and what was asked so far.
+    /// A call the recording holds no answer for.
+    struct Unrecorded: Error, CustomStringConvertible {
+        let call: Call
+
+        var description: String { "the recording holds no answer for \(call)" }
+    }
+
+    /// One recorded call and the companion's answer to it.
+    private struct Recorded {
+        let call: Call
+        let reply: Reply
+    }
+
+    /// The replies still to give, and what was asked so far. With a recording, `replies` is unused.
     private struct State {
         var replies: [Reply]
+        var recorded: [Recorded]?
         var calls: [Call] = []
         var deadlines: [Duration] = []
     }
@@ -51,6 +69,39 @@ final class FakeCompanionCalls: CompanionCalls {
     init(_ replies: [Reply] = [], delay: Duration = .zero) {
         self.delay = delay
         state = Mutex(State(replies: replies))
+    }
+
+    /// Answers from the recording in `folder` (`Fixtures/Idb/<screen>`), whose `calls.json` lists each call idb's
+    /// companion was asked, its request as protobuf JSON, and the file holding the answer. A call gets the answer to
+    /// the recorded call of its kind whose request is equal, as often as it is asked; a call the recording does not
+    /// hold throws `Unrecorded`, which names its request, and so fails the test.
+    init(recording folder: URL) throws {
+        delay = .zero
+        let list = try JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent("calls.json")))
+        let recorded = try (list as? [[String: Any]] ?? []).map { try Self.recorded($0, in: folder) }
+        state = Mutex(State(replies: [], recorded: recorded))
+    }
+
+    /// One entry of `calls.json`, read.
+    private static func recorded(_ entry: [String: Any], in folder: URL) throws -> Recorded {
+        let file = folder.appendingPathComponent(entry["file"] as? String ?? "")
+        let answer = try String(contentsOf: file, encoding: .utf8)
+        let request = try JSONSerialization.data(withJSONObject: entry["request"] ?? [:])
+        switch entry["call"] as? String {
+        case "accessibility_info":
+            let request = try Idb_AccessibilityInfoRequest(jsonString: String(decoding: request, as: UTF8.self))
+            return Recorded(call: .accessibilityInfo(request), reply: .json(answer))
+        case "describe":
+            return Recorded(call: .describe,
+                            reply: .target(try Idb_TargetDescriptionResponse(jsonString: answer).targetDescription))
+        case "list_apps":
+            return Recorded(call: .listApps, reply: .apps(try Idb_ListAppsResponse(jsonString: answer).apps))
+        case "get_orientation":
+            return Recorded(call: .getOrientation,
+                            reply: .orientation(try Idb_GetOrientationResponse(jsonString: answer).orientation))
+        default:
+            throw CocoaError(.fileReadCorruptFile, userInfo: [NSFilePathErrorKey: file.path])
+        }
     }
 
     /// Every call, in order.
@@ -97,12 +148,17 @@ final class FakeCompanionCalls: CompanionCalls {
         }
     }
 
-    /// Records the call, takes the next reply, and waits out the delay. Returns what `fits` takes from the reply, or
-    /// throws the reply's error, or `Unanswered` when there is no reply or it does not fit.
+    /// Records the call, takes the next reply (or the recorded one), and waits out the delay. Returns what `fits` takes
+    /// from the reply, or throws the reply's error, `Unrecorded` when a recording has no answer, or `Unanswered` when
+    /// there is no reply or it does not fit.
     private func answer<Value>(_ call: Call, deadline: Duration, _ fits: (Reply) -> Value?) async throws -> Value {
-        let reply = state.withLock { state -> Reply? in
+        let reply = try state.withLock { state -> Reply? in
             state.calls.append(call)
             state.deadlines.append(deadline)
+            if let recorded = state.recorded {
+                guard let match = recorded.first(where: { $0.call == call }) else { throw Unrecorded(call: call) }
+                return match.reply
+            }
             return state.replies.isEmpty ? nil : state.replies.removeFirst()
         }
         if delay > .zero { try await Task.sleep(for: delay) }
