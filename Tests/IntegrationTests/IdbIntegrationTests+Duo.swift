@@ -3,8 +3,8 @@ import Testing
 import XcdevTestSupport
 @testable import XcdevKit
 
-/// The iPhone Duo through idb's companion: tree, taps, and turns on the cover and the inner screen. The hinge is moved
-/// with `xcd sim fold`, which stays Posture's in plan 13a.
+/// The iPhone Duo through idb's companion: tree, taps, and turns on the cover and the inner screen, and the hinge
+/// closed, half open, and open. The hinge is moved with `xcd sim fold`, which stays Posture's in plan 13a.
 extension IdbIntegrationTests {
     @Test(.timeLimit(.minutes(45))) func theDuosCommands() async throws {
         try await withApp(.duo) { project in
@@ -25,6 +25,16 @@ extension IdbIntegrationTests {
                 try await xcdOK(["ui", "wait", "id:gearButton", "--timeout", "30s"], project)
                 try await duoScreen(display, project)
             }
+            // Half open (spec §15 folds closed, half, and open). As in the Posture suite, only the fold's report is
+            // checked here: the hinge near 90°, within the fold's tolerance, and verified.
+            let half = try await xcdOK(["sim", "fold", "half"], project)
+            let angle = half.data["angle"] as? Double
+            seen("Duo: sim fold half reports posture \(half.data["posture"] as? String ?? "nil"), angle "
+                + "\(angle.map(number) ?? "nil"), display \(half.data["display"] as? String ?? "nil"), verified "
+                + "\(half.data["verified"] as? Bool ?? false)")
+            let near = angle.map { abs($0 - 90) <= Posture.angleTolerance } == true
+            #expect(half.data["posture"] as? String == "half" && near && half.data["verified"] as? Bool == true,
+                    "\(half.said)")
             _ = try? await xcd(["sim", "fold", "closed"], project)
         }
     }

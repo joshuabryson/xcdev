@@ -129,6 +129,10 @@ struct IdbIntegrationTests {
                     && abs((point.y ?? 0) - gear.frame.midY) < 0.01, "\(landed)")
         try await xcdOK(["ui", "wait", "label:taps: 2"], project)
         try await xcdOK(["ui", "wait", "label:taps: 1", "--gone"], project)
+        // An `id:` tap lands on the element it names.
+        let byId = try await xcdOK(["ui", "tap", "id:gearButton"], project).report()
+        #expect(byId.element?.identifier == "gearButton", "id:gearButton tapped \(String(describing: byId.element))")
+        try await xcdOK(["ui", "wait", "label:taps: 3"], project)
     }
 
     func refusesWhatCannotBeTapped(_ project: TempProject) async throws {
@@ -142,7 +146,7 @@ struct IdbIntegrationTests {
         let never = try await xcd(["ui", "wait", "id:nope", "--timeout", "1s"], project)
         #expect(!never.ok && never.errorCode == "wait_timeout", "\(never.said)")
         let counter = try await tree(project).tree.element(id: "tapCount")?.label
-        #expect(counter == "taps: 2", "a refused tap changed the screen: the counter reads \(counter ?? "nothing")")
+        #expect(counter == "taps: 3", "a refused tap changed the screen: the counter reads \(counter ?? "nothing")")
         // An app that is not installed is an ordinary answer, not a driver failure.
         let other = try await xcdOK(["ui", "tree", "--bundle", "com.example.notinstalled"], project).tree()
         #expect(other.state == "not_running", "an app that is not installed reads \(other.state)")

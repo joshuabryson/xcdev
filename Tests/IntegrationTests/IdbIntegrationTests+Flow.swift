@@ -169,9 +169,10 @@ extension IdbIntegrationTests {
 
             let after = try await plainReads(project, afterWebReads: true)
             let (was, now) = (median(before), median(after))
-            measured("plain ui tree right after web reads: median \(number(now)) ms, all \(after.map(number)); "
-                + "before any web read: median \(number(was)) ms, all \(before.map(number))")
-            #expect(now <= was * 1.5 + 50, "a plain read after web reads took \(number(now)) ms, \(number(was)) before")
+            measured("plain ui tree right after a web read: median \(number(now)) ms, all \(after.map(number)); "
+                + "after a plain read instead: median \(number(was)) ms, all \(before.map(number))")
+            let slower = "a plain read right after a web read took \(number(now)) ms, \(number(was)) after a plain one"
+            #expect(now <= was * 1.5 + 50, "\(slower)")
 
             try await showTab("Web", waitFor: "label:Web button", project)
             let turned = try await xcdOK(["ui", "rotate", "landscape-left"], project)
@@ -191,18 +192,22 @@ extension IdbIntegrationTests {
         }
     }
 
-    /// Three `ui tree`s of the Sample tab, each 1.2 s after the last gesture, so none waits for the screen to settle;
-    /// with `afterWebReads`, each right after the Web tab was read. The milliseconds each whole command took.
+    /// Three timed `ui tree`s of the Sample tab, each the first read after a bare tap on the Sample tab button and
+    /// 1.2 s after it, so none waits for the screen to settle. With `afterWebReads` the Web tab is shown first, so the
+    /// tap's own lookup is the web read and the timed tree is the plain read right after it; without, the tap's lookup
+    /// is a plain read too, so the two medians compare like with like. The milliseconds each whole command took.
     func plainReads(_ project: TempProject, afterWebReads: Bool) async throws -> [Double] {
+        let what = afterWebReads ? "a plain read right after a web read" : "a plain read"
         var times: [Double] = []
         for _ in 1...3 {
-            if afterWebReads {
-                try await showTab("Web", waitFor: "label:Web button", project)
-                try await showTab("Sample", waitFor: "id:gearButton", project)
-            }
+            if afterWebReads { try await showTab("Web", waitFor: "label:Web button", project) }
+            try await xcdOK(["ui", "tap", "label:Sample", "--role", "button"], project)
             try await Task.sleep(for: .seconds(1.2))
             let plain = try await xcd(["ui", "tree"], project)
-            #expect(plain.ok, "a plain read\(afterWebReads ? " right after web reads" : "") failed: \(plain.said)")
+            try #require(plain.ok, "\(what) failed: \(plain.said)")
+            let shown = try plain.tree()
+            try #require(shown.element(id: "gearButton") != nil,
+                         "\(what) is not of the Sample tab, so the tab did not switch: \(shown.names)")
             times.append(plain.milliseconds)
         }
         return times

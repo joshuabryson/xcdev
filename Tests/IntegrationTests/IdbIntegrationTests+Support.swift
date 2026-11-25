@@ -84,9 +84,6 @@ enum TestDevice: String {
     var runtime: String { self == .duo ? "iOS 27.1" : "iOS 27.2" }
 }
 
-/// The five tab buttons of the fixture's tab bar.
-let probeTabs: Set = ["Sample", "Controls", "Touch", "Web", "Lists"]
-
 extension IdbIntegrationTests {
     // MARK: Running xcd
 

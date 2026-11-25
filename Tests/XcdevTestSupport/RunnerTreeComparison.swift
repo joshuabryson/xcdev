@@ -25,8 +25,8 @@ public enum RunnerTreeComparison {
     private static let repoRoot = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().path
 
-    /// The sample app's tab buttons.
-    private static let probeTabs = ["Sample", "Controls", "Touch", "Web", "Lists"]
+    /// The labels of the sample app's tab buttons.
+    public static let tabs: Set = ["Sample", "Controls", "Touch", "Web", "Lists"]
 
     /// Loads `<name>.json` from the saved trees.
     public static func saved(_ name: String) throws -> [TreeElement] {
@@ -83,7 +83,7 @@ public enum RunnerTreeComparison {
 
     /// A tab button's identifier is empty after a fresh launch and a symbol name later, in both readers alike.
     static func isTabButton(_ element: TreeElement) -> Bool {
-        element.role == "button" && probeTabs.contains(element.label)
+        element.role == "button" && tabs.contains(element.label)
     }
 
     // MARK: Comparing
@@ -172,5 +172,62 @@ public enum RunnerTreeComparison {
         let longer = saved.count > actual.count ? saved : actual
         let name = saved.count > actual.count ? "only the runner" : "only the agent"
         return "#\(min(saved.count, actual.count)): \(name) has \(describe(longer[min(saved.count, actual.count)]))"
+    }
+}
+
+// MARK: Known differences
+
+/// Where a tool's tree differs from the runner's saved one on purpose. The contract suite checks that each is still
+/// seen in the recorded reads, and the live parity test allows exactly these, so the two never drift apart.
+extension RunnerTreeComparison {
+    public enum KnownDifference: CaseIterable, Sendable {
+        case tabButtonIdentifier, datePicker, pageIndicator, scrollBars, appBehindAlert, statusBarClock
+
+        public var reason: String {
+            switch self {
+            case .tabButtonIdentifier:
+                "a tab bar button carries its SF Symbol name as identifier; the runner's saved trees have none"
+            case .datePicker:
+                "the compact date picker reads as a plain group around its button; nothing in it says date picker"
+            case .pageIndicator:
+                "SpringBoard's page dots read as a slider with no children, as a slider control does"
+            case .appBehindAlert:
+                "the runner read the app under a system alert; a tool that reads only what is in front gives a bare "
+                    + "root for the app"
+            case .statusBarClock:
+                "the clock's place and width follow the time it shows"
+            case .scrollBars:
+                "how many scroll bars there are, and what they say, varies with how far content has loaded"
+            }
+        }
+    }
+
+    /// The runner's saved tree in the terms of the tool's: the roles it cannot tell apart, and no scroll bars.
+    public static func runnerTree(_ screen: String) throws -> [TreeElement] {
+        try saved(screen).compactMap { element in
+            guard !scrollBar(element) else { return nil }
+            var element = element
+            switch element.role {
+            case "datePicker": element.role = "other"
+            case "pageIndicator": element.role = "slider"
+            default: break
+            }
+            return element
+        }
+    }
+
+    /// The tool's tree without scroll bars, and with the identifiers it gives tab bar buttons taken off.
+    public static func toolTree(_ elements: [TreeElement]) -> [TreeElement] {
+        var tabBarDepths: [Int] = []
+        return elements.compactMap { element in
+            guard !scrollBar(element) else { return nil }
+            tabBarDepths.removeAll { $0 >= element.depth }
+            var element = element
+            if element.role == "tabBar" { tabBarDepths.append(element.depth) }
+            if element.role == "button", !tabBarDepths.isEmpty, tabs.contains(element.label) {
+                element.identifier = ""
+            }
+            return element
+        }
     }
 }

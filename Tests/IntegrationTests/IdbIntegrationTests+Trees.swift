@@ -5,76 +5,25 @@ import XcdevTestSupport
 
 /// Parity with the XCUITest runner's saved trees (`RunnerTrees/`) by spec §1's bar, read live through idb's companion.
 extension IdbIntegrationTests {
-    /// Where idb's tree differs from the runner's saved one on purpose, each with its reason: the contract suite's
-    /// list (`SimulatorContractTests.KnownDifference`), which this suite cannot import.
-    enum KnownDifference: CaseIterable {
-        case tabButtonIdentifier, datePicker, pageIndicator, scrollBars, appBehindAlert, statusBarClock
-
-        var reason: String {
-            switch self {
-            case .tabButtonIdentifier:
-                "a tab bar button carries its SF Symbol name as identifier; the runner's saved trees have none"
-            case .datePicker:
-                "the compact date picker reads as a plain group around its button; nothing in it says date picker"
-            case .pageIndicator:
-                "SpringBoard's page dots read as a slider with no children, as a slider control does"
-            case .scrollBars:
-                "how many scroll bars there are, and what they say, varies with how far content has loaded"
-            case .appBehindAlert:
-                "the runner read the app under a system alert; idb reads only what is in front, a bare root for the app"
-            case .statusBarClock:
-                "the clock's place and width follow the time it shows"
-            }
-        }
-    }
-
-    /// The runner's saved tree in idb's terms: the roles idb cannot tell apart, and no scroll bars.
-    static func runnerTree(_ screen: String) throws -> [TreeElement] {
-        try RunnerTreeComparison.saved(screen).compactMap { element in
-            guard !RunnerTreeComparison.scrollBar(element) else { return nil }               // scrollBars
-            var element = element
-            switch element.role {
-            case "datePicker": element.role = "other"                                       // datePicker
-            case "pageIndicator": element.role = "slider"                                   // pageIndicator
-            default: break
-            }
-            return element
-        }
-    }
-
-    /// idb's tree without scroll bars, and with the identifiers it gives tab bar buttons taken off.
-    static func idbTree(_ elements: [TreeElement]) -> [TreeElement] {
-        var tabBarDepths: [Int] = []
-        return elements.compactMap { element in
-            guard !RunnerTreeComparison.scrollBar(element) else { return nil }               // scrollBars
-            tabBarDepths.removeAll { $0 >= element.depth }
-            var element = element
-            if element.role == "tabBar" { tabBarDepths.append(element.depth) }
-            if element.role == "button", !tabBarDepths.isEmpty, probeTabs.contains(element.label) {
-                element.identifier = ""                                                     // tabButtonIdentifier
-            }
-            return element
-        }
-    }
-
-    /// Reads the screen as it is (`--all`) and compares it with the runner's saved tree. The pause lets the last
+    /// Reads the screen as it is (`--all`) and compares it with the runner's saved tree, both with the known
+    /// differences the contract suite also allows (`RunnerTreeComparison.KnownDifference`). The pause lets the last
     /// animation end, as the recording script's does; a mismatch is read again up to three times, since a screen can
     /// still be settling. Returns the last tree read.
     @discardableResult
     func compare(_ name: String, _ bar: RunnerTreeComparison.Bar, _ project: TempProject,
                  system: Bool = false) async throws -> TreeResult {
-        let saved = try Self.runnerTree(name)
+        let saved = try RunnerTreeComparison.runnerTree(name)
         var found: [String] = []
         var last: TreeResult?
         for _ in 1...4 {
             try await Task.sleep(for: .seconds(1))
             let read = try await tree(project, all: true, system: system)
             last = read.tree
-            found = RunnerTreeComparison.differences(saved: saved, actual: Self.idbTree(read.tree.elements),
-                                                        udid: read.run.udid, bar: bar)
+            let actual = RunnerTreeComparison.toolTree(read.tree.elements)
+            found = RunnerTreeComparison.differences(saved: saved, actual: actual, udid: read.run.udid, bar: bar)
             if found.isEmpty { break }
         }
-        let allowed = KnownDifference.allCases.map { "\($0)" }.joined(separator: ", ")
+        let allowed = RunnerTreeComparison.KnownDifference.allCases.map { "\($0)" }.joined(separator: ", ")
         let said = "\(name) differs from the runner's tree beyond the known differences (\(allowed)):\n"
             + found.joined(separator: "\n")
         #expect(found.isEmpty, "\(said)")

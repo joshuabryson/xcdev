@@ -12,60 +12,6 @@ import XcdevTestSupport
     static let capabilities = BackendCapabilities(buttons: [.home], rotates: true, readsAppBehindAlerts: false,
                                                   imagePasteboard: false)
 
-    /// Where a tool's tree differs from the runner's saved one on purpose, each with its reason.
-    enum KnownDifference: CaseIterable {
-        case tabButtonIdentifier, datePicker, pageIndicator, scrollBars, appBehindAlert, statusBarClock
-
-        var reason: String {
-            switch self {
-            case .tabButtonIdentifier:
-                "a tab bar button carries its SF Symbol name as identifier; the runner's saved trees have none"
-            case .datePicker:
-                "the compact date picker reads as a plain group around its button; nothing in it says date picker"
-            case .pageIndicator:
-                "SpringBoard's page dots read as a slider with no children, as a slider control does"
-            case .appBehindAlert:
-                "the runner read the app under a system alert; a tool that reads only what is in front gives a bare "
-                    + "root for the app"
-            case .statusBarClock:
-                "the clock's place and width follow the time it shows"
-            case .scrollBars:
-                "how many scroll bars there are, and what they say, varies with how far content has loaded"
-            }
-        }
-    }
-
-    static let tabs: Set = ["Sample", "Controls", "Touch", "Web", "Lists"]
-
-    /// The runner's saved tree in the terms of the tool's: the roles it cannot tell apart, and no scroll bars.
-    static func runnerTree(_ screen: String) throws -> [TreeElement] {
-        try RunnerTreeComparison.saved(screen).compactMap { element in
-            guard !RunnerTreeComparison.scrollBar(element) else { return nil }
-            var element = element
-            switch element.role {
-            case "datePicker": element.role = "other"
-            case "pageIndicator": element.role = "slider"
-            default: break
-            }
-            return element
-        }
-    }
-
-    /// The tool's tree without scroll bars, and with the identifiers it gives tab bar buttons taken off.
-    static func toolTree(_ elements: [TreeElement]) -> [TreeElement] {
-        var tabBarDepths: [Int] = []
-        return elements.compactMap { element in
-            guard !RunnerTreeComparison.scrollBar(element) else { return nil }
-            tabBarDepths.removeAll { $0 >= element.depth }
-            var element = element
-            if element.role == "tabBar" { tabBarDepths.append(element.depth) }
-            if element.role == "button", !tabBarDepths.isEmpty, tabs.contains(element.label) {
-                element.identifier = ""
-            }
-            return element
-        }
-    }
-
     static func read(_ screen: String) throws -> ScreenRead {
         try JSONDecoder().decode(ScreenRead.self, from: Data(Fixture.string("Screens/\(screen).json").utf8))
     }
@@ -114,8 +60,8 @@ import XcdevTestSupport
 
     @Test(arguments: screens)
     func eachScreensTreeMatchesTheRunners(_ screen: Screen) throws {
-        let saved = try Self.runnerTree(screen.name)
-        let actual = Self.toolTree(try Self.tree(screen.name, system: screen.system).elements)
+        let saved = try RunnerTreeComparison.runnerTree(screen.name)
+        let actual = RunnerTreeComparison.toolTree(try Self.tree(screen.name, system: screen.system).elements)
         let bar: RunnerTreeComparison.Bar = screen.exact ? .exact : .loose(ignoring: screen.ignoring)
         #expect(RunnerTreeComparison.differences(saved: saved, actual: actual, udid: "", bar: bar) == [])
     }
@@ -124,10 +70,13 @@ import XcdevTestSupport
     @Test func everyKnownDifferenceIsSeen() throws {
         let runner = try Self.screens.map { ($0.name, try RunnerTreeComparison.saved($0.name)) }
         let tool = try Self.screens.map { ($0.name, try Self.tree($0.name, system: $0.system).elements) }
-        func saw(_ difference: KnownDifference) -> Bool {
+        func saw(_ difference: RunnerTreeComparison.KnownDifference) -> Bool {
             switch difference {
             case .tabButtonIdentifier:
-                tool.contains { $0.1 != Self.toolTree($0.1) && $0.1.contains { Self.tabs.contains($0.label) } }
+                tool.contains { screen in
+                    screen.1 != RunnerTreeComparison.toolTree(screen.1)
+                        && screen.1.contains { RunnerTreeComparison.tabs.contains($0.label) }
+                }
             case .datePicker: runner.contains { $0.1.contains { $0.role == "datePicker" } }
             case .pageIndicator: runner.contains { $0.1.contains { $0.role == "pageIndicator" } }
             case .scrollBars: runner.contains { $0.1.contains(where: RunnerTreeComparison.scrollBar) }
@@ -137,7 +86,7 @@ import XcdevTestSupport
             case .statusBarClock: runner.contains { $0.1.contains { $0.label == "<clock>" } }
             }
         }
-        for difference in KnownDifference.allCases {
+        for difference in RunnerTreeComparison.KnownDifference.allCases {
             #expect(saw(difference), "\(difference): \(difference.reason)")
         }
     }
@@ -146,8 +95,8 @@ import XcdevTestSupport
     /// in the tool's.
     @Test(arguments: ["sample", "controls-top"])
     func targetsResolveAsTheRunnersDo(_ screen: String) throws {
-        let saved = try Self.runnerTree(screen)
-        let actual = Self.toolTree(try Self.tree(screen).elements)
+        let saved = try RunnerTreeComparison.runnerTree(screen)
+        let actual = RunnerTreeComparison.toolTree(try Self.tree(screen).elements)
         func frames(_ elements: [TreeElement], where match: (TreeElement) -> Bool) -> [String] {
             elements.filter { $0.role != "application" && match($0) }
                 .map { "\($0.role) \($0.frame.x),\($0.frame.y) \($0.frame.w)x\($0.frame.h)" }.sorted()
