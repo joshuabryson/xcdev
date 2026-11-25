@@ -1,7 +1,4 @@
-import Darwin
 import Foundation
-import GRPCCore
-import GRPCNIOTransportHTTP2
 import Testing
 import XcdevTestSupport
 @testable import XcdevKit
@@ -9,16 +6,15 @@ import XcdevTestSupport
 extension IdbIntegrationTests {
     /// One key round trip from xcd's own client, through `IdbBackend` and idb's companion: a letter and a shifted
     /// letter typed into the fixture's name field read back as "aB", and Command-A then Delete leave it empty. The
-    /// companion is started here, as xcd starts it, on the test's own clone.
+    /// companion is started here by xcd's `CompanionSupervisor`, with its start line, on the test's own clone.
     @Test(.timeLimit(.minutes(60))) func aLetterAShiftedLetterAndCommandAReachTheField() async throws {
-        let project = try keysProject()
-        try await withCleanup(project) { _ in
-            try await keysXcd(["run"], project, launchArguments: ["-probeScreens"], timeout: .seconds(1800))
-            let context = try await keysXcd(["context"], project, json: false)
-            let udid = try #require(context.split(separator: "\n").first { $0.hasPrefix("XCD_UDID=") }?
-                .dropFirst("XCD_UDID=".count), "xcd context named no clone: \(context)")
-            try await withCompanion(udid: String(udid), project) { calls in
-                let outcome = await EngineThread.run { Result { try Self.typeAndClear(calls) } }
+        try await withApp { project in
+            let udid = try await tree(project).run.udid
+            try await withSupervisedCompanion(udid: udid, project) { calls, record in
+                let springBoard = record.springBoardPid
+                let outcome = await EngineThread.run {
+                    Result { try Self.typeAndClear(calls, springBoardPid: springBoard) }
+                }
                 let (typed, cleared) = try outcome.get()
                 #expect(typed == "aB", "the name field read \(typed ?? "nothing") after typing aB")
                 #expect((cleared ?? "").isEmpty, "the name field read \(cleared ?? "") after Command-A and Delete")
@@ -29,8 +25,9 @@ extension IdbIntegrationTests {
     /// On the engine's thread: shows the Controls tab, focuses the name field, types "aB", reads the field, then
     /// selects all, deletes, and reads it again. Returns the two values read. It runs outside the test's task, so it
     /// throws errors rather than recording issues.
-    private static func typeAndClear(_ calls: any CompanionCalls) throws -> (typed: String?, cleared: String?) {
-        let backend = IdbBackend(calls: calls, replyChecked: false, springBoardPid: nil)
+    private static func typeAndClear(_ calls: any CompanionCalls,
+                                     springBoardPid: Int32?) throws -> (typed: String?, cleared: String?) {
+        let backend = IdbBackend(calls: calls, replyChecked: false, springBoardPid: springBoardPid)
         let controls = try waitFor(backend, "the Controls tab") { $0.label == "Controls" && $0.elementType == 9 }
         try backend.touch(.tap(center(controls)))
         let field = try waitFor(backend, "the name field") { $0.identifier == "nameField" }
@@ -110,86 +107,20 @@ extension IdbIntegrationTests {
 
     // MARK: The companion
 
-    /// Starts idb's companion for `udid` with xcd's start line, waits up to 10 s for its socket, runs `body` with a
-    /// client connected to it, then stops it and removes the socket.
-    private func withCompanion(udid: String, _ project: TempProject,
-                               _ body: (any CompanionCalls) async throws -> Void) async throws {
-        let executable = try #require(Self.companionExecutable(), "idb_companion is not installed")
-        let socket = try Self.socketPath(udid: udid)
-        let folder = DeviceFiles(udid: udid, globalPaths: GlobalPaths(base: project.home)).folder
-        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        try? FileManager.default.removeItem(atPath: socket)
-        let companion = Process()
-        companion.executableURL = URL(fileURLWithPath: executable)
-        companion.arguments = [
-            "--udid", udid, "--grpc-domain-sock", socket, "--terminate-offline", "true", "--idle-shutdown-time", "900",
-            "--log-file-path", folder + "/companion.log", "--log-level", "info",
-        ]
-        companion.standardOutput = FileHandle.nullDevice
-        companion.standardError = FileHandle.nullDevice
-        try companion.run()
-        defer {
-            companion.terminate()
-            companion.waitUntilExit()
-            try? FileManager.default.removeItem(atPath: socket)
-        }
-        let opened = ContinuousClock.now + .seconds(10)
-        let log = folder + "/companion.log"
-        while !FileManager.default.fileExists(atPath: socket) {
-            try #require(ContinuousClock.now < opened, "idb_companion did not open \(socket) within 10 s; see \(log)")
-            try await Task.sleep(for: .milliseconds(100))
-        }
-        let transport = try HTTP2ClientTransport.Posix(target: .unixDomainSocket(path: socket),
-                                                       transportSecurity: .plaintext)
-        try await withGRPCClient(transport: transport) { client in
-            try await body(GRPCCompanionCalls(client: client))
-        }
-    }
-
-    /// `idb_companion` on PATH, then where Homebrew puts it.
-    private static func companionExecutable() -> String? {
-        let path = ProcessInfo.processInfo.environment["PATH"]?.split(separator: ":").map(String.init) ?? []
-        return (path + ["/opt/homebrew/bin", "/usr/local/bin"]).map { $0 + "/idb_companion" }
-            .first { FileManager.default.isExecutableFile(atPath: $0) }
-    }
-
-    /// The companion's socket: `xcd-idb-<udid>.sock` in the per-user temporary folder, the whole path under 104 bytes.
-    private static func socketPath(udid: String) throws -> String {
-        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
-        let length = confstr(_CS_DARWIN_USER_TEMP_DIR, &buffer, buffer.count)
-        try #require(length > 0, "no per-user temporary folder")
-        let folder = String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-        let socket = folder + "xcd-idb-\(udid).sock"
-        try #require(socket.utf8.count < 104, "the socket path is \(socket.utf8.count) bytes: \(socket)")
-        return socket
-    }
-
-    // MARK: The project
-
-    /// A copy of the sample app whose default device is an iPhone 18 Pro on iOS 27.2.
-    private func keysProject() throws -> TempProject {
-        try TempProject.make(config: """
-        version: 1
-        project: SampleApp.xcodeproj
-        schemes: { app: SampleApp, test: SampleApp }
-        defaultDevice: iphone
-        devices:
-          iphone: { type: "iPhone 18 Pro", runtime: "iOS 27.2" }
-        """, name: "Idb Keys \(UUID().uuidString.prefix(6))",
-             fixture: repoRoot + "/Fixtures/SampleApp", parent: testsHome)
-    }
-
-    /// Runs the xcd under test in `project`, with its own XCDEV_HOME, and requires it to succeed; returns its output.
-    @discardableResult
-    private func keysXcd(_ command: [String], _ project: TempProject, json: Bool = true, launchArguments: [String] = [],
-                         timeout: Duration = .seconds(180)) async throws -> String {
-        var arguments = command + (json ? ["--json"] : [])
-        if !launchArguments.isEmpty { arguments += ["--"] + launchArguments }
-        let out = try await runner.run(Invocation(xcdPath, arguments, environment: ["XCDEV_HOME": project.home],
-                                                  workingDirectory: project.root, timeout: timeout))
-        let said = "xcd \(arguments.joined(separator: " ")): exit \(out.exitCode)\n"
-            + "\(out.stdoutString.suffix(1500))\n\(out.stderrString.suffix(1500))"
-        try #require(out.exitCode == 0, "\(said)")
-        return out.stdoutString
+    /// Stops the companion the xcd under test started for `udid`, starts a new one through xcd's own
+    /// `CompanionSupervisor.companion(for:)`, which builds xcd's start line and waits up to 10 s for its socket, and
+    /// runs `body` with a client connected to it. `withApp` stops the companion afterwards.
+    private func withSupervisedCompanion(udid: String, _ project: TempProject,
+                                         _ body: (any CompanionCalls, CompanionRecord) async throws -> Void)
+        async throws {
+        let supervisor = companions(project)
+        _ = await supervisor.stop(udid: udid)
+        let ctx = try await worktree(project)
+        let target = CompanionTarget(udid: udid, device: TestDevice.iphone.rawValue, paths: ctx.paths,
+                                     developerDir: ctx.xcode?.developerDir)
+        let record = try await supervisor.companion(for: target)
+        let connection = CompanionConnection(socket: record.socket)
+        defer { connection.close() }
+        try await body(connection, record)
     }
 }

@@ -59,12 +59,7 @@ let package = Package(
         ),
         .testTarget(
             name: "IntegrationTests",
-            dependencies: [
-                "XcdevKit", "XcdevTestSupport",
-                // The idb tests connect to idb's companion with a client of their own.
-                .product(name: "GRPCCore", package: "grpc-swift-2"),
-                .product(name: "GRPCNIOTransportHTTP2", package: "grpc-swift-nio-transport"),
-            ],
+            dependencies: ["XcdevKit", "XcdevTestSupport"],
             // The saved runner trees are read from the source tree by path, not from a bundle.
             exclude: ["RunnerTrees"]
         ),
