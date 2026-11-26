@@ -39,11 +39,22 @@ struct IdbIntegrationTests {
     }
 
     /// `softwareKeyboard`: whether the clone shows the software keyboard for a focused field; an iPad clone may take a
-    /// hardware keyboard instead, so there it is only reported.
+    /// hardware keyboard instead, so there it is only reported. The Mac is checked once driving has started, whether
+    /// the steps pass or fail; a step's own error is thrown after it.
     func everyCommand(_ project: TempProject, turns: [String], softwareKeyboard: Bool) async throws {
         let simulatorWasRunning = try await SimulatorApp.isRunning(runner)
         let front = try await frontmost(runner)
+        var failure: (any Error)?
+        do {
+            try await driveEveryCommand(project, turns: turns, softwareKeyboard: softwareKeyboard)
+        } catch {
+            failure = error
+        }
+        await expectTheMacLeftAlone(front: front, simulatorWasRunning: simulatorWasRunning)
+        if let failure { throw failure }
+    }
 
+    func driveEveryCommand(_ project: TempProject, turns: [String], softwareKeyboard: Bool) async throws {
         try await readsTheSampleScreen(project)
         try await tapsAndWaits(project)
         try await refusesWhatCannotBeTapped(project)
@@ -54,11 +65,24 @@ struct IdbIntegrationTests {
         try await refusesAbsentButtonsAndImages(project)
         try await findsTheAppsFilesAndSetsTheTextSize(project)
         try await goesHome(project)
+    }
 
-        let nowFront = try await frontmost(runner)
+    /// The frontmost Mac app is the one before the steps, and is neither Simulator nor Device Hub; and whether either
+    /// runs is unchanged. Read with `lsappinfo` and `pgrep` only, which launch and activate nothing, and outside the
+    /// test's task, so a step that ran out of time is still followed by the check.
+    func expectTheMacLeftAlone(front: String, simulatorWasRunning: Bool) async {
+        let runner = runner
+        let (nowFront, simulatorIsRunning) = await Task.detached {
+            (try? await frontmost(runner), try? await SimulatorApp.isRunning(runner))
+        }.value
+        guard let nowFront, let simulatorIsRunning else {
+            let unread = "after the steps the frontmost Mac app read \(nowFront ?? "nothing") and whether the "
+                + "simulator's Mac app runs read \(simulatorIsRunning.map { "\($0)" } ?? "nothing")"
+            Issue.record("\(unread)")
+            return
+        }
         #expect(nowFront == front, "driving the simulator changed the frontmost Mac app from \(front) to \(nowFront)")
         #expect(!SimulatorApp.isNamed(nowFront), "the simulator's Mac app is in front: \(nowFront)")
-        let simulatorIsRunning = try await SimulatorApp.isRunning(runner)
         let simulator = "a ui command started or quit the simulator's Mac app: running before "
             + "\(simulatorWasRunning), now \(simulatorIsRunning)"
         #expect(simulatorIsRunning == simulatorWasRunning, "\(simulator)")
