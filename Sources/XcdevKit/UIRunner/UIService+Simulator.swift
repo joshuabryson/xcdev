@@ -37,26 +37,45 @@ extension UIService {
 
     /// Under the clone's lock: the companion and the request. When the connection was lost, a new companion is
     /// started, and the request is sent once more if it is a read or a wait, or an action that sent nothing yet: one
-    /// that sent a touch or a key may already have happened.
+    /// that sent a touch or a key may already have happened. For that one the new companion is only tried, so the
+    /// next command finds one running, and a restart that fails never hides that the action may have happened.
     private func locked<Request: Encodable, Payload: Codable>(
         _ exchange: RunnerExchange<Request>, as payload: Payload.Type, _ target: CompanionTarget, refFile: String
     ) async throws -> (RunnerSession, Result<Payload, RunnerFailure>) {
         let first = try await perform(exchange, as: payload, on: companions.companion(for: target), target, refFile)
         guard first.outcome.connectionLost else {
-            return (first.session.session(restarted: false), try answer(first, target))
+            return (first.session.session(restarted: false), try answer(first, exchange, target))
+        }
+        guard exchange.resend || !first.outcome.inputSent else {
+            let lost = "the UI driver stopped answering during the \(exchange.what)"
+            do {
+                _ = try await companions.restart(for: target)
+            } catch {
+                let words = (error as? XcdError)?.message ?? error.localizedDescription
+                throw Self.mayHaveHappened(lost, details: ["the restart failed: \(words)", companionLog(target)])
+            }
+            throw Self.mayHaveHappened(lost, restarted: true, details: [])
         }
         let fresh = try await companions.restart(for: target)
-        guard exchange.resend || !first.outcome.inputSent else {
-            throw XcdError(.runnerFailed, "the UI driver stopped answering during the \(exchange.what), so it may or "
-                               + "may not have happened",
-                           next: "check with `xcd ui tree`; idb's companion has been restarted")
-        }
         let again = try await perform(exchange, as: payload, on: fresh, target, refFile)
         guard !again.outcome.connectionLost else {
-            throw XcdError(.runnerFailed, "idb's companion stopped answering again right after a restart",
-                           next: "run `xcd ui stop`, then retry", details: [companionLog(target)])
+            let lostAgain = "idb's companion stopped answering again right after a restart"
+            if again.outcome.inputSent {
+                throw Self.mayHaveHappened(lostAgain + ", during the \(exchange.what)", details: [companionLog(target)])
+            }
+            throw XcdError(.runnerFailed, lostAgain, next: "run `xcd ui stop`, then retry",
+                           details: [companionLog(target)])
         }
-        return (again.session.session(restarted: true), try answer(again, target))
+        return (again.session.session(restarted: true), try answer(again, exchange, target))
+    }
+
+    /// An action that sent a touch, a key, a button, or a turn, and then did not finish: it may have happened, so it
+    /// is never sent again, and the tree says whether it did. `cause` says what went wrong, and during what.
+    static func mayHaveHappened(_ cause: String, restarted: Bool = false, details: [String]) -> XcdError {
+        XcdError(.runnerFailed, cause + ", so it may or may not have happened",
+                 next: "check with `xcd ui tree` whether it happened before doing it again"
+                     + (restarted ? "; idb's companion has been restarted" : ""),
+                 details: details)
     }
 
     /// One request on `record`'s companion. SpringBoard's pid is the record's while that process runs; otherwise it
@@ -76,10 +95,12 @@ extension UIService {
     }
 
     /// The engine's answer, once the companion's own failures are taken out: one too old to serve the XCUITest tree,
-    /// and a call that missed its deadline, which is never restarted or sent again. A passing reply is written to the
-    /// record the first time; the record is only a note, so one that cannot be written changes nothing.
-    private func answer<Payload>(_ performed: (session: SimulatorSession, outcome: SimulatorOutcome<Payload>),
-                                 _ target: CompanionTarget) throws -> Result<Payload, RunnerFailure> {
+    /// and a call that missed its deadline, which is never restarted or sent again. A deadline missed once input went
+    /// out may have been missed after the companion carried that input out. A passing reply is written to the record
+    /// the first time; the record is only a note, so one that cannot be written changes nothing.
+    private func answer<Request, Payload>(_ performed: (session: SimulatorSession, outcome: SimulatorOutcome<Payload>),
+                                          _ exchange: RunnerExchange<Request>,
+                                          _ target: CompanionTarget) throws -> Result<Payload, RunnerFailure> {
         let (record, outcome) = (performed.session.companion, performed.outcome)
         if outcome.replyCheckPassed, !record.replyChecked { try? companions.markChecked(udid: target.udid) }
         switch outcome.backendError {
@@ -88,9 +109,14 @@ extension UIService {
                                + "than 1.7.8, which xcd needs",
                            next: "`brew upgrade idb-companion`", details: [error.message])
         case let error? where error.kind == .deadline:
-            let within = error.deadline.map { " within \(DurationText.format($0))" } ?? ""
-            throw XcdError(.runnerFailed, "idb's companion did not answer the \(error.step)\(within)",
-                           next: "run `xcd ui stop`, then retry", details: [companionLog(target)])
+            let late = "idb's companion did not answer the \(error.step)"
+                + (error.deadline.map { " within \(DurationText.format($0))" } ?? "")
+            guard outcome.inputSent else {
+                throw XcdError(.runnerFailed, late, next: "run `xcd ui stop`, then retry",
+                               details: [companionLog(target)])
+            }
+            let during = error.step == exchange.what ? "" : " during the \(exchange.what)"
+            throw Self.mayHaveHappened(late + during, details: [companionLog(target)])
         default:
             return outcome.result
         }

@@ -89,7 +89,7 @@ extension SimulatorDriver {
             do {
                 if try call({ try backend.deviceOrientation() }) == orientation { return true }
             } catch {
-                if connectionLost { throw error }
+                if unreachable { throw error }
                 return false
             }
             guard clock() - started + Self.turnInterval <= Self.turnWait else { return false }

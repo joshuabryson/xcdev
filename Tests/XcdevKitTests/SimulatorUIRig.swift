@@ -106,11 +106,12 @@ final class SimulatorUIRig {
     var service: UIService
     var ctx: WorktreeContext
 
-    /// `executable` is where `idb_companion` is installed; `onStart` runs as each companion starts.
-    /// `yaml` and `catalog` give another worktree config and simulator catalog, such as one with the iPhone Duo.
+    /// `executable` is where `idb_companion` is installed; `onStart` runs as each companion starts, and one that throws
+    /// fails that start. `yaml` and `catalog` give another worktree config and simulator catalog, such as one with the
+    /// iPhone Duo.
     init(_ companions: [any CompanionCalls], executable: String = SimulatorUIRig.executable,
          yaml: String = RunnerSupervisorTests.yaml, catalog: String? = nil,
-         onStart: @escaping @Sendable () -> Void = {}) throws {
+         onStart: @escaping @Sendable () throws -> Void = {}) throws {
         let worktree = FakeWorktree(prefix: "xcd ui idb")
         _ = try FakeSimulators(runner: worktree.runner, catalogJSON: catalog ?? Fixture.string("simctl-list.json"),
                                devicesDirectory: worktree.root + "/sims")
@@ -118,7 +119,7 @@ final class SimulatorUIRig {
         worktree.runner.stub(["xcrun", "simctl", "spawn"], stdout: Self.launchctl(Self.springBoard))
         let listening = Shared(Set<String>())
         let detached = FakeDetachedProcesses(onStart: { invocation, _ in
-            onStart()
+            try onStart()
             guard let flag = invocation.arguments.firstIndex(of: "--grpc-domain-sock") else { return }
             listening.change { $0.insert(invocation.arguments[flag + 1]) }
         })

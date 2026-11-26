@@ -90,7 +90,7 @@ struct SimulatorSession {
         let reply = engine.handle(path: path, body: body)
         let refs = SimulatorRefs(refs: engine.refs, lastRef: engine.lastRefNumber, refNodes: engine.refNodes,
                                  refScreen: engine.refScreen, memory: driver.memory, bootedAt: companion.bootedAt)
-        return Finished(reply: reply, refs: refs, notes: driver.notes, connectionLost: driver.connectionLost,
+        return Finished(reply: reply, refs: refs, notes: driver.notes, connectionLost: driver.unreachable,
                         inputSent: driver.inputSent, lastError: driver.lastError,
                         replyCheckPassed: backend.replyCheckPassed)
     }

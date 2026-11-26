@@ -9,6 +9,8 @@ import XcdevTestSupport
 @Suite struct UIServiceIdbTests {
     let options = SimulatorUIRig.options
     static let gone = RPCError(code: .unavailable, message: "the socket closed")
+    /// What an action that may have happened says to do next.
+    static let checkFirst = "check with `xcd ui tree` whether it happened before doing it again"
 
     /// A companion whose connection is lost on every read.
     static func losingReads() throws -> ScriptedCompanion {
@@ -124,7 +126,7 @@ import XcdevTestSupport
         }
         #expect(error?.code == .runnerFailed)
         #expect(error?.message == "the UI driver stopped answering during the tap, so it may or may not have happened")
-        #expect(error?.next == "check with `xcd ui tree`; idb's companion has been restarted")
+        #expect(error?.next == Self.checkFirst + "; idb's companion has been restarted")
         // Sent once, and the companion was replaced.
         #expect(lost.hidStreams.count == 1 && fresh.calls.isEmpty && rig.detached.starts.count == 2)
     }
@@ -192,23 +194,6 @@ import XcdevTestSupport
         #expect(rig.detached.starts.count == 1 && slow.screenReads == 1)
     }
 
-    /// A deadline missed after the tap went out, on the look at the front application that follows it, still ends
-    /// the command, though the engine reports the tap done.
-    @Test func aDeadlineAfterTheEngineFinishedStillEndsTheCommand() async throws {
-        let late = try ScriptedCompanion { call in
-            guard case .accessibilityInfo(let request) = call, request.keys == ["pid"] else { return nil }
-            return .failure(RPCError(code: .deadlineExceeded, message: "the call timed out"))
-        }
-        let rig = try SimulatorUIRig([late])
-        defer { rig.remove() }
-        let error = await #expect(throws: XcdError.self) {
-            _ = try await rig.service.tap("id:signInButton", options, in: &rig.ctx)
-        }
-        #expect(error?.code == .runnerFailed)
-        #expect(error?.message == "idb's companion did not answer the front within 5.0s")
-        #expect(late.hidStreams.count == 1 && rig.detached.starts.count == 1)
-    }
-
     /// The first passing reply is written to the record once; the next request's backend starts from it, and the
     /// record is not written again.
     @Test func aPassingReplyCheckIsRecordedOnce() async throws {
@@ -245,5 +230,93 @@ import XcdevTestSupport
         let report = try await service.tree(all: false, mac.options, in: &ctx)
         #expect(report.tree.hidden == true && report.udid == "pid 7")
         #expect(made.value == 0 && detached.starts.isEmpty && !Disk.exists(paths.devicesDirectory))
+    }
+}
+
+/// An action whose touch went out and that then did not finish may have happened: whatever stopped it, the error
+/// says so and says to look at the tree before doing it again, and nothing sends it again.
+extension UIServiceIdbTests {
+    /// A restart that fails after a touch went out never hides that the touch may have happened: the restart is
+    /// only tried, so that the next command finds a companion, and its failure is a detail.
+    @Test func aFailedRestartAfterInputStillSaysItMayHaveHappened() async throws {
+        let lost = try ScriptedCompanion { call in
+            guard case .hid = call else { return nil }
+            return .failure(Self.gone)
+        }
+        let starts = Counter()
+        let rig = try SimulatorUIRig([lost], onStart: {
+            guard starts.increment() > 1 else { return }
+            throw XcdError(.subprocessFailed, "could not launch \(SimulatorUIRig.executable): Bad CPU type")
+        })
+        defer { rig.remove() }
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await rig.service.tap("id:signInButton", options, in: &rig.ctx)
+        }
+        #expect(error?.code == .runnerFailed)
+        #expect(error?.message == "the UI driver stopped answering during the tap, so it may or may not have happened")
+        #expect(error?.next == Self.checkFirst)
+        #expect(error?.details.first?.hasPrefix("the restart failed: ") == true)
+        #expect(try error?.details.last == "log: \(rig.files().companionLog)")
+        #expect(lost.hidStreams.count == 1 && starts.value == 2 && rig.detached.starts.count == 1)
+    }
+
+    /// An action sent again after a loss that came before any touch, whose touch then goes out on the new companion
+    /// before that one is lost too, may have happened: it is not sent a third time, by xcd or by the agent.
+    @Test func aSecondLossAfterInputMayHaveHappened() async throws {
+        let lostOnTap = try ScriptedCompanion { call in
+            guard case .hid = call else { return nil }
+            return .failure(Self.gone)
+        }
+        let rig = try SimulatorUIRig([try Self.losingReads(), lostOnTap])
+        defer { rig.remove() }
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await rig.service.tap("id:signInButton", options, in: &rig.ctx)
+        }
+        #expect(error?.code == .runnerFailed && error?.message == "idb's companion stopped answering again right "
+                + "after a restart, during the tap, so it may or may not have happened")
+        #expect(error?.next == Self.checkFirst)
+        #expect(try error?.details == ["log: \(rig.files().companionLog)"])
+        #expect(lostOnTap.hidStreams.count == 1 && rig.detached.starts.count == 2)
+    }
+
+    /// A deadline missed after the tap went out, on the look at the front application that the tree after it starts
+    /// with, still ends the command, though the engine reports the tap done. The tap went out, so it is not to be
+    /// sent again before the tree says whether it happened.
+    @Test func aDeadlineAfterTheEngineFinishedStillEndsTheCommand() async throws {
+        let late = try ScriptedCompanion { call in
+            guard case .accessibilityInfo(let request) = call, request.keys == ["pid"] else { return nil }
+            return .failure(RPCError(code: .deadlineExceeded, message: "the call timed out"))
+        }
+        let rig = try SimulatorUIRig([late])
+        defer { rig.remove() }
+        var withTree = options
+        withTree.tree = true
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await rig.service.tap("id:signInButton", withTree, in: &rig.ctx)
+        }
+        #expect(error?.code == .runnerFailed)
+        #expect(error?.message == "idb's companion did not answer the front within 5.0s during the tap, so it may or "
+                + "may not have happened")
+        #expect(error?.next == Self.checkFirst)
+        #expect(try error?.details == ["log: \(rig.files().companionLog)"])
+        #expect(late.hidStreams.count == 1 && rig.detached.starts.count == 1)
+    }
+
+    /// The tap's own call missed its deadline: the companion may have carried it out, so it is never sent again.
+    @Test func aDeadlineOnTheTapItselfMayHaveHappened() async throws {
+        let late = try ScriptedCompanion { call in
+            guard case .hid = call else { return nil }
+            return .failure(RPCError(code: .deadlineExceeded, message: "the call timed out"))
+        }
+        let rig = try SimulatorUIRig([late])
+        defer { rig.remove() }
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await rig.service.tap("id:signInButton", options, in: &rig.ctx)
+        }
+        #expect(error?.code == .runnerFailed)
+        #expect(error?.message == "idb's companion did not answer the tap within 5.0s, so it may or may not have "
+                + "happened")
+        #expect(error?.next == Self.checkFirst)
+        #expect(late.hidStreams.count == 1 && rig.detached.starts.count == 1)
     }
 }

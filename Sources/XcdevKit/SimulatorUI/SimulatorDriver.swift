@@ -34,8 +34,12 @@ final class SimulatorDriver: DeviceDriving {
     private(set) var notes: [String] = []
     /// Whether any touch, key, button, or turn was sent: one whose call failed may still have happened.
     private(set) var inputSent = false
-    /// Whether the backend's connection was lost; nothing is asked of it after that.
-    private(set) var connectionLost = false
+    /// Whether the backend's connection was lost: the session then starts a new companion. Nothing is asked of the
+    /// backend after that.
+    private(set) var unreachable = false
+    /// What the engine is told: the backend stopped answering, its connection lost or a call past its deadline, so a
+    /// poll that looked again until its timeout would only wait.
+    var connectionLost: Bool { stoppedBy != nil }
     private(set) var lastError: BackendError?
     /// The error after which nothing more is asked of the backend in this request: a lost connection, or a missed
     /// deadline, so a companion that stopped answering costs one deadline, not one per look.
@@ -140,7 +144,7 @@ extension SimulatorDriver {
 
     /// The state when a call failed: foreground, so the tree read next reports the failure; background once the
     /// connection is lost, so a wait for the app to leave the front ends at once.
-    private var stateAfterAFailedCall: AppRunState { connectionLost ? .background : .foreground }
+    private var stateAfterAFailedCall: AppRunState { unreachable ? .background : .foreground }
 
     /// The front application without a whole read, where none would be reused: the answer `stillThere` just had, or,
     /// with input sent since the last read, one `front()`. After an action the engine asks only whether the app is
@@ -307,7 +311,7 @@ extension SimulatorDriver {
             return try body()
         } catch let error as BackendError {
             lastError = error
-            if error.kind == .unreachable { connectionLost = true }
+            if error.kind == .unreachable { unreachable = true }
             if error.kind == .unreachable || error.kind == .deadline { stoppedBy = error }
             throw error
         }

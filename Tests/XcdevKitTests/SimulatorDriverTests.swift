@@ -272,7 +272,7 @@ extension SimulatorDriverTests {
         let driver = make(fake)
         // Nothing more can be read, so a wait for the app to leave the front ends at once.
         #expect(driver.appState(Self.bundle) == .background)
-        #expect(driver.connectionLost && driver.lastError == lost)
+        #expect(driver.connectionLost && driver.unreachable && driver.lastError == lost)
 
         let seen = fake.calls
         let failure = RunnerFailure(code: RunnerFailure.Code.internal, message: lost.description,
@@ -296,7 +296,7 @@ extension SimulatorDriverTests {
                                       issues: ["the call missed its deadline"])) {
             try driver.appSnapshot(Self.bundle)
         }
-        #expect(driver.lastError == late && !driver.connectionLost && fake.calls[.read] == 1)
+        #expect(driver.lastError == late && !driver.unreachable && fake.calls[.read] == 1)
     }
 
     /// A companion that missed one deadline is not asked again in the same request: each later call throws that
@@ -313,7 +313,28 @@ extension SimulatorDriverTests {
         #expect(throws: failure) { try driver.tap(x: 1, y: 2) }
         #expect(!driver.stillThere(Self.flatNode(Self.goButton)))
         #expect(fake.log == [.read] && fake.sent.isEmpty)
-        #expect(driver.lastError == late && !driver.connectionLost)
+        // The engine is told the driver has stopped; the session is not told the connection was lost, so it neither
+        // restarts the companion nor sends the request again.
+        #expect(driver.lastError == late && driver.connectionLost && !driver.unreachable)
+    }
+
+    /// A wait on a companion that missed a deadline ends at once: it makes no more calls, so looking again until the
+    /// timeout, up to two minutes, would only wait.
+    @Test func aMissedDeadlineEndsAWaitAtOnce() {
+        let late = BackendError(kind: .deadline, step: "read", message: "the call missed its deadline")
+        let fake = backend([Self.appRead()])
+        fake.fail(.read, with: late)
+        let clock = Clock()
+        let driver = make(fake, memory: DriverMemory(lastGesture: nil, appPids: [Self.bundle: Self.appPid]),
+                          clock: clock)
+        let request = TargetRequest(bundleId: Self.bundle, system: false, target: .id("go"), role: nil, index: nil,
+                                    timeout: 120, gone: false)
+        guard case .failure = RunnerEngine(device: driver).wait(request) else {
+            Issue.record("a wait on a hung companion was met")
+            return
+        }
+        #expect(clock.pauses.isEmpty, "the wait paused \(clock.pauses.count) times, for \(clock.time) s")
+        #expect(fake.log == [.read])
     }
 
     /// The app's process could not be looked up: that is no answer, so the tree read next reports the failure, as a

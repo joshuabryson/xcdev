@@ -53,7 +53,8 @@ public protocol DeviceDriving: AnyObject {
     /// Whether the app's elements can be read while a system alert is up. False for a driver that sees the alert
     /// alone then, so the engine waits for the alert to be answered instead of calling the app's elements missing.
     var readsAppBehindAlerts: Bool { get }
-    /// Whether the link to the device is gone for good, so looking again until the timeout would only wait.
+    /// Whether the device stopped answering for good (its link is gone, or a call missed its deadline), so looking
+    /// again until the timeout would only wait.
     var connectionLost: Bool { get }
 }
 

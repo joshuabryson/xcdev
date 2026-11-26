@@ -117,7 +117,12 @@ struct CompanionSupervisor: Sendable {
         let bootedAt = await CloneBoot.startTime(udid: target.udid, runner: runner, inspector: detached.inspector)
         let springBoard = await springBoardPid(udid: target.udid, developerDir: target.developerDir)
         try Disk.makeFolder(files.folder)
-        let process = try detached.start(invocation(executable, socket, target, files), log: files.companionLog)
+        let process: ProcessIdentity
+        do {
+            process = try detached.start(invocation(executable, socket, target, files), log: files.companionLog)
+        } catch {
+            throw launchFailure(target, executable: executable, error)
+        }
         try await waitUntilAccepting(process, socket: socket, target)
         let record = CompanionRecord(pid: process.pid, startTime: process.startTime, executable: executable,
                                      version: CompanionRecord.version(ofExecutable: Disk.realPath(executable)
@@ -170,6 +175,18 @@ struct CompanionSupervisor: Sendable {
     private func failure(_ target: CompanionTarget, _ message: String) -> XcdError {
         let log = DeviceFiles(udid: target.udid, globalPaths: globalPaths).companionLog
         return XcdError(.runnerFailed, message, next: "run `xcd ui stop`, then retry", details: ["log: \(log)"])
+    }
+
+    /// A companion that could not be launched, or that ended as it started. The launcher's own next step, which names
+    /// the log, is kept; one that could not be launched at all is likely a broken install, which is the user's to fix.
+    private func launchFailure(_ target: CompanionTarget, executable: String, _ error: any Error) -> XcdError {
+        let log = DeviceFiles(udid: target.udid, globalPaths: globalPaths).companionLog
+        let launcher = error as? XcdError
+        return XcdError(.runnerFailed, "idb's companion for \(target.device) could not start: "
+                            + (launcher?.message ?? error.localizedDescription),
+                        next: launcher?.next ?? "check that `\(executable) --version` runs; if it does not, ask the "
+                            + "user to reinstall idb's companion (`brew reinstall meta/fb/idb-companion`), then retry",
+                        details: (launcher?.details ?? []) + ["log: \(log)"])
     }
 
     // MARK: - Stopping

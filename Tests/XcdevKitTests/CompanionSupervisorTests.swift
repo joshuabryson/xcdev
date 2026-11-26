@@ -42,7 +42,7 @@ import XcdevTestSupport
 
     /// `neverAccepts` makes a started companion's socket stay closed; `installed` says whether `idb_companion` exists.
     func setup(neverAccepts: Bool = false, installed: Bool = true, tempFolder: String? = nil,
-               onStart: (@Sendable (Invocation, String) -> Void)? = nil,
+               onStart: (@Sendable (Invocation, String) throws -> Void)? = nil,
                onStop: @escaping @Sendable (FakeDetachedProcesses.Stop) -> Void = { _ in },
                processList: String = "") -> Setup {
         let root = "/tmp/xcc-\(UUID().uuidString.prefix(8))"             // short: a socket path has 103 bytes
@@ -50,7 +50,7 @@ import XcdevTestSupport
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         let listening = Shared(Set<String>())
         let fake = FakeDetachedProcesses(onStart: { invocation, log in
-            onStart?(invocation, log)
+            try onStart?(invocation, log)
             guard !neverAccepts, let index = invocation.arguments.firstIndex(of: "--grpc-domain-sock") else { return }
             let socket = invocation.arguments[index + 1]
             listening.change { $0.insert(socket) }
@@ -217,6 +217,34 @@ import XcdevTestSupport
         #expect(fake.sleeps.value.reduce(.zero, +) >= .seconds(10))
         #expect(fake.sleeps.value.allSatisfy { $0 == .milliseconds(50) })
         #expect(fake.supervisor.live(udid: Self.udid) == nil)
+    }
+
+    /// A companion that cannot be launched at all is `runner_failed`, with the launcher's words and a step to take;
+    /// one that ended as it started keeps the launcher's own step, which names the log.
+    @Test func aLaunchFailureSaysWhatToDo() async throws {
+        let binary = "/opt/test/bin/idb_companion"
+        let fake = setup(onStart: { invocation, _ in
+            throw XcdError(.subprocessFailed, "could not launch \(invocation.executable): Bad CPU type in executable",
+                           details: ["command: \(invocation.commandLine)"])
+        })
+        defer { remove(fake) }
+        let error = await #expect(throws: XcdError.self) { try await fake.supervisor.companion(for: fake.target()) }
+        #expect(error?.code == .runnerFailed && error?.message == "idb's companion for iphone could not start: "
+                + "could not launch \(binary): Bad CPU type in executable")
+        #expect(error?.next == "check that `\(binary) --version` runs; if it does not, ask the user to reinstall "
+                + "idb's companion (`brew reinstall meta/fb/idb-companion`), then retry")
+        #expect(error?.details.first?.hasPrefix("command: ") == true
+                && error?.details.first?.contains("--udid \(Self.udid)") == true)
+        #expect(error?.details.last == "log: \(fake.files().companionLog)")
+        #expect(fake.detached.starts.isEmpty && fake.supervisor.record(udid: Self.udid) == nil)
+
+        let ended = setup(onStart: { _, log in
+            throw XcdError(.subprocessFailed, "`\(binary) --udid U` exited as soon as it started",
+                           next: "read its output in \(log)")
+        })
+        defer { remove(ended) }
+        let quick = await #expect(throws: XcdError.self) { try await ended.supervisor.companion(for: ended.target()) }
+        #expect(quick?.code == .runnerFailed && quick?.next == "read its output in \(ended.files().companionLog)")
     }
 
     @Test func aMissingCompanionIsToolMissingWithTheInstallLines() async throws {
