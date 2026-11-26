@@ -2,15 +2,20 @@
 # Records the XCUITest runner's tree of each probe screen of the sample app, for the simulator driver's parity checks:
 # Tests/IntegrationTests/RunnerTrees/<screen>.json, each the whole `xcd ui tree --all --json` envelope, with the values
 # that change from run to run replaced by tokens such as <udid> (see normalize).
-#   scripts/record-runner-trees.sh <copy of Fixtures/SampleApp> [<output folder>]
+#   XCD=<an xcd built before plan 13a> scripts/record-runner-trees.sh <copy of Fixtures/SampleApp> [<output folder>]
+# It needs an xcd built before plan 13a, which still drives simulators through the UI runner and takes `--driver`;
+# XCD names it. Since plan 13a xcd drives every simulator through idb's companion and has no `--driver`, so this
+# script does not work with it, nor with the installed xcd once that is 13a or later. The runner itself goes in plan
+# 13b, and these trees can no longer be recorded after that.
 # The copy is a git repository with a .xcdev.yml whose default device is the iPhone 18 Pro (`git init`, a commit,
-# `xcd init`), driven by the installed xcd through the runner, which every ui command names. Photos must never have
+# `xcd init`), driven by that xcd through the runner, which every ui command names. Photos must never have
 # been answered on the copy's clone, or there is no Photos alert to record: use a new copy, or run `xcd sim erase` in
 # it first. Run it again whenever the probe screens change.
 # RECORD_HOOK, when set, is a command run after each tree with the screen's name as its argument, while the screen is
 # as recorded; a probe can use it to read the same screen another way.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
+xcd=${XCD:?set XCD to an xcd built before plan 13a, which still has the UI runner and --driver (see the header)}
 copy=$(cd "${1:?usage: scripts/record-runner-trees.sh <copy of Fixtures/SampleApp> [<output folder>]}" && pwd)
 out=${2:-"$root/Tests/IntegrationTests/RunnerTrees"}
 mkdir -p "$out"
@@ -41,10 +46,10 @@ with open(path, "w", encoding="utf-8") as file:
 PY
 }
 
-# An `xcd ui` command through the runner. The default driver of an iOS 27 iPhone is the agent, which would record its
-# own trees, and which cannot rotate.
+# An `xcd ui` command through the runner. `--driver` exists only in an xcd built before plan 13a, whose default driver
+# of an iOS 27 iPhone was the sim agent, which would record its own trees, and which could not rotate.
 ui() {
-    xcd ui "$@" --driver runner
+    "$xcd" ui "$@" --driver runner
 }
 
 # Writes the tree of the screen as it is now to <name>.json, and stops unless xcd answered ok. Extra arguments go to
@@ -68,7 +73,7 @@ tab() {
     ui wait "$2" > /dev/null
 }
 
-xcd run -- -probeScreens
+"$xcd" run -- -probeScreens
 ui wait id:gearButton > /dev/null
 record sample
 

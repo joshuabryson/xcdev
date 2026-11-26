@@ -181,7 +181,7 @@ import XcdevTestSupport
         let again = try await rig.service.stop(device: nil, rebuild: false, in: &rig.ctx)
         #expect(again.stopped == ["nothing was running for iphone", "no refs to forget for iphone"])
         let rebuilt = try await rig.service.stop(device: nil, rebuild: true, in: &rig.ctx)
-        #expect(rebuilt.text.hasSuffix("the UI runner will be rebuilt on next use"))
+        #expect(rebuilt.text.hasSuffix(UIStopReport.rebuildNote))
     }
 
     /// A held `ui.lock` is a live command: stopping its companion under it would make it restart and maybe resend.

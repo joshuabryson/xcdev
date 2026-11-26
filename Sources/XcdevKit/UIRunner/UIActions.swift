@@ -121,21 +121,6 @@ extension UIService {
                            timeout: DurationText.seconds(options.effectiveTimeout), tree: options.tree)
     }
 
-    /// `--tree` after a device action that did not go through the runner (a foldable's rotation): the tree is read as
-    /// after any device action, from the Home Screen when no app resolves, and a failed read becomes a note.
-    public func attachTreeAfterDeviceAction(to report: inout UIActionReport, _ options: UIOptions,
-                                            in ctx: inout WorktreeContext) async {
-        let scope = deviceScope(options, in: ctx)
-        let request = TreeRequest(bundleId: scope.bundleId, system: scope.system, all: false)
-        let exchange = RunnerExchange(path: RunnerProtocol.treePath, request: request, what: "read", resend: true)
-        if let (_, result) = try? await send(exchange, as: TreeResult.self, options, in: &ctx),
-           case .success(let tree) = result {
-            report.tree = tree
-        } else {
-            report.notes.append(UIText.treeUnreadNote)
-        }
-    }
-
     public func longPress(_ target: String, duration: Duration, _ options: UIOptions,
                           in ctx: inout WorktreeContext) async throws -> UIActionReport {
         if isMac(options.device, in: ctx) { throw Self.macLongPress }
@@ -257,31 +242,17 @@ extension UIService {
         return done.report("rotated to", target: orientation)
     }
 
-    /// The largest image file `xcd sim pasteboard set --image` takes.
-    static let maxImageBytes = 16 * 1024 * 1024
-
-    /// `xcd sim pasteboard set --image`, which is refused: on a Mac at once, since its pasteboard is the person's; on a
-    /// simulator once the file is checked, since simctl copies only text and idb has no pasteboard call.
-    public func setPasteboardImage(file: String, device: String?,
+    /// `xcd sim pasteboard set --image`, which is refused on every device before its file is looked at: on a Mac,
+    /// since its pasteboard is the person's; on a simulator, since simctl copies only text and idb has no pasteboard
+    /// call.
+    public func setPasteboardImage(file _: String, device: String?,
                                    in ctx: inout WorktreeContext) async throws -> DeviceStateReport {
         if isMac(device, in: ctx) {
             throw XcdError(.platformUnsupported, "the Mac's pasteboard is the person's; xcd never reads or writes it",
                            next: "copy on the Mac yourself, or use a simulator device")
         }
-        _ = try Self.pasteboardImage(file)
         throw XcdError(.platformUnsupported,
                        "idb has no pasteboard call, so xcd cannot put an image on a simulator's pasteboard",
                        next: "copy text with `xcd sim pasteboard set --text …`; images are not supported")
-    }
-
-    /// The contents of the image file to copy, refused when it is missing, empty, or too large to send.
-    private static func pasteboardImage(_ file: String) throws -> Data {
-        guard let image = FileManager.default.contents(atPath: file), !image.isEmpty else {
-            throw XcdError(.usage, "\(file) doesn't exist or is empty", next: "pass a PNG or JPEG file")
-        }
-        guard image.count <= maxImageBytes else {
-            throw XcdError(.usage, "\(file) is larger than 16 MB, the most xcd can copy", next: "pass a smaller image")
-        }
-        return image
     }
 }

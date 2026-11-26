@@ -1,10 +1,9 @@
 import Foundation
-import GRPCCore
 import Testing
 import XcdevTestSupport
 @testable import XcdevKit
 
-/// `xcd ui button` and `rotate`, the tree after them, and an image sent to the pasteboard.
+/// `xcd ui button` and `rotate`, and an image sent to the pasteboard.
 extension UIActionsTests {
     /// The button presses that went out, by the button each one pressed.
     static func buttons(_ companion: ScriptedCompanion) -> [Idb_HIDEvent.HIDButtonType] {
@@ -79,29 +78,6 @@ extension UIActionsTests {
         #expect(companion.calls.contains(.setOrientation(.landscapeLeft)))
     }
 
-    @Test func treeAfterADeviceActionUsesTheHomeScreenAndNotesAFailedRead() async throws {
-        let failing = Shared(false)
-        let companion = try ScriptedCompanion("home") { call in
-            guard failing.value, case .accessibilityInfo = call else { return nil }
-            return .failure(RPCError(code: .internalError, message: "the read failed"))
-        }
-        let rig = try SimulatorUIRig([companion])
-        defer { rig.remove() }
-        try AppStateStore.save(AppState(), rig.ctx.paths)
-        var report = UIActionReport(action: "rotated to", target: "portrait", element: nil, x: nil, y: nil, ms: 1,
-                                    restarted: false, device: "duo", udid: "U", worktree: "main")
-        await rig.service.attachTreeAfterDeviceAction(to: &report, options, in: &rig.ctx)
-        // SpringBoard is in front, so the Home Screen's own tree, with nothing to note.
-        #expect(report.tree?.state == "system" && report.tree?.notes == nil && report.notes.isEmpty)
-        #expect(report.tree?.elements.isEmpty == false)
-        failing.set(true)
-        var failed = report
-        failed.tree = nil
-        await rig.service.attachTreeAfterDeviceAction(to: &failed, options, in: &rig.ctx)
-        #expect(failed.tree == nil)
-        #expect(failed.notes == ["note: the tree could not be read after the action; run `xcd ui tree`"])
-    }
-
     @Test func aButtonTheDeviceLacksIsUnsupported() async throws {
         let companion = try ScriptedCompanion()
         let rig = try SimulatorUIRig([companion])
@@ -116,27 +92,22 @@ extension UIActionsTests {
         #expect(companion.hidStreams.isEmpty)
     }
 
-    /// idb has no pasteboard call. The file is still checked first, and nothing reaches the companion.
+    /// idb has no pasteboard call. The image is refused before its file is looked at, so a person who fixes a bad
+    /// path is not then refused anyway, and nothing reaches the companion.
     @Test func theImagePasteboardIsRefusedOnASimulator() async throws {
         let companion = try ScriptedCompanion()
         let rig = try SimulatorUIRig([companion])
         defer { rig.remove() }
-        func refusal(of path: String) async -> XcdError? {
-            await #expect(throws: XcdError.self) {
-                _ = try await rig.service.setPasteboardImage(file: path, device: nil, in: &rig.ctx)
-            }
-        }
         let file = rig.worktree.root + "/logo.png"
         try Data([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]).write(to: URL(fileURLWithPath: file))
-        let refused = await refusal(of: file)
-        #expect(refused?.code == .platformUnsupported && refused?.message
-                    == "idb has no pasteboard call, so xcd cannot put an image on a simulator's pasteboard")
-        #expect(refused?.next == "copy text with `xcd sim pasteboard set --text …`; images are not supported")
-        let missing = await refusal(of: file + ".nope")
-        #expect(missing?.code == .usage && missing?.message == "\(file).nope doesn't exist or is empty")
-        try Data(count: 16 * 1024 * 1024 + 1).write(to: URL(fileURLWithPath: file))
-        let huge = await refusal(of: file)
-        #expect(huge?.code == .usage && huge?.message == "\(file) is larger than 16 MB, the most xcd can copy")
+        for path in [file, file + ".nope"] {
+            let refused = await #expect(throws: XcdError.self) {
+                _ = try await rig.service.setPasteboardImage(file: path, device: nil, in: &rig.ctx)
+            }
+            #expect(refused?.code == .platformUnsupported && refused?.message
+                        == "idb has no pasteboard call, so xcd cannot put an image on a simulator's pasteboard")
+            #expect(refused?.next == "copy text with `xcd sim pasteboard set --text …`; images are not supported")
+        }
         #expect(companion.calls.isEmpty && rig.detached.starts.isEmpty)
     }
 }

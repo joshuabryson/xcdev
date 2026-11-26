@@ -144,4 +144,28 @@ extension SimulatorDriverTests {
         #expect(try typed.get().method == "keyboard")
         #expect(fake.sent == [.keys(try KeyTable.strokes(for: "hello").get())])
     }
+
+    /// A reply whose elements carry no traits says nothing has keyboard focus, so typing with no keyboard up is
+    /// refused: it never takes the paste path, whose pasteboard step does nothing on this driver, and then reports
+    /// the text pasted.
+    @Test func aReadWithoutTraitsNeverPastes() throws {
+        let json = #"""
+        {"elements": [{"type": "Application", "label": "SampleApp", "pid": 501,
+          "frame": {"x": 0, "y": 0, "width": 402, "height": 874}, "children": [
+          {"type": "Window", "frame": {"x": 0, "y": 0, "width": 402, "height": 874}, "children": [
+            {"type": "TextField", "identifier": "name", "placeholder": "Name",
+             "frame": {"x": 24, "y": 300, "width": 354, "height": 44}}]}]}]}
+        """#
+        let root = try IdbTranslation.root(fromJSON: json)
+        let fake = backend([ScreenRead(root: root, frontIsSystem: false, scale: 3, interfaceOrientation: .portrait)])
+        let engine = RunnerEngine(device: make(fake))
+        let scope = ActionScope(bundleId: Self.bundle, system: false, timeout: 1, tree: false)
+        let typed = engine.enterText(TypeRequest(scope: scope, text: "hello", into: nil, clear: false, submit: false))
+        guard case .failure(let failure) = typed else {
+            Issue.record("typed with nothing focused, by \(String(describing: try? typed.get().method))")
+            return
+        }
+        #expect(failure.code == RunnerFailure.Code.nothingFocused)
+        #expect(fake.sent.isEmpty)
+    }
 }

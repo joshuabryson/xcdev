@@ -107,7 +107,9 @@ extension UIService {
         case let error? where error.kind == .tooOld:
             throw XcdError(.toolMissing, "this idb_companion\(record.version.map { " (\($0))" } ?? "") is older "
                                + "than 1.7.8, which xcd needs",
-                           next: "`brew upgrade idb-companion`", details: [error.message])
+                           next: "ask the user to upgrade idb's companion (`brew upgrade meta/fb/idb-companion`), "
+                               + "then retry",
+                           details: [error.message])
         case let error? where error.kind == .deadline:
             let late = "idb's companion did not answer the \(error.step)"
                 + (error.deadline.map { " within \(DurationText.format($0))" } ?? "")

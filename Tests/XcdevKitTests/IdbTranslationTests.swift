@@ -205,7 +205,7 @@ enum IdbKnownDifference: CaseIterable {
         #expect(child.pid == 7 && child.children.isEmpty)
         #expect(child.node == SnapshotNode(elementType: 1, identifier: "", label: "", value: nil, placeholder: nil,
                                            frame: ScreenRect(x: 0, y: 0, w: 0, h: 0), enabled: true, selected: false,
-                                           children: [], focused: nil))
+                                           children: [], focused: false))
     }
 
     @Test(arguments: recorded)

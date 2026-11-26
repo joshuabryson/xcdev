@@ -191,9 +191,14 @@ struct CompanionSupervisor: Sendable {
 
     // MARK: - Stopping
 
+    /// What `stop` says when it stopped a running companion, which a caller may compare its answer with.
+    static let stoppedNote = "stopped idb's companion"
+    /// What `stop` says when the recorded companion had already gone and only its record and socket were removed.
+    static let staleNote = "removed the stale companion record"
+
     /// Stops the clone's recorded companion, then removes its socket and record while the record still names that
-    /// process. A process that is not that companion any more is left alone. Says what it did; nil when nothing was
-    /// recorded.
+    /// process. A process that is not that companion any more is left alone. Says what it did (`stoppedNote` or
+    /// `staleNote`); nil when nothing was recorded.
     func stop(udid: String) async -> String? {
         guard let stopped = record(udid: udid) else { return nil }
         let running = isCompanion(stopped, udid: udid)
@@ -207,8 +212,8 @@ struct CompanionSupervisor: Sendable {
             unlink(stopped.socket)
             unlink(DeviceFiles(udid: udid, globalPaths: globalPaths).companionRecord)
         }
-        if running { return "stopped idb's companion" }
-        return removed ? "removed the stale companion record" : nil
+        if running { return Self.stoppedNote }
+        return removed ? Self.staleNote : nil
     }
 
     /// The `xcd _sim-agent` processes an earlier xcd left: for `udid`, or for any clone when it is nil. Found by their

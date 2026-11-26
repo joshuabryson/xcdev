@@ -80,6 +80,39 @@ extension IdbIntegrationTests {
         }
     }
 
+    /// One long `ui type`: 300 characters as keys in one stream, which idb's companion is given 5 s plus 25 ms per
+    /// stroke for. Nothing else measures how long a long stream takes, and a missed deadline after input is worded on
+    /// the belief that the rate is enough, so the time and the deadline are printed whatever happens. The field must
+    /// then hold the whole text; each word holds a digit, which autocorrection leaves alone.
+    @Test(.timeLimit(.minutes(30))) func aLongTypeIsTimed() async throws {
+        try await withApp { project in
+            let text = String(repeating: "Ab1, Cd2; Ef3! Gh4? Ij5. ", count: 12)
+            let strokes = try KeyTable.strokes(for: text).get().count
+            let deadline = IdbBackend.callDeadline + IdbBackend.strokeTime * strokes
+            try await showTab("Controls", waitFor: "id:notesField", project)
+            try await xcdOK(["ui", "tap", "id:notesField"], project)
+            let noKeyboard = try await eventually(within: .seconds(10)) {
+                try await tree(project).tree.keyboard ? nil : "no keyboard"
+            }
+            try #require(noKeyboard == nil, "no software keyboard came up for the notes field")
+
+            let typed = try await xcd(["ui", "type", text], project, timeout: .seconds(60))
+            let engine = (try? typed.report().ms).map { "\($0) ms" } ?? "none"
+            let outcome = typed.ok ? "" : "; failed with \(typed.errorCode ?? "no code"): \(typed.errorMessage)"
+            measured("long ui type: \(text.count) characters as \(strokes) strokes in one stream: the command "
+                + "\(number(typed.milliseconds)) ms, the engine's part \(engine); the keys call's deadline "
+                + "\(milliseconds(deadline)) ms (5 s plus 25 ms per stroke)\(outcome)")
+            try #require(typed.ok, "\(typed.said)")
+            #expect((try? typed.report().method) == "keyboard", "\(typed.said)")
+            var echo = ""
+            let complaint = try await eventually(within: .seconds(5)) {
+                echo = try await tree(project).tree.element(id: "textEcho")?.label ?? "no echo"
+                return echo.hasSuffix(" notes=\(text.count)") ? nil : echo
+            }
+            #expect(complaint == nil, "after typing \(text.count) characters the echo reads \"\(echo)\"")
+        }
+    }
+
     // MARK: The arrival check
 
     @Test(.timeLimit(.minutes(30))) func theArrivalCheckFindsTheRoute() async throws {

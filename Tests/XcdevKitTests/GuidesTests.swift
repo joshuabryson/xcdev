@@ -66,11 +66,25 @@ import Testing
         }
         let codes: [ErrorCode] = [
             .elementNotFound, .elementNotHittable, .elementAmbiguous, .staleRef, .waitTimeout, .appCrashed,
-            .runnerFailed,
+            .runnerFailed, .toolMissing,
         ]
         for code in codes {
             #expect(guide.markdown.contains("| `\(code.rawValue)` |"), "the ui guide has no row for \(code.rawValue)")
         }
+    }
+
+    /// What idb's companion cannot do on a simulator: type outside a US keyboard (and the way round it), press the
+    /// action and camera buttons, or paste; and installing it is the user's call, with all three lines.
+    @Test func uiGuideSaysWhatTheSimulatorDriverCannotDo() throws {
+        let guide = try Guides.guide("ui").markdown
+        #expect(guide.contains("only characters on a US keyboard") && guide.contains(SimulatorDriver.untypeable)
+                && guide.contains("`xcd sim pasteboard set --text …`, long-press the field, and tap Paste"))
+        #expect(!guide.contains("by paste") && !guide.contains("only on devices that have them"))
+        #expect(guide.contains("`action` and `camera` are refused on every simulator"))
+        for line in CompanionSupervisor.installLines {
+            #expect(guide.contains("`\(line)`"), "the ui guide doesn't give `\(line)`")
+        }
+        #expect(guide.contains("ask the user to install it"))
     }
 
     /// On a Mac, `--show` takes the person's focus at every launch, so the guide says what to do instead: open a window

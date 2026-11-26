@@ -83,7 +83,7 @@ public struct TestService: Sendable {
         guard let companions, let device = plan.target.configDevice, let udid = plan.target.device?.udid,
               UITestBundles.included(scheme: plan.scheme, container: plan.container, only: options.only,
                                      skip: options.skip) != false,
-              await companions.stop(udid: udid) == "stopped idb's companion"
+              await companions.stop(udid: udid) == CompanionSupervisor.stoppedNote
         else { return [] }
         return ["stopped idb's companion for \(device)"]
     }

@@ -207,7 +207,7 @@ import XcdevTestSupport
         _ = try await supervisor.session(device: nil, in: &ctx)
         let report = try await service.stop(device: nil, rebuild: true, in: &ctx)
         #expect(report.text == "stopped the iphone UI runner\nno refs to forget for iphone\n"
-                + "the UI runner will be rebuilt on next use")
+                + "discarded any old UI runner build; idb's companion needs none")
         let xcode = try await service.supervisor.provisioner.ensureXcode(&ctx)
         #expect(!FileManager.default.fileExists(atPath: service.supervisor.builder.directory(for: xcode)))
     }

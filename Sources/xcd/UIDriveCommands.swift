@@ -129,7 +129,7 @@ extension UICommand {
         static let configuration = CommandConfiguration(
             abstract: "Stop this clone's idb companion, which starts again on the next ui command, and forget the "
                 + "refs; on a Mac, forget the refs.")
-        @Flag(help: "Also discard the cached runner build, so it is built again on next use.") var rebuild = false
+        @Flag(help: "Also discard any old UI runner build; idb's companion needs none.") var rebuild = false
         @OptionGroup var target: SimCommand.DeviceOption
         @OptionGroup var options: GlobalOptions
 

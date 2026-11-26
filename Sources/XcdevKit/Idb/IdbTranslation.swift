@@ -117,7 +117,9 @@ enum IdbTranslation {
         return build(0, in: tree, types: IdbRoles.elementTypes(in: tree), parentPid: 0)
     }
 
-    /// An element that names no process belongs to its parent's.
+    /// An element that names no process belongs to its parent's. One with no traits does not have keyboard focus: idb
+    /// marks focus only with `IsEditing`, and a focus left unknown would send the engine down its paste path, which
+    /// this driver cannot take.
     private static func build(_ index: Int, in tree: IdbTree, types: [Int], parentPid: Int32) -> ScreenElement {
         let element = tree.elements[index]
         let traits = Set(element.traits ?? [])
@@ -128,7 +130,7 @@ enum IdbTranslation {
                                                  placeholder: element.placeholder),
                                 placeholder: element.placeholder, frame: frame ?? ScreenRect(x: 0, y: 0, w: 0, h: 0),
                                 enabled: element.enabled ?? true, selected: traits.contains("Selected"), children: [],
-                                focused: element.traits == nil ? nil : traits.contains("IsEditing"))
+                                focused: traits.contains("IsEditing"))
         let pid = element.pid ?? parentPid
         let children = tree.children[index].map { build($0, in: tree, types: types, parentPid: pid) }
         return ScreenElement(node: node, pid: pid, children: children)

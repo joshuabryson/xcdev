@@ -162,8 +162,9 @@ import XcdevTestSupport
         let udid: String
     }
 
-    /// Runs a passing `xcd test` with an idb companion recorded for `iphone`'s clone. Returns what it did to it.
-    func runBesideACompanion(yaml: String, container: String,
+    /// Runs a passing `xcd test` with an idb companion recorded for `iphone`'s clone, or only its record when the
+    /// companion has `gone`. Returns what it did to it.
+    func runBesideACompanion(yaml: String, container: String, gone: Bool = false,
                              _ options: TestOptions = TestOptions()) async throws -> CompanionRun {
         _ = try FakeSimulators(runner: fake, catalogJSON: Fixture.string("simctl-list.json"))
         FakeXcodebuild(runner: fake).onRun(.init(testSummary: Self.passingSummary))
@@ -172,6 +173,7 @@ import XcdevTestSupport
         let rig = CompanionSupervisorTests()
         let companion = rig.setup()
         try rig.place(companion, pid: 4242, arguments: ["/opt/test/bin/idb_companion", "--udid", udid], udid: udid)
+        if gone { companion.detached.exit(pid: 4242) }
         let builds = BuildService(runner: fake, provisioner: worktree.provisioner,
                                   now: { Date(timeIntervalSince1970: 1_790_040_000) })
         let report = try await TestService(builds: builds, companions: companion.supervisor).test(options, in: &ctx)
@@ -198,6 +200,17 @@ import XcdevTestSupport
                 + "these tests may drive the UI themselves; the next `xcd ui` command starts it again")
         #expect(run.report.text.contains(
             "\nnote: stopped idb's companion for iphone first: these tests may drive the UI themselves;"))
+    }
+
+    /// A companion that had already gone leaves only its record, which is removed; nothing was stopped, so nothing
+    /// is noted.
+    @Test func aCompanionThatHadGoneIsNotNoted() async throws {
+        defer { worktree.remove() }
+        let run = try await runBesideACompanion(yaml: BuildServiceTests.config, container: "App.xcodeproj", gone: true)
+        defer { CompanionSupervisorTests().remove(run.fake) }
+        #expect(run.report.outcome == .passed && run.fake.detached.stops.isEmpty)
+        #expect(!Disk.exists(run.fake.files(run.udid).companionRecord))
+        #expect(!run.report.notes.contains { $0.contains("companion") })
     }
 
     @Test func unitTestsLeaveItAlone() async throws {

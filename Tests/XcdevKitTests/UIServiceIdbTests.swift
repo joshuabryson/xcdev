@@ -172,7 +172,8 @@ import XcdevTestSupport
             }
             #expect(error?.code == .toolMissing
                     && error?.message == "this idb_companion\(named) is older than 1.7.8, which xcd needs")
-            #expect(error?.next == "`brew upgrade idb-companion`" && error?.details.isEmpty == false)
+            #expect(error?.next == "ask the user to upgrade idb's companion (`brew upgrade meta/fb/idb-companion`), "
+                    + "then retry" && error?.details.isEmpty == false)
             #expect(try rig.detached.starts.count == 1 && rig.record()?.replyChecked == false)
         }
     }

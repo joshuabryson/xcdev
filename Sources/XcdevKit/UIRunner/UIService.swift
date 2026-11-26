@@ -121,7 +121,7 @@ public struct UIService: Sendable {
 
     /// Stops what drives the device's clone: its idb companion, any sim agent or UI runner an earlier xcd left, and
     /// forgets the refs. It never makes or boots a clone: with none, only the refs are forgotten. With `rebuild`, also
-    /// discards the cached runner build for this Xcode.
+    /// discards any UI runner build an earlier xcd left for this Xcode; idb's companion needs none.
     public func stop(device: String?, rebuild: Bool, in ctx: inout WorktreeContext) async throws -> UIStopReport {
         let name = try supervisor.provisioner.deviceName(device, config: ctx.config)
         if ctx.config.allDevices[name]?.isMac == true {
