@@ -98,17 +98,31 @@ extension SimulatorDriverTests {
                             refScreen: Self.screen)
     }
 
+    /// The front and one point read, then the tap. Whether the app still runs after it comes from its process, which
+    /// the driver knows, so nothing more is read.
     @Test func aQuickRefTapMakesNoScreenRead() throws {
         let (driver, fake) = refDriver()
         _ = try engineWithSavedRef(driver).tap(target(.ref("e1"))).get()
-        #expect(fake.log == [.front, .pointRead, .touch, .front])
+        #expect(fake.log == [.front, .pointRead, .touch])
         #expect(fake.sent == [.touch(.tap(ScreenPoint(x: 201, y: 725)))])
     }
 
-    @Test func anOrdinaryTapMakesOneScreenReadThenAFrontRead() throws {
+    @Test func anOrdinaryTapMakesOneScreenRead() throws {
         let (driver, fake) = refDriver()
         _ = try RunnerEngine(device: driver).tap(target(.id("go"))).get()
-        #expect(fake.log == [.read, .touch, .front])
+        #expect(fake.log == [.read, .touch])
+    }
+
+    /// A point needs no read at all: before and after the tap, whether the app runs comes from its process. With no
+    /// process known yet, the backend is asked once for it.
+    @Test func aPointTapMakesNoRead() throws {
+        let (driver, fake) = refDriver()
+        let tapped = try RunnerEngine(device: driver).tap(target(.point(x: 201, y: 725))).get()
+        #expect(fake.log == [.touch] && tapped.x == 201 && tapped.y == 725)
+
+        let fresh = backend([Self.appRead()])
+        _ = try RunnerEngine(device: make(fresh)).tap(target(.point(x: 201, y: 725))).get()
+        #expect(fresh.log == [.appList, .touch])
     }
 
     /// The first look after a tap reads the front, then the screen until it settles; each later look is one read,

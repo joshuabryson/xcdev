@@ -51,9 +51,9 @@ extension IdbIntegrationTests {
                 report(row, timed)
                 times.append(timed)
             }
-            // Ruling T8-E: a point tap still makes one full read the action does not reuse; a ref tap whose element is
-            // still there does not.
-            measured("T8-E: point tap median \(medianText(times[0].runs)), ref tap (element still there) median "
+            // Ruling T15-D: a point tap makes only the tap's call, its app's process known from the ref file; a ref tap
+            // whose element is still there makes a front read, a point read, and the tap's call.
+            measured("T15-D: point tap median \(medianText(times[0].runs)), ref tap (element still there) median "
                 + "\(medianText(times[1].runs))")
             measured("xcd --version (process start alone): median \(medianText(try await versionTimes()))")
             // Every tap by point, ref, and id that succeeded landed on the gear.

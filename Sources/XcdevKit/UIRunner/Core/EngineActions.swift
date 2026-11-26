@@ -50,7 +50,7 @@ extension RunnerEngine {
     /// Whether the scope's app is not running. Always false for the system, which has no app to lose.
     func appIsGone(_ scope: ActionScope) -> Bool {
         guard !scope.system, let bundleId = scope.bundleId else { return false }
-        return device.appState(bundleId) == .notRunning
+        return !device.appRunning(bundleId)
     }
 
     /// Ends an action that was carried out. If the app was running before and is gone now, the action ended it, and

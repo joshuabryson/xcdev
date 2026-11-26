@@ -77,6 +77,47 @@ extension DriverSystem {
         #expect(failure.code == RunnerFailure.Code.staleRef && !stale.inputSent)
     }
 
+    /// Each call a companion was asked, named as xcd's steps name them.
+    static func steps(_ companion: ScriptedCompanion) -> [String] {
+        companion.calls.map { call in
+            switch call {
+            case .accessibilityInfo(let request) where request.hasPoint: "point read"
+            case .accessibilityInfo(let request) where request.keys == ["pid"]: "front"
+            case .accessibilityInfo: "read"
+            case .hid: "hid"
+            case .listApps: "app list"
+            case .describe: "describe"
+            case .getOrientation: "orientation"
+            case .setOrientation: "set orientation"
+            }
+        }
+    }
+
+    /// A point tap and a ref tap, each a new command after a tree, make only the calls the tap needs (spec §1's
+    /// 0.25 s bars rest on them): the app's process is in the ref file, so nothing is read to learn whether the app
+    /// runs before or after the tap. A first command, with no process saved, asks the app list once.
+    @Test func aPointTapAndARefTapMakeOnlyTheCallsTheyNeed() async throws {
+        defer { remove() }
+        let first = try ScriptedCompanion()
+        let point = Self.tap(.point(x: 201, y: 314))
+        let cold: SimulatorOutcome<ActionResult> = try await session(first).perform(RunnerProtocol.tapPath, point)
+        _ = try cold.result.get()
+        #expect(Self.steps(first) == ["app list", "hid"])
+
+        let read: SimulatorOutcome<TreeResult> = try await session(try ScriptedCompanion())
+            .perform(RunnerProtocol.treePath, Self.appTree)
+        let ref = try #require(try read.result.get().elements.first { $0.identifier == "signInButton" }?.ref)
+        let pointed = try ScriptedCompanion()
+        let warm: SimulatorOutcome<ActionResult> = try await session(pointed).perform(RunnerProtocol.tapPath, point)
+        _ = try warm.result.get()
+        #expect(Self.steps(pointed) == ["hid"])
+        let reffed = try ScriptedCompanion()
+        let byRef: SimulatorOutcome<ActionResult> = try await session(reffed).perform(RunnerProtocol.tapPath,
+                                                                                     Self.tap(.ref(ref)))
+        #expect(try byRef.result.get().element?.identifier == "signInButton")
+        #expect(Self.steps(reffed) == ["front", "point read", "hid"])
+    }
+
     @Test func theLastGestureCrossesCommands() async throws {
         defer { remove() }
         let clock = Shared(1_000.0)

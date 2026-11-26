@@ -56,6 +56,9 @@ public protocol DeviceDriving: AnyObject {
     /// Whether the device stopped answering for good (its link is gone, or a call missed its deadline), so looking
     /// again until the timeout would only wait.
     var connectionLost: Bool { get }
+    /// Whether the app has a process, asked just before and just after an action that may end it. The default asks
+    /// `appState`; a driver that can tell from the process alone answers without reading the screen.
+    func appRunning(_ bundleId: String) -> Bool
 }
 
 public extension DeviceDriving {
@@ -71,6 +74,7 @@ public extension DeviceDriving {
     func refusal(forText text: String) -> RunnerFailure? { nil }
     var readsAppBehindAlerts: Bool { true }
     var connectionLost: Bool { false }
+    func appRunning(_ bundleId: String) -> Bool { appState(bundleId) != .notRunning }
 }
 
 /// Handles the runner's requests. One instance lives for the runner's life and holds the ref table.

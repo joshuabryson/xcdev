@@ -4,8 +4,9 @@ import Foundation
 /// One serves one command; `memory` and `notes` are what the session keeps after it.
 ///
 /// A whole read tells which application is in front, so `appState` makes one, and the `appSnapshot`,
-/// `systemSnapshot`, and `systemAlert` that follow it use that read until input is sent. Around an action, where no
-/// read would be reused, `appState` asks only which application is in front.
+/// `systemSnapshot`, and `systemAlert` that follow it use that read until input is sent. Just before and just after an
+/// action the engine asks only whether the app runs, which its process answers (`appRunning`); the first `appState`
+/// after input, where no whole read would be reused, asks only which application is in front.
 final class SimulatorDriver: DeviceDriving {
     /// Why text with a character outside the key table is refused. xcd reads these words.
     static let untypeable = "idb types only characters on a US keyboard"
@@ -147,8 +148,8 @@ extension SimulatorDriver {
     private var stateAfterAFailedCall: AppRunState { unreachable ? .background : .foreground }
 
     /// The front application without a whole read, where none would be reused: the answer `stillThere` just had, or,
-    /// with input sent since the last read, one `front()`. After an action the engine asks only whether the app is
-    /// still running, and the tree it reads next is read again anyway. Nil when the whole read is due.
+    /// with input sent since the last read, one `front()`, since the tree read after input settles and reads again
+    /// anyway. Nil when the whole read is due.
     private func quickFront() -> Result<FrontApp?, any Error>? {
         if let kept = keptFront {
             keptFront = nil
@@ -181,6 +182,18 @@ extension SimulatorDriver {
         let pid = try call { try backend.appProcess(bundleId) }
         memory.appPids[bundleId] = pid
         return pid
+    }
+
+    /// Whether the app has a process, from `appPid` alone: the one last seen while it lives, which costs no call, else
+    /// the backend's answer, so an app relaunched under a new process still runs. `appState` says not running exactly
+    /// when `appPid` finds no process; its read says only where the app is, which the engine does not ask around an
+    /// action, so that read is not made. A lookup that fails is no answer, and the app is taken to run, as there.
+    func appRunning(_ bundleId: String) -> Bool {
+        do {
+            return try appPid(bundleId) != nil
+        } catch {
+            return true
+        }
     }
 
     /// What `appSnapshot` throws when its read finds another application in front of an app `appState` called
