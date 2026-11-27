@@ -153,7 +153,7 @@ enum UIRunnerErrors {
         if failure.message.contains(SimulatorDriver.emptyTreeWords) {
             return XcdError(.runnerFailed, SimulatorDriver.emptyTree,
                             next: "relaunch the app with `xcd run` or `xcd launch`; xcd turns on its accessibility "
-                                + "before every launch it makes")
+                                + "before every launch it makes and every companion it starts")
         }
         // XCTest's own words when text is typed with no field focused.
         if failure.issues.contains(where: { $0.localizedCaseInsensitiveContains("keyboard focus") }) {

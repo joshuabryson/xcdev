@@ -149,20 +149,38 @@ public struct SimctlClient: Sendable {
                                     next: "boot the simulator with `xcd sim boot`, then retry")
     }
 
-    /// Turns on the simulator's two accessibility switches. An app's accessibility tree is readable only when both
-    /// are on at the app's launch, so this runs before every launch xcd makes. Writing again is harmless. Each write
-    /// gets `accessibilityTimeout`, so a hung simulator holds a launch for seconds before it is given up.
+    /// Turns on the simulator's accessibility and tells its system side. It runs before every launch xcd makes and
+    /// every companion xcd starts, and is safe to repeat. Each step gets `accessibilityTimeout`, so a hung simulator
+    /// holds the command for seconds before it is given up.
+    ///
+    /// Measured on iOS 27.2:
+    /// - An app's tree is readable only when `ApplicationAccessibilityEnabled` and `AutomationEnabled` are on at the
+    ///   app's launch; the app reads them itself.
+    /// - Which application is in front is answered by the system side (SpringBoard), which loads accessibility only at
+    ///   a boot with it on (it then sets `AccessibilityEnabled`), or when told. On a clone booted with it off, a
+    ///   `defaults write` alone tells no one: every frontmost read names no application, while point reads, which the
+    ///   app answers, work.
+    /// - So this also writes `AccessibilityEnabled` and posts `com.apple.accessibility.cache.ax`, after which the next
+    ///   read names the front application, with no reboot or relaunch, on a companion already attached too.
     public func enableAccessibility(udid: String) async throws {
-        for key in ["ApplicationAccessibilityEnabled", "AutomationEnabled"] {
+        for key in Self.accessibilityKeys {
             let invocation = simctl([
                 "spawn", udid, "defaults", "write", Self.accessibilityDomain, key, "-bool", "true",
             ], timeout: Self.accessibilityTimeout)
             try await runner.runChecked(invocation, code: .simulatorFailed,
                                         next: "boot the simulator with `xcd sim boot`, then retry")
         }
+        let notify = simctl(["spawn", udid, "notifyutil", "-p", Self.accessibilityNotification],
+                            timeout: Self.accessibilityTimeout)
+        try await runner.runChecked(notify, code: .simulatorFailed,
+                                    next: "boot the simulator with `xcd sim boot`, then retry")
     }
 
     static let accessibilityDomain = "com.apple.Accessibility"
+    static let accessibilityKeys = ["ApplicationAccessibilityEnabled", "AutomationEnabled", "AccessibilityEnabled"]
+    /// What the system side listens for to load accessibility again (named in the iOS 27.2 runtime's dyld cache;
+    /// `….automation.enabled` and `….app.ax` alone changed nothing).
+    static let accessibilityNotification = "com.apple.accessibility.cache.ax"
     static let accessibilityTimeout = Duration.seconds(10)
     static let schemeApprovalDomain = "com.apple.launchservices.schemeapproval"
     /// `simctl openurl` sends links as this process; the key is `<sender>--><scheme>`.

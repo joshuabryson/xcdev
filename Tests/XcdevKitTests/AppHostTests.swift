@@ -31,6 +31,8 @@ import XcdevTestSupport
     private static let accessibilityLines = [
         "xcrun simctl spawn U1 defaults write com.apple.Accessibility ApplicationAccessibilityEnabled -bool true",
         "xcrun simctl spawn U1 defaults write com.apple.Accessibility AutomationEnabled -bool true",
+        "xcrun simctl spawn U1 defaults write com.apple.Accessibility AccessibilityEnabled -bool true",
+        "xcrun simctl spawn U1 notifyutil -p com.apple.accessibility.cache.ax",
     ]
 
     @Test func everyLaunchTurnsOnAccessibilityFirst() async throws {
@@ -39,11 +41,11 @@ import XcdevTestSupport
         _ = try await SimulatorAppHost(simctl: simctl, udid: "U1")
             .launch(product, arguments: [], environment: [:], logFile: "/l")
         let lines = fake.commandLines
-        #expect(Array(lines.prefix(2)) == Self.accessibilityLines)
-        #expect(lines.count == 3)
+        #expect(Array(lines.prefix(4)) == Self.accessibilityLines)
+        #expect(lines.count == 5)
         #expect(lines.last?.contains("simctl launch") == true)
         // A hung simulator holds the launch for seconds, not minutes, before the writes are given up.
-        #expect(fake.calls.prefix(2).map(\.timeout) == [.seconds(10), .seconds(10)])
+        #expect(fake.calls.prefix(4).map(\.timeout) == Array(repeating: .seconds(10), count: 4))
     }
 
     @Test func openingALinkTurnsItOnToo() async throws {
@@ -51,7 +53,7 @@ import XcdevTestSupport
         fake.stub(["xcrun", "simctl", "openurl"])
         try await SimulatorAppHost(simctl: simctl, udid: "U1").open("https://example.com/x", in: product)
         let lines = fake.commandLines
-        #expect(Array(lines.prefix(2)) == Self.accessibilityLines)
+        #expect(Array(lines.prefix(4)) == Self.accessibilityLines)
         #expect(lines.last?.contains("simctl openurl") == true)
     }
 

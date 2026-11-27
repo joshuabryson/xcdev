@@ -57,6 +57,23 @@ import XcdevTestSupport
         #expect(fake.calls.count == 4)
     }
 
+    /// The three switches, then the notification that makes the system side load accessibility, so a clone booted with
+    /// it off names its front app without a reboot (measured on iOS 27.2). Each step has the 10 s timeout.
+    @Test func turningOnAccessibilityWritesThreeSwitchesThenTellsTheSystem() async throws {
+        fake.stub(["xcrun", "simctl", "spawn"])
+        let client = SimctlClient(runner: fake, developerDir: nil, sleep: noSleep)
+        try await client.enableAccessibility(udid: "U1")
+        #expect(fake.commandLines == [
+            "xcrun simctl spawn U1 defaults write com.apple.Accessibility ApplicationAccessibilityEnabled -bool true",
+            "xcrun simctl spawn U1 defaults write com.apple.Accessibility AutomationEnabled -bool true",
+            "xcrun simctl spawn U1 defaults write com.apple.Accessibility AccessibilityEnabled -bool true",
+            "xcrun simctl spawn U1 notifyutil -p com.apple.accessibility.cache.ax",
+        ])
+        #expect(fake.calls.map(\.timeout) == Array(repeating: .seconds(10), count: 4))
+        let recognised = fake.calls.allSatisfy(\.turnsOnAccessibility)
+        #expect(recognised, "the test helper `turnsOnAccessibility` misses a step")
+    }
+
     @Test func cloneFailureIsCloneFailed() async throws {
         fake.stub(["xcrun", "simctl", "clone"], exitCode: 1, stderr: "Failed to clone")
         let client = SimctlClient(runner: fake, developerDir: nil, sleep: noSleep)

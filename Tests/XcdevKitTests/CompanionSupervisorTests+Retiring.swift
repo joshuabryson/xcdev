@@ -33,6 +33,51 @@ extension CompanionSupervisorTests {
         #expect(!FileManager.default.fileExists(atPath: paths.runnerFile(device: "iphone")))
     }
 
+    // MARK: Accessibility
+
+    static let accessibilityLines = [
+        "xcrun simctl spawn \(udid) defaults write com.apple.Accessibility ApplicationAccessibilityEnabled -bool true",
+        "xcrun simctl spawn \(udid) defaults write com.apple.Accessibility AutomationEnabled -bool true",
+        "xcrun simctl spawn \(udid) defaults write com.apple.Accessibility AccessibilityEnabled -bool true",
+        "xcrun simctl spawn \(udid) notifyutil -p com.apple.accessibility.cache.ax",
+    ]
+
+    /// A clone that no launch of xcd's touched names no front app until its accessibility is on and its system side
+    /// told, so a start does that before the companion runs, and so before any read; with the target's Xcode.
+    @Test func aStartTurnsOnTheClonesAccessibilityBeforeTheCompanionRuns() async throws {
+        let runner = Shared<FakeProcessRunner?>(nil)
+        let seenAtStart = Shared<[String]>([])
+        let fake = setup(onStart: { _, _ in
+            seenAtStart.set(runner.value?.calls.filter(\.turnsOnAccessibility).map(\.commandLine) ?? [])
+        })
+        defer { remove(fake) }
+        runner.set(fake.runner)
+        _ = try await fake.supervisor.companion(for: fake.target())
+        #expect(fake.detached.starts.count == 1)
+        #expect(seenAtStart.value == Self.accessibilityLines)
+        let steps = fake.runner.calls.filter(\.turnsOnAccessibility)
+        #expect(steps.allSatisfy { $0.environment["DEVELOPER_DIR"] == Self.developerDir })
+    }
+
+    /// The fast path: a live companion is used as it is, with nothing written again.
+    @Test func aLiveCompanionIsReusedWithoutTurningAccessibilityOnAgain() async throws {
+        let fake = setup()
+        defer { remove(fake) }
+        _ = try await fake.supervisor.companion(for: fake.target())
+        _ = try await fake.supervisor.companion(for: fake.target())
+        #expect(fake.runner.calls.filter(\.turnsOnAccessibility).map(\.commandLine) == Self.accessibilityLines)
+        #expect(fake.detached.starts.count == 1)
+    }
+
+    @Test func aFailedAccessibilityWriteDoesNotStopTheStart() async throws {
+        let fake = setup()
+        defer { remove(fake) }
+        fake.runner.stub(["xcrun", "simctl", "spawn", Self.udid, "defaults"], exitCode: 1,
+                         stderr: "Invalid device state")
+        let record = try await fake.supervisor.companion(for: fake.target())
+        #expect(fake.detached.starts.count == 1 && record.springBoardPid == 612)
+    }
+
     @Test func aRecordThatCannotBeWrittenStopsTheCompanionAndFails() async throws {
         let fake = setup()
         defer { remove(fake) }

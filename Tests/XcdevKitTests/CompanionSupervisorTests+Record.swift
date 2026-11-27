@@ -11,7 +11,10 @@ extension CompanionSupervisorTests {
         defer { remove(fake) }
         let record = try await fake.supervisor.companion(for: fake.target())
         #expect(record.springBoardPid == 612)
-        let spawn = try #require(fake.runner.calls.first { $0.arguments.starts(with: ["simctl", "spawn"]) })
+        // The first spawn that is not one of the start's accessibility steps.
+        let spawn = try #require(fake.runner.calls.first {
+            $0.arguments.starts(with: ["simctl", "spawn"]) && !$0.turnsOnAccessibility
+        })
         #expect(spawn.arguments == ["simctl", "spawn", Self.udid, "launchctl", "list"])
         #expect(spawn.environment == ["DEVELOPER_DIR": Self.developerDir])
     }
@@ -48,7 +51,9 @@ extension CompanionSupervisorTests {
         let record = try await fake.supervisor.companion(for: fake.target())
         #expect(record.developerDir == Self.developerDir)
         #expect(await fake.supervisor.refreshSpringBoard(udid: Self.udid) == 612)
-        let spawns = fake.runner.calls.filter { $0.arguments.starts(with: ["simctl", "spawn"]) }
+        let spawns = fake.runner.calls.filter {
+            $0.arguments.starts(with: ["simctl", "spawn"]) && !$0.turnsOnAccessibility
+        }
         #expect(spawns.count == 2)
         #expect(spawns.last?.environment == ["DEVELOPER_DIR": Self.developerDir])
     }

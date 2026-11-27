@@ -162,13 +162,12 @@ import XcdevTestSupport
         var (svc, ctx) = try setup()
         worktree.runner.stub(["xcrun", "simctl", "spawn"])
         _ = try await svc.openURL("https://example.com", device: nil, in: &ctx)
-        let writes = worktree.runner.calls.indices.filter {
-            worktree.runner.calls[$0].arguments.contains("com.apple.Accessibility")
-        }
+        let steps = worktree.runner.calls.indices.filter { worktree.runner.calls[$0].turnsOnAccessibility }
         let sent = try #require(worktree.runner.calls.lastIndex { $0.arguments.dropFirst().first == "openurl" })
-        #expect(writes.count == 2 && writes.allSatisfy { $0 < sent })
-        let keys = writes.map { worktree.runner.calls[$0].arguments[6] }
-        #expect(keys == ["ApplicationAccessibilityEnabled", "AutomationEnabled"])
+        #expect(steps.count == 4 && steps.allSatisfy { $0 < sent })
+        let keys = steps.dropLast().map { worktree.runner.calls[$0].arguments[6] }
+        #expect(keys == ["ApplicationAccessibilityEnabled", "AutomationEnabled", "AccessibilityEnabled"])
+        #expect(steps.last.map { worktree.runner.calls[$0].arguments.contains("notifyutil") } == true)
     }
 
     @Test func openURLStillSendsTheLinkWhenTheAccessibilityWriteFails() async throws {
@@ -200,14 +199,14 @@ import XcdevTestSupport
         #expect(last("spawn")?.arguments.suffix(3)
                 == ["com.apple.CoreSimulator.CoreSimulatorBridge-->MyApp", "-string", "dev.xcdev.App"])
         let approved = try #require(worktree.runner.calls.lastIndex {
-            $0.arguments.dropFirst().first == "spawn" && !$0.arguments.contains("com.apple.Accessibility")
+            $0.arguments.dropFirst().first == "spawn" && !$0.turnsOnAccessibility
         })
         let sent = try #require(worktree.runner.calls.lastIndex { $0.arguments.dropFirst().first == "openurl" })
         #expect(approved < sent)
         // Links for other apps, and web links, are sent as before.
         func approvalCount() -> Int {
             worktree.runner.calls.filter {
-                $0.arguments.dropFirst().first == "spawn" && !$0.arguments.contains("com.apple.Accessibility")
+                $0.arguments.dropFirst().first == "spawn" && !$0.turnsOnAccessibility
             }.count
         }
         let approvals = approvalCount()

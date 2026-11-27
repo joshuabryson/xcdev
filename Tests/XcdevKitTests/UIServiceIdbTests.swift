@@ -90,7 +90,8 @@ import XcdevTestSupport
         defer { rig.remove() }
         _ = try await rig.service.tree(all: false, options, in: &rig.ctx)
         #expect(try rig.record()?.springBoardPid == SimulatorUIRig.springBoard)
-        let spawns = { rig.worktree.runner.commandLines.filter { $0.contains("simctl spawn") }.count }
+        // SpringBoard's lookups: a start's accessibility steps are spawns too.
+        let spawns = { rig.worktree.runner.commandLines.filter { $0.contains("launchctl list") }.count }
         #expect(spawns() == 1)
         rig.ended.change { $0.insert(SimulatorUIRig.springBoard) }
         // SpringBoard came back as the sample app's process, so the app now reads as the system.

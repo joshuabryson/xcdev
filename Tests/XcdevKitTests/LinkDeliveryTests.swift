@@ -90,7 +90,7 @@ import XcdevTestSupport
         fake.stub(["xcrun", "simctl"])
         let host = SimulatorAppHost(simctl: simctl, udid: "U1")
         try await host.open("SampleApp://item?id=1", in: product)
-        #expect(fake.commandLines.dropFirst(2) == [
+        #expect(fake.calls.filter { !$0.turnsOnAccessibility }.map(\.commandLine) == [
             "xcrun simctl spawn U1 defaults write com.apple.launchservices.schemeapproval "
                 + "'com.apple.CoreSimulator.CoreSimulatorBridge-->SampleApp' -string dev.xcdev.SampleApp",
             "xcrun simctl openurl U1 'SampleApp://item?id=1'",

@@ -57,7 +57,7 @@ import Testing
             let failed = error(RunnerFailure.Code.internal, message)
             #expect(failed.code == .runnerFailed && failed.message == "the app's accessibility tree is empty")
             #expect(failed.next == "relaunch the app with `xcd run` or `xcd launch`; xcd turns on its accessibility "
-                + "before every launch it makes")
+                + "before every launch it makes and every companion it starts")
         }
     }
 

@@ -101,7 +101,8 @@ struct CompanionSupervisor: Sendable {
         return try await start(target, restarted: true)
     }
 
-    /// The full path: retire what is there, start a companion, and wait until its socket takes connections.
+    /// The full path: retire what is there, turn on the clone's accessibility, start a companion, and wait until its
+    /// socket takes connections.
     private func start(_ target: CompanionTarget, restarted: Bool) async throws -> CompanionRecord {
         guard let executable = CompanionRecord.executable(environment: environment, exists: isExecutable) else {
             throw XcdError(.toolMissing, "idb's companion (idb_companion) is not installed",
@@ -114,6 +115,11 @@ struct CompanionSupervisor: Sendable {
         unlink(socket)
         _ = await reapLeftoverAgents(udid: target.udid)
         _ = await Runners.stopAll(in: target.paths, device: target.device, udid: target.udid, detached: detached)
+        // The clone may never have had an app launched by xcd (booted by `xcd sim boot`, xcodebuild, Device Hub, or a
+        // ui command after a shutdown), and without accessibility on its system side no read names the front app. A
+        // failed write never stops the start.
+        try? await SimctlClient(runner: runner, developerDir: target.developerDir)
+            .enableAccessibility(udid: target.udid)
         let bootedAt = await CloneBoot.startTime(udid: target.udid, runner: runner, inspector: detached.inspector)
         let springBoard = await springBoardPid(udid: target.udid, developerDir: target.developerDir)
         try Disk.makeFolder(files.folder)

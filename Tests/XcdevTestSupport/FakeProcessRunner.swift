@@ -52,6 +52,14 @@ public final class FakeProcessRunner: ProcessRunning {
     }
 }
 
+extension Invocation {
+    /// Whether this is one of `SimctlClient.enableAccessibility`'s steps: a `com.apple.Accessibility` write, or the
+    /// notification that tells the system side to load accessibility.
+    public var turnsOnAccessibility: Bool {
+        arguments.contains("com.apple.Accessibility") || arguments.contains("com.apple.accessibility.cache.ax")
+    }
+}
+
 /// Runs listed executables (by basename, e.g. "git", "cp") for real and everything else on the fake.
 public struct RoutingRunner: ProcessRunning {
     public let fake: FakeProcessRunner

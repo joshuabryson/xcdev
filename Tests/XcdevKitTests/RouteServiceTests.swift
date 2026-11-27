@@ -107,7 +107,7 @@ import XcdevTestSupport
     /// on accessibility are left out.
     var steps: [String] {
         fake.calls.filter { $0.argv.starts(with: ["xcrun", "simctl"]) }
-            .filter { !$0.arguments.contains("com.apple.Accessibility") }.map { $0.arguments[1] }
+            .filter { !$0.turnsOnAccessibility }.map { $0.arguments[1] }
             .filter { ["launch", "terminate", "spawn", "openurl", "install"].contains($0) }
     }
 
