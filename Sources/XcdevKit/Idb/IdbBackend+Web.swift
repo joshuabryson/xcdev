@@ -11,7 +11,7 @@ extension IdbBackend {
         let holders = Self.emptyWebViews(in: root)
         guard !holders.isEmpty else { return root }
         let json = try call("read", deadline: Self.callDeadline) {
-            try await $0.accessibilityInfo(Self.bridgeRequest, deadline: Self.callDeadline)
+            try await $0.accessibilityInfo(Self.bridgeRequest, deadline: $1)
         }
         var pages = try IdbWebPages.pages(bridgeJSON: json, holders: holders)
         return try graft(root, pages: &pages, screen: root.node.frame)

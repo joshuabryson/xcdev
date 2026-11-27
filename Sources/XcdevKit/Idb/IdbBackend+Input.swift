@@ -9,7 +9,8 @@ extension IdbBackend {
     static let homeHold = 0.1
     /// The companion's step between a swipe's touch moves, in points: idb-cli's own, which scrolls as XCUITest's drag.
     static let swipeDelta = 10.0
-    /// The time each key stroke adds to the deadline of the stream that holds it.
+    /// The time the app takes for each key stroke: it adds to the deadline of the stream that holds it, and carries
+    /// over to the calls after it (see `keysSent`).
     static let strokeTime: Duration = .milliseconds(25)
 
     func touch(_ touch: Touch) throws {
@@ -33,12 +34,14 @@ extension IdbBackend {
         }
     }
 
-    /// The strokes in one stream.
+    /// The strokes in one stream, whose time carries over to the calls after it, whether or not the call answered.
     func keys(_ strokes: [KeyStroke]) throws {
         guard !strokes.isEmpty else { return }
         let events = strokes.flatMap(Self.events)
-        let deadline = Self.callDeadline + Self.strokeTime * strokes.count
-        try call("keys", deadline: deadline) { try await $0.hid(events, deadline: deadline) }
+        let typing = Self.strokeTime * strokes.count
+        let sentAt = clock()
+        defer { keysSent(at: sentAt, taking: typing) }
+        try call("keys", deadline: Self.callDeadline + typing) { try await $0.hid(events, deadline: $1) }
     }
 
     /// The Home button; the companion has no other button xcd offers.
@@ -66,7 +69,7 @@ extension IdbBackend {
     /// (as after a boot, until the first turn).
     func deviceOrientation() throws -> DeviceOrientation? {
         let orientation = try call("orientation", deadline: Self.callDeadline) {
-            try await $0.getOrientation(deadline: Self.callDeadline)
+            try await $0.getOrientation(deadline: $1)
         }
         switch orientation {
         case .portrait: return .portrait
@@ -84,9 +87,7 @@ extension IdbBackend {
         case .landscapeLeft: .landscapeLeft
         case .landscapeRight: .landscapeRight
         }
-        try call("set orientation", deadline: Self.callDeadline) {
-            try await $0.setOrientation(turn, deadline: Self.callDeadline)
-        }
+        try call("set orientation", deadline: Self.callDeadline) { try await $0.setOrientation(turn, deadline: $1) }
     }
 
     // MARK: Events
@@ -94,7 +95,7 @@ extension IdbBackend {
     /// Sends `events` in one stream, given the usual deadline plus the time they take.
     private func send(_ events: [Idb_HIDEvent], step: String, lasting seconds: Double) throws {
         let deadline = Self.callDeadline + .milliseconds(Int((seconds * 1000).rounded()))
-        try call(step, deadline: deadline) { try await $0.hid(events, deadline: deadline) }
+        try call(step, deadline: deadline) { try await $0.hid(events, deadline: $1) }
     }
 
     private static func point(_ point: ScreenPoint) -> Idb_Point {

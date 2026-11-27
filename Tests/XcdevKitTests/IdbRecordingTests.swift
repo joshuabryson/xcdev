@@ -70,10 +70,11 @@ enum IdbRecording {
     /// Makes a backend over `calls` on the engine's thread and runs `body` with it there.
     static func run<T: Sendable>(_ calls: FakeCompanionCalls, springBoardPid: Int32? = 70720,
                                  replyChecked: Bool = false,
+                                 now: @escaping @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime },
                                  _ body: @escaping @Sendable (IdbBackend) throws -> T) async -> Result<T, any Error> {
         await EngineThread.timed {
             let backend = IdbBackend(calls: calls, replyChecked: replyChecked, springBoardPid: springBoardPid,
-                                     waitMargin: .patient)
+                                     waitMargin: .patient, now: now)
             return try body(backend)
         }.result
     }

@@ -17,6 +17,10 @@ final class IdbBackend: SimulatorBackend {
     /// SpringBoard's process, which xcd looks up when it starts the companion; nil when it is not known.
     let springBoardPid: Int32?
     let waitMargin: Duration
+    /// Seconds on a steady clock, for how long the keys sent so far still take.
+    let clock: () -> Double
+    /// When, on `clock`, the app should have taken every key stroke sent so far; nil before any.
+    private var keysTakenBy: Double?
     /// The simulator's displays, from `describe`, asked for at most once.
     private var displays: [Idb_Display]?
 
@@ -28,11 +32,13 @@ final class IdbBackend: SimulatorBackend {
     /// The time a read, or any call that is not input, is given.
     static let callDeadline: Duration = .seconds(5)
 
-    init(calls: any CompanionCalls, replyChecked: Bool, springBoardPid: Int32?, waitMargin: Duration = .seconds(1)) {
+    init(calls: any CompanionCalls, replyChecked: Bool, springBoardPid: Int32?, waitMargin: Duration = .seconds(1),
+         now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
         self.calls = calls
         replyCheckPassed = replyChecked
         self.springBoardPid = springBoardPid
         self.waitMargin = waitMargin
+        clock = now
     }
 
     /// The front application's process, from a read of every element's process alone: about half a whole read.
@@ -76,27 +82,41 @@ final class IdbBackend: SimulatorBackend {
     /// `com.apple.SpringBoard`.
     func appProcess(_ bundleId: String) throws -> Int32? {
         if bundleId.lowercased() == Self.springBoard { return springBoardPid }
-        let apps = try call("app list", deadline: Self.callDeadline) {
-            try await $0.listApps(deadline: Self.callDeadline)
-        }
+        let apps = try call("app list", deadline: Self.callDeadline) { try await $0.listApps(deadline: $1) }
         let app = apps.first { $0.bundleID == bundleId && $0.processState == .running }
         return app.flatMap { Int32(exactly: $0.processIdentifier) }.flatMap { $0 > 0 ? $0 : nil }
     }
 
     // MARK: Calls
 
-    /// One call to the companion, from the engine's thread.
+    /// One call to the companion, from the engine's thread. It is given `deadline` plus the time the keys sent before
+    /// it still take (see `keysSent`), and `body` passes that on to the companion as its second argument.
     func call<Value: Sendable>(_ step: String, deadline: Duration,
-                               _ body: @escaping @Sendable (any CompanionCalls) async throws -> Value) throws -> Value {
+                               _ body: @escaping @Sendable (any CompanionCalls, Duration) async throws -> Value)
+        throws -> Value {
         let calls = self.calls
-        return try Blocking.run(step: step, deadline: deadline, margin: waitMargin) { try await body(calls) }
+        let given = deadline + keysTimeLeft()
+        return try Blocking.run(step: step, deadline: given, margin: waitMargin) { try await body(calls, given) }
+    }
+
+    /// Notes a key stream sent at `sentAt` whose strokes take `typing`. The companion answers a stream once it has
+    /// queued it, while the app takes the strokes after any still queued, so every call until they have had that time
+    /// is given what is left of it: the first read after 300 strokes waits 12.5 s, not 5 s (seen: a read 3 ms after
+    /// such a stream stalled 2.7 s on the busy app).
+    func keysSent(at sentAt: Double, taking typing: Duration) {
+        keysTakenBy = max(keysTakenBy ?? sentAt, sentAt) + DurationText.seconds(typing)
+    }
+
+    /// What is left, to the millisecond, of the time the keys sent so far take; zero once it has gone.
+    private func keysTimeLeft() -> Duration {
+        guard let keysTakenBy else { return .zero }
+        let left = keysTakenBy - clock()
+        return left > 0 ? .milliseconds(Int((left * 1000).rounded())) : .zero
     }
 
     /// One accessibility read, whose reply's provenance is checked.
     func read(_ request: Idb_AccessibilityInfoRequest, step: String) throws -> (json: String, header: IdbReplyHeader) {
-        let json = try call(step, deadline: Self.callDeadline) {
-            try await $0.accessibilityInfo(request, deadline: Self.callDeadline)
-        }
+        let json = try call(step, deadline: Self.callDeadline) { try await $0.accessibilityInfo(request, deadline: $1) }
         let header = try IdbReplyCheck.checked(json)
         replyCheckPassed = true
         return (json, header)
@@ -146,7 +166,7 @@ final class IdbBackend: SimulatorBackend {
     private func isInnerDisplay(_ id: String) throws -> Bool {
         if displays == nil {
             displays = try call("describe", deadline: Self.callDeadline) {
-                try await $0.describe(deadline: Self.callDeadline).displays
+                try await $0.describe(deadline: $1).displays
             }
         }
         return displays?.contains { $0.name == "LCD-1" && $0.uniqueID == id } ?? false

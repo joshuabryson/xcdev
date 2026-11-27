@@ -82,7 +82,7 @@ struct SimulatorSession {
     /// Runs on the engine's thread, where the backend may wait for each call.
     private func run(_ path: String, _ body: Data, saved: SimulatorRefs, calls: any CompanionCalls) -> Finished {
         let backend = IdbBackend(calls: calls, replyChecked: companion.replyChecked,
-                                 springBoardPid: companion.springBoardPid, waitMargin: waitMargin)
+                                 springBoardPid: companion.springBoardPid, waitMargin: waitMargin, now: system.now)
         let driver = SimulatorDriver(backend: backend, memory: saved.memory, now: system.now, pause: system.pause,
                                      alive: system.alive)
         let engine = RunnerEngine(device: driver, refs: saved.refs, lastRef: saved.lastRef, refNodes: saved.refNodes,

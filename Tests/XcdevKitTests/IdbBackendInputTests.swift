@@ -1,5 +1,7 @@
+import Foundation
 import GRPCCore
 import Testing
+import XcdevTestSupport
 @testable import XcdevKit
 
 /// What `IdbBackend` sends idb's companion for each gesture, key, button, and turn, checked as the generated messages
@@ -75,6 +77,49 @@ import Testing
         #expect(fake.calls.isEmpty)
     }
 
+    /// The companion answers a key stream once it has queued it, while the app is still taking its strokes, about
+    /// 25 ms each: every call made before the stream's time is up gets the part of it not yet gone on top of its own.
+    @Test func theCallsAfterALongKeyStreamGetTheTimeItHasLeft() async throws {
+        let clock = Shared(100.0)
+        let strokes = try KeyTable.strokes(for: String(repeating: "a", count: 300)).get()
+        let fake = try await Self.sent(.done, .json(IdbRecording.reply()), .json(IdbRecording.reply()),
+                                       .json(IdbRecording.reply()), clock: clock) { backend in
+            try backend.keys(strokes)
+            _ = try backend.front()
+            clock.set(103)
+            _ = try backend.front()
+            clock.set(108)
+            _ = try backend.front()
+        }
+        #expect(fake.deadlines == [.milliseconds(12_500), .milliseconds(12_500), .milliseconds(9500), .seconds(5)])
+    }
+
+    /// A stream sent while an earlier one's strokes are still being taken queues behind them, as `--submit`'s Return
+    /// does after the text: the time left is both streams'.
+    @Test func aKeyStreamRightAfterAnotherAddsToItsTime() async throws {
+        let clock = Shared(100.0)
+        let text = try KeyTable.strokes(for: String(repeating: "a", count: 300)).get()
+        let enter = try #require(KeyTable.named("\n", command: false))
+        let fake = try await Self.sent(.done, .done, .json(IdbRecording.reply()), clock: clock) { backend in
+            try backend.keys(text)
+            clock.set(101)
+            try backend.keys([enter])
+            _ = try backend.front()
+        }
+        #expect(fake.deadlines == [.milliseconds(12_500), .milliseconds(11_525), .milliseconds(11_525)])
+    }
+
+    /// One stroke barely moves the next call's deadline.
+    @Test func aShortKeyStreamChangesAlmostNothing() async throws {
+        let clock = Shared(100.0)
+        let stroke = try #require(KeyTable.named("a", command: true))
+        let fake = try await Self.sent(.done, .json(IdbRecording.reply()), clock: clock) { backend in
+            try backend.keys([stroke])
+            _ = try backend.front()
+        }
+        #expect(fake.deadlines == [.milliseconds(5025), .milliseconds(5025)])
+    }
+
     // MARK: Buttons
 
     @Test func homeIsTheHomeButton() async throws {
@@ -129,11 +174,14 @@ import Testing
 
     // MARK: Helpers
 
-    /// A fake that answered `replies`, after `body` has sent its input through a backend over it.
+    /// A fake that answered `replies`, after `body` has sent its input through a backend over it, whose clock is
+    /// `clock` when it is given.
     static func sent(_ replies: FakeCompanionCalls.Reply...,
+                     clock: Shared<Double>? = nil,
                      input body: @escaping @Sendable (IdbBackend) throws -> Void) async throws -> FakeCompanionCalls {
         let fake = FakeCompanionCalls(replies)
-        try await IdbRecording.run(fake, body).get()
+        let now: @Sendable () -> Double = { clock?.value ?? ProcessInfo.processInfo.systemUptime }
+        try await IdbRecording.run(fake, now: now, body).get()
         return fake
     }
 
