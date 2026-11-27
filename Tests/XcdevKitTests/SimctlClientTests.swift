@@ -57,8 +57,6 @@ import XcdevTestSupport
         #expect(fake.calls.count == 4)
     }
 
-    /// The three switches, then the notification that makes the system side load accessibility, so a clone booted with
-    /// it off names its front app without a reboot (measured on iOS 27.2). Each step has the 10 s timeout.
     static let accessibilityRead = "xcrun simctl spawn U1 defaults read com.apple.Accessibility"
     static let accessibilityWrites = [
         "xcrun simctl spawn U1 defaults write com.apple.Accessibility ApplicationAccessibilityEnabled -bool true",
@@ -77,7 +75,8 @@ import XcdevTestSupport
     }
 
     /// The domain is read first, in one spawn; then only the switches not on are written, in round 3's order, and
-    /// the system side is told only when something was written. Each step gets 10 s.
+    /// the notification that makes the system side load accessibility is posted only when something was written, so
+    /// a clone booted with it off names its front app without a reboot (measured on iOS 27.2). Each step gets 10 s.
     @Test(arguments: [
         (on: ["ApplicationAccessibilityEnabled", "AutomationEnabled", "AccessibilityEnabled"], writes: [Int]()),
         (on: [String](), writes: [0, 1, 2, 3]),
