@@ -7,6 +7,11 @@ extension SimulatorDriver {
     static let turnWait = 2.0
     static let turnInterval = 0.1
     static let turnNote = "the device did not report the turn within 2 s"
+    /// How long a turn waits after the device reports it, for the interface to finish turning. idb's companion reports
+    /// the new orientation at once, while UIKit ignores touches until the interface has turned: by hand on iOS 27.2
+    /// (2026-11-27), a tab tapped right after `ui rotate portrait` was reported tapped and did not change (2 of 2),
+    /// and one tapped 0.6 s later did (1 of 1). A shorter wait is unmeasured.
+    static let interfaceTurnTime = 0.6
 
     func tap(x: Double, y: Double) throws {
         try touch(.tap(ScreenPoint(x: x, y: y)))
@@ -82,15 +87,23 @@ extension SimulatorDriver {
         return true
     }
 
-    /// Turns the device, then waits for it to report the turn. One that never shows is noted, not failed: the
-    /// interface of an app that supports only portrait stays portrait, and the tree's orientation is the interface's.
+    /// Turns the device, waits for it to report the turn, then waits `interfaceTurnTime` for the interface, so the
+    /// command returns once a touch would land, as the runner's turn did. A device already in that orientation is
+    /// not turned and nothing is waited for; a read of it that fails leaves it unknown, and the turn is sent. A turn
+    /// that never shows is noted, not failed, and not waited for further: the interface of an app that supports only
+    /// portrait stays portrait, and the tree's orientation is the interface's.
     func rotate(to orientation: DeviceOrientation) throws {
         guard backend.capabilities.rotates else {
             throw RunnerFailure(code: RunnerFailure.Code.unsupported, message: "the UI driver cannot turn this device")
         }
         try surfaced {
+            if lookThatMayFail({ try backend.deviceOrientation() }) == orientation { return }
             try call(input: true) { try backend.setOrientation(orientation) }
-            if try !turnShows(orientation) { note(Self.turnNote) }
+            if try turnShows(orientation) {
+                wait(Self.interfaceTurnTime)
+            } else {
+                note(Self.turnNote)
+            }
         }
     }
 

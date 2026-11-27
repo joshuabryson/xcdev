@@ -74,14 +74,17 @@ extension SimulatorDriverTests {
         #expect(fake.sent == [.button(.home)] && fake.calls[.button] == 1)
     }
 
+    /// The device's orientation is read before the turn, then until it reports the turn; the interface goes on turning
+    /// after that, and UIKit drops touches while it does, so the turn returns 0.6 s later.
     @Test func rotateConfirmsWithThePhysicalOrientation() throws {
         let clock = Clock()
         let fake = backend([Self.appRead()])
-        fake.orientations = [.portrait, nil, .landscapeLeft]
+        fake.orientations = [.portrait, .portrait, nil, .landscapeLeft]
         let driver = make(fake, clock: clock)
         try driver.rotate(to: .landscapeLeft)
         #expect(fake.sent == [.orientation(.landscapeLeft)] && driver.inputSent)
-        #expect(fake.calls[.orientation] == 3 && clock.pauses == [0.1, 0.1] && driver.notes.isEmpty)
+        #expect(fake.log == [.orientation, .setOrientation, .orientation, .orientation, .orientation])
+        #expect(clock.pauses == [0.1, 0.1, 0.6] && driver.notes.isEmpty)
 
         // A backend that cannot turn the device is refused before anything is sent.
         let fixed = FakeBackend(capabilities: BackendCapabilities(buttons: [.home], rotates: false,
@@ -108,17 +111,60 @@ extension SimulatorDriverTests {
     /// failed; a lost connection still ends the request.
     @Test func aTurnWhoseCheckFailsIsANote() throws {
         let fake = backend([Self.appRead()])
+        fake.orientations = [.portrait]
+        fake.pass(.orientation)
         fake.fail(.orientation, with: BackendError(kind: .failed, step: "orientation", message: "odd reply"))
         let driver = make(fake)
         try driver.rotate(to: .landscapeLeft)
-        #expect(fake.sent == [.orientation(.landscapeLeft)] && fake.log == [.setOrientation, .orientation])
+        #expect(fake.sent == [.orientation(.landscapeLeft)])
+        #expect(fake.log == [.orientation, .setOrientation, .orientation])
         #expect(driver.notes == ["the device did not report the turn within 2 s"])
 
         let lost = backend([Self.appRead()])
+        lost.orientations = [.portrait]
+        lost.pass(.orientation)
         lost.fail(.orientation, with: BackendError(kind: .unreachable, step: "orientation", message: "gone"))
         let cut = make(lost)
         #expect(throws: RunnerFailure.self) { try cut.rotate(to: .landscapeLeft) }
         #expect(cut.connectionLost && cut.notes.isEmpty)
+    }
+
+    /// A turn to the orientation the device already has sends nothing and waits for nothing.
+    @Test func aTurnToTheCurrentOrientationSendsNothing() throws {
+        let clock = Clock()
+        let fake = backend([Self.appRead()])
+        fake.orientations = [.landscapeLeft]
+        let driver = make(fake, clock: clock)
+        try driver.rotate(to: .landscapeLeft)
+        #expect(fake.sent.isEmpty && !driver.inputSent && fake.log == [.orientation])
+        #expect(clock.pauses.isEmpty && driver.notes.isEmpty)
+    }
+
+    /// The read before the turn only spares a turn: one that fails, even past its deadline, leaves the orientation
+    /// unknown, so the turn is sent, and nothing about that read fails the request.
+    @Test func aFailedReadBeforeATurnStillTurns() throws {
+        for kind in [BackendError.Kind.deadline, .failed] {
+            let clock = Clock()
+            let fake = backend([Self.appRead()])
+            fake.fail(.orientation, with: BackendError(kind: kind, step: "orientation", message: "no answer"))
+            fake.orientations = [.landscapeLeft]
+            let driver = make(fake, clock: clock)
+            try driver.rotate(to: .landscapeLeft)
+            #expect(fake.sent == [.orientation(.landscapeLeft)], "\(kind)")
+            #expect(fake.log == [.orientation, .setOrientation, .orientation], "\(kind)")
+            #expect(clock.pauses == [0.6] && driver.notes.isEmpty, "\(kind)")
+            #expect(driver.lastError == nil && !driver.connectionLost, "\(kind)")
+        }
+    }
+
+    /// A connection lost before the turn ends the request with nothing sent, so the session may send it again on a
+    /// new companion.
+    @Test func aConnectionLostBeforeATurnSendsNothing() {
+        let fake = backend([Self.appRead()])
+        fake.fail(.orientation, with: BackendError(kind: .unreachable, step: "orientation", message: "gone"))
+        let driver = make(fake)
+        #expect(throws: RunnerFailure.self) { try driver.rotate(to: .landscapeLeft) }
+        #expect(fake.sent.isEmpty && !driver.inputSent && driver.connectionLost && fake.log == [.orientation])
     }
 
     @Test func theImagePasteboardIsRefused() {

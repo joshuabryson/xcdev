@@ -327,11 +327,31 @@ extension SimulatorDriver {
         do {
             return try body()
         } catch let error as BackendError {
-            lastError = error
-            if error.kind == .unreachable { unreachable = true }
+            keep(error)
             if error.kind == .unreachable || error.kind == .deadline { stoppedBy = error }
             throw error
         }
+    }
+
+    /// One backend call that only spares a step, such as the orientation read before a turn: one that fails is no
+    /// answer (nil), so the step goes ahead, and it is neither kept nor stops later calls, a missed deadline
+    /// included. A lost connection is kept as `call` keeps it, since nothing more can be asked; nil after it.
+    func lookThatMayFail<Value>(_ body: () throws -> Value?) -> Value? {
+        guard stoppedBy == nil else { return nil }
+        do {
+            return try body()
+        } catch let error as BackendError where error.kind == .unreachable {
+            keep(error)
+            stoppedBy = error
+            return nil
+        } catch {
+            return nil
+        }
+    }
+
+    private func keep(_ error: BackendError) {
+        lastError = error
+        if error.kind == .unreachable { unreachable = true }
     }
 
     /// `body`, with a backend's error thrown as the engine's failure, which carries the tool's own words.

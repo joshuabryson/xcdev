@@ -33,7 +33,8 @@ public final class FakeBackend: SimulatorBackend {
     public private(set) var log: [Member] = []
     /// The lookup flag of each `readScreen`, in order.
     public private(set) var lookups: [Bool] = []
-    private var failures: [Member: [BackendError]] = [:]
+    /// Per member, what its next calls do: throw the error, or answer as usual where it is nil.
+    private var failures: [Member: [BackendError?]] = [:]
 
     public init(capabilities: BackendCapabilities) {
         self.capabilities = capabilities
@@ -42,6 +43,11 @@ public final class FakeBackend: SimulatorBackend {
     /// The next call of `member` throws `error`; several queued errors are thrown one per call.
     public func fail(_ member: Member, with error: BackendError) {
         failures[member, default: []].append(error)
+    }
+
+    /// The next call of `member` answers as usual, so an error queued after this is thrown by the call after it.
+    public func pass(_ member: Member) {
+        failures[member, default: []].append(nil)
     }
 
     public func front() throws -> FrontApp? {
@@ -99,7 +105,7 @@ public final class FakeBackend: SimulatorBackend {
         if var queued = failures[member], !queued.isEmpty {
             let error = queued.removeFirst()
             failures[member] = queued
-            throw error
+            if let error { throw error }
         }
     }
 
