@@ -93,6 +93,23 @@ import XcdevTestSupport
         #expect(recognised, "the test helper `turnsOnAccessibility` misses a step")
     }
 
+    /// At a companion start the system side is told whatever the read found: after a reboot every switch is on, yet
+    /// no read names the front app on the Home Screen until it is told (night 3). The writes stay read-first, and the
+    /// notification is posted once.
+    @Test(arguments: [
+        (on: ["ApplicationAccessibilityEnabled", "AutomationEnabled", "AccessibilityEnabled"], writes: [3]),
+        (on: [String](), writes: [0, 1, 2, 3]),
+        (on: ["ApplicationAccessibilityEnabled", "AutomationEnabled"], writes: [2, 3]),
+    ])
+    func alwaysTellingTheSystemStillWritesOnlyTheSwitchesThatAreOff(on: [String], writes: [Int]) async throws {
+        fake.stub(["xcrun", "simctl", "spawn"])
+        fake.stub(["xcrun", "simctl", "spawn", "U1", "defaults", "read"], stdout: Self.accessibilityDomain(on: on))
+        let client = SimctlClient(runner: fake, developerDir: nil, sleep: noSleep)
+        try await client.enableAccessibility(udid: "U1", alwaysTellTheSystem: true)
+        #expect(fake.commandLines == [Self.accessibilityRead] + writes.map { Self.accessibilityWrites[$0] })
+        #expect(fake.calls.map(\.timeout) == Array(repeating: .seconds(10), count: writes.count + 1))
+    }
+
     /// A read that fails says nothing of the switches: all three are written and the system side told.
     @Test func aFailedAccessibilityReadWritesEverySwitch() async throws {
         fake.stub(["xcrun", "simctl", "spawn"])

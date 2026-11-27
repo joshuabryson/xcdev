@@ -166,10 +166,14 @@ public struct SimctlClient: Sendable {
     /// Each `simctl spawn` costs 0.4–0.7 s, so the domain is read first, in one spawn, and only the switches not
     /// already on are written; the system side is told only when one was. A clone already set up costs that one read.
     /// A read that fails says nothing of the switches, so all three are written and the system side told.
-    public func enableAccessibility(udid: String) async throws {
+    ///
+    /// `alwaysTellTheSystem` tells it whatever the read found, for a companion start: after a reboot every switch is
+    /// already on, yet no read names the front app on the Home Screen until the system side is told (night run of
+    /// 2026-11-27). An app launched after a reboot is read fine without it, so a launch leaves it off.
+    public func enableAccessibility(udid: String, alwaysTellTheSystem: Bool = false) async throws {
         let on = await accessibilitySwitchesOn(udid: udid)
         let off = Self.accessibilityKeys.filter { !on.contains($0) }
-        guard !off.isEmpty else { return }
+        guard alwaysTellTheSystem || !off.isEmpty else { return }
         for key in off {
             let invocation = simctl([
                 "spawn", udid, "defaults", "write", Self.accessibilityDomain, key, "-bool", "true",

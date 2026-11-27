@@ -61,6 +61,24 @@ extension CompanionSupervisorTests {
         #expect(steps.allSatisfy { $0.environment["DEVELOPER_DIR"] == Self.developerDir })
     }
 
+    /// After a reboot every switch is already on, yet no read names the front app on the Home Screen until the system
+    /// side is told (night 3), so a start posts the notification whatever the read found: once, after writing only
+    /// the switches that are off.
+    @Test(arguments: [
+        (on: ["ApplicationAccessibilityEnabled", "AutomationEnabled", "AccessibilityEnabled"], lines: [0, 4]),
+        (on: ["ApplicationAccessibilityEnabled", "AutomationEnabled"], lines: [0, 3, 4]),
+    ])
+    func aStartTellsTheSystemSideWhateverTheSwitchesAre(on: [String], lines: [Int]) async throws {
+        let fake = setup()
+        defer { remove(fake) }
+        fake.runner.stub(["xcrun", "simctl", "spawn", Self.udid, "defaults", "read"],
+                         stdout: SimctlClientTests.accessibilityDomain(on: on))
+        _ = try await fake.supervisor.companion(for: fake.target())
+        #expect(fake.runner.calls.filter(\.turnsOnAccessibility).map(\.commandLine)
+            == lines.map { Self.accessibilityLines[$0] })
+        #expect(fake.detached.starts.count == 1)
+    }
+
     /// The accessibility step and the boot-time and SpringBoard lookups are separate processes, so they run at once;
     /// the companion still starts only once the accessibility step has finished, however long it takes.
     @Test func theAccessibilityStepAndTheLookupsRunAtOnceBeforeTheCompanion() async throws {

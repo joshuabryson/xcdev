@@ -116,11 +116,12 @@ struct CompanionSupervisor: Sendable {
         _ = await reapLeftoverAgents(udid: target.udid)
         _ = await Runners.stopAll(in: target.paths, device: target.device, udid: target.udid, detached: detached)
         // The clone may never have had an app launched by xcd (booted by `xcd sim boot`, xcodebuild, Device Hub, or a
-        // ui command after a shutdown), and without accessibility on its system side no read names the front app. A
-        // failed write never stops the start. The step and the two lookups are separate processes, so they run at
-        // once; the companion starts only when all three have finished.
+        // ui command after a shutdown), and without accessibility on its system side no read names the front app. Its
+        // switches being on is not enough after a reboot, so the system side is told at every start. A failed write
+        // never stops the start. The step and the two lookups are separate processes, so they run at once; the
+        // companion starts only when all three have finished.
         async let accessibility: Void? = try? SimctlClient(runner: runner, developerDir: target.developerDir)
-            .enableAccessibility(udid: target.udid)
+            .enableAccessibility(udid: target.udid, alwaysTellTheSystem: true)
         async let booted = CloneBoot.startTime(udid: target.udid, runner: runner, inspector: detached.inspector)
         async let springBoardLookup = springBoardPid(udid: target.udid, developerDir: target.developerDir)
         let (_, bootedAt, springBoard) = await (accessibility, booted, springBoardLookup)
