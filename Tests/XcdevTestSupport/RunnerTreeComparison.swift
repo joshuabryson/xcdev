@@ -181,7 +181,8 @@ public enum RunnerTreeComparison {
 /// seen in the recorded reads, and the live parity test allows exactly these, so the two never drift apart.
 extension RunnerTreeComparison {
     public enum KnownDifference: CaseIterable, Sendable {
-        case tabButtonIdentifier, datePicker, pageIndicator, scrollBars, appBehindAlert, statusBarClock
+        case tabButtonIdentifier, datePicker, pageIndicator, scrollBars, appBehindAlert, statusBarClock, runnerIcon,
+             runnerInputView
 
         public var reason: String {
             switch self {
@@ -198,14 +199,23 @@ extension RunnerTreeComparison {
                 "the clock's place and width follow the time it shows"
             case .scrollBars:
                 "how many scroll bars there are, and what they say, varies with how far content has loaded"
+            case .runnerIcon:
+                "the runner's saved Home Screen has the runner app's own icon and the label inside it, since the "
+                    + "runner was installed when it was saved; a clone without the runner has neither"
+            case .runnerInputView:
+                "the runner's saved Home Screen has the running runner's `inputView`, three times; a clone without "
+                    + "the runner has none"
             }
         }
     }
 
-    /// The runner's saved tree in the terms of the tool's: the roles it cannot tell apart, and no scroll bars.
+    /// The runner's saved tree in the terms of the tool's: the roles it cannot tell apart, no scroll bars, and none of
+    /// the runner's own elements.
     public static func runnerTree(_ screen: String) throws -> [TreeElement] {
-        try saved(screen).compactMap { element in
-            guard !scrollBar(element) else { return nil }
+        let elements = try saved(screen)
+        let runnersOwn = runnersOwn(in: elements)
+        return elements.compactMap { element in
+            guard !scrollBar(element), !runnersOwn(element) else { return nil }
             var element = element
             switch element.role {
             case "datePicker": element.role = "other"
@@ -214,6 +224,27 @@ extension RunnerTreeComparison {
             }
             return element
         }
+    }
+
+    /// The identifier of the runner app's Home Screen icon.
+    public static let runnerIcon = "XcdRunner-Runner"
+
+    /// Whether an element is the runner's own, in a tree saved while the runner was installed and running, which its
+    /// icon being there shows (runnerIcon, runnerInputView): the icon, the label view inside the icon's frame, and the
+    /// `inputView`s. In a tree without the icon, no element is.
+    static func runnersOwn(in elements: [TreeElement]) -> (TreeElement) -> Bool {
+        let icons = elements.filter { $0.role == "icon" && $0.identifier == runnerIcon }.map(\.frame)
+        guard !icons.isEmpty else { return { _ in false } }
+        return { element in
+            element.identifier == runnerIcon || element.identifier == "inputView"
+                || (element.identifier == "label-view" && icons.contains { holds($0, element.frame) })
+        }
+    }
+
+    /// Whether `inner` lies within `outer`.
+    static func holds(_ outer: ScreenRect, _ inner: ScreenRect) -> Bool {
+        inner.x >= outer.x && inner.y >= outer.y
+            && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h
     }
 
     /// The tool's tree without scroll bars, and with the identifiers it gives tab bar buttons taken off.

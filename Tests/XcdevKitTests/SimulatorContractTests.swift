@@ -66,6 +66,24 @@ import XcdevTestSupport
         #expect(RunnerTreeComparison.differences(saved: saved, actual: actual, udid: "", bar: bar) == [])
     }
 
+    /// A clone without the runner, as every clone is now, has neither the runner's Home Screen icon nor its
+    /// `inputView`s, which the runner's saved tree has because the runner was running when it was saved (night run of
+    /// 2026-11-27). The saved read has them, so they are cut from it, each with what lies inside it.
+    @Test func theHomeScreenOfACloneWithoutTheRunnerMatches() throws {
+        let read = try Self.tree("home", system: true).elements
+        var cutDepth: Int?
+        let withoutRunner = read.filter { element in
+            if let depth = cutDepth, element.depth > depth { return false }
+            cutDepth = ["XcdRunner-Runner", "inputView"].contains(element.identifier) ? element.depth : nil
+            return cutDepth == nil
+        }
+        #expect(read.count - withoutRunner.count > 4, "the saved read has the runner's own elements")
+        let saved = try RunnerTreeComparison.runnerTree("home")
+        let actual = RunnerTreeComparison.toolTree(withoutRunner)
+        let bar = RunnerTreeComparison.Bar.loose(ignoring: { $0.label == "<clock>" })
+        #expect(RunnerTreeComparison.differences(saved: saved, actual: actual, udid: "", bar: bar) == [])
+    }
+
     /// Each known difference is still there in the saved reads, so the list says what the tool does now.
     @Test func everyKnownDifferenceIsSeen() throws {
         let runner = try Self.screens.map { ($0.name, try RunnerTreeComparison.saved($0.name)) }
@@ -84,6 +102,8 @@ import XcdevTestSupport
                 runner.contains { $0.0 == "photos-alert" && $0.1.filter { $0.source == .app }.count > 1 }
                     && tool.contains { $0.0 == "photos-alert" && $0.1.filter { $0.source == .app }.count == 1 }
             case .statusBarClock: runner.contains { $0.1.contains { $0.label == "<clock>" } }
+            case .runnerIcon: runner.contains { $0.1.contains { $0.identifier == RunnerTreeComparison.runnerIcon } }
+            case .runnerInputView: runner.contains { $0.0 == "home" && $0.1.contains { $0.identifier == "inputView" } }
             }
         }
         for difference in RunnerTreeComparison.KnownDifference.allCases {
