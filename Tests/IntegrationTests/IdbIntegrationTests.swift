@@ -25,7 +25,8 @@ struct IdbIntegrationTests {
     /// simulator's Mac app.
     @Test(.timeLimit(.minutes(30))) func everyCommandWorksOnAnIPhone() async throws {
         try await withApp(.iphone) { project in
-            try await everyCommand(project, turns: ["landscape-left", "portrait"], softwareKeyboard: true)
+            try await everyCommand(project, turns: ["landscape-left", "portrait"], softwareKeyboard: true,
+                                   offscreenRow: true)
         }
     }
 
@@ -34,19 +35,22 @@ struct IdbIntegrationTests {
     @Test(.timeLimit(.minutes(30))) func everyCommandWorksOnAnIPad() async throws {
         try await withApp(.ipad, launchArguments: []) { project in
             let turns = ["landscape-left", "landscape-right", "portrait-upside-down", "portrait"]
-            try await everyCommand(project, turns: turns, softwareKeyboard: false)
+            try await everyCommand(project, turns: turns, softwareKeyboard: false, offscreenRow: false)
         }
     }
 
     /// `softwareKeyboard`: whether the clone shows the software keyboard for a focused field; an iPad clone may take a
-    /// hardware keyboard instead, so there it is only reported. The Mac is checked once driving has started, whether
-    /// the steps pass or fail; a step's own error is thrown after it.
-    func everyCommand(_ project: TempProject, turns: [String], softwareKeyboard: Bool) async throws {
+    /// hardware keyboard instead, so there it is only reported. `offscreenRow`: whether `--all` must list a list row
+    /// past the screen's edge (see `readsTheSampleScreen`). The Mac is checked once driving has started, whether the
+    /// steps pass or fail; a step's own error is thrown after it.
+    func everyCommand(_ project: TempProject, turns: [String], softwareKeyboard: Bool,
+                      offscreenRow: Bool) async throws {
         let simulatorWasRunning = try await SimulatorApp.isRunning(runner)
         let front = try await frontmost(runner)
         var failure: (any Error)?
         do {
-            try await driveEveryCommand(project, turns: turns, softwareKeyboard: softwareKeyboard)
+            try await driveEveryCommand(project, turns: turns, softwareKeyboard: softwareKeyboard,
+                                        offscreenRow: offscreenRow)
         } catch {
             failure = error
         }
@@ -54,8 +58,9 @@ struct IdbIntegrationTests {
         if let failure { throw failure }
     }
 
-    func driveEveryCommand(_ project: TempProject, turns: [String], softwareKeyboard: Bool) async throws {
-        try await readsTheSampleScreen(project)
+    func driveEveryCommand(_ project: TempProject, turns: [String], softwareKeyboard: Bool,
+                           offscreenRow: Bool) async throws {
+        try await readsTheSampleScreen(project, offscreenRow: offscreenRow)
         try await tapsAndWaits(project)
         try await refusesWhatCannotBeTapped(project)
         try await longPresses(project)
@@ -88,7 +93,11 @@ struct IdbIntegrationTests {
         #expect(simulatorIsRunning == simulatorWasRunning, "\(simulator)")
     }
 
-    func readsTheSampleScreen(_ project: TempProject) async throws {
+    /// With `offscreenRow`, `--all` must list a list row past the screen's edge: the iPhone's list runs on under the
+    /// tab bar. UIKit makes rows only to about the screen's edge, so on the iPad whether a made row lies past it
+    /// depends on the layout of the moment (seen 2026-11-27: of Row 1–9, only Row 9 ran past it, by 37 points);
+    /// there `--all` must only list more than the default tree, an application first (ruling T15-L).
+    func readsTheSampleScreen(_ project: TempProject, offscreenRow: Bool) async throws {
         let tree = try await tree(project).tree
         #expect(tree.state == "foreground" && tree.scale >= 2 && tree.screen.w > 300,
                 "header: \(tree.state), screen \(tree.screen.w)x\(tree.screen.h) @\(tree.scale)x")
@@ -113,8 +122,10 @@ struct IdbIntegrationTests {
         let odd = tree.elements.filter { $0.source != .app || $0.offscreen || $0.ref == nil }
         #expect(odd.isEmpty, "the default tree lists \(odd.map(RunnerTreeComparison.describe))")
         let all = try await self.tree(project, all: true).tree
-        #expect(all.elements.contains { $0.offscreen && $0.label.hasPrefix("Row ") },
-                "--all lists no off-screen row: \(all.names)")
+        if offscreenRow {
+            #expect(all.elements.contains { $0.offscreen && $0.label.hasPrefix("Row ") },
+                    "--all lists no off-screen row: \(all.names)")
+        }
         let counts = "--all lists \(all.elements.count) elements, the default \(tree.elements.count); the first is "
             + (all.elements.first?.role ?? "nothing")
         #expect(all.elements.count > tree.elements.count && all.elements.first?.role == "application", "\(counts)")

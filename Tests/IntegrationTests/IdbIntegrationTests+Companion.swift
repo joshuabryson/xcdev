@@ -134,29 +134,36 @@ extension IdbIntegrationTests {
             }
             try await expectCount(3, project)
             try await expectCount(3, project, worktree: "second")
-            try await refsStayInTheirWorktree(project, taps: 3)
+            try await refsStayInTheirWorktree(project, second: second.udid, taps: 3)
         }
     }
 
-    /// Ref numbers are per worktree and never reused. Taps in the main worktree until its counter's ref number is past
-    /// every ref the second has given out, so the second cannot hold it, not even by a number's chance.
-    func refsStayInTheirWorktree(_ project: TempProject, taps: Int) async throws {
-        let secondTree = try await tree(project, all: true, worktree: "second").tree
-        let secondTop = secondTree.elements.compactMap { Int($0.ref?.dropFirst() ?? "") }.max() ?? 0
-        var count = taps
-        var mainRef = ""
-        for _ in 1...60 {
-            try await xcdOK(["ui", "tap", "id:gearButton"], project)
-            count += 1
-            let listed = try await tree(project).tree
-            mainRef = try #require(listed.element(id: "tapCount")?.ref, "no counter ref in: \(listed.names)")
-            if (Int(mainRef.dropFirst()) ?? 0) > secondTop { break }
-        }
-        try #require((Int(mainRef.dropFirst()) ?? 0) > secondTop, "the main ref \(mainRef) never passed e\(secondTop)")
-        let foreign = try await xcd(["ui", "tap", "ref:\(mainRef)"], project, worktree: "second")
+    /// A worktree gives ref numbers out from e1 up and never again, so the second has given out exactly e1 to its
+    /// saved last number. An element keeps its ref while each tree lists it, so refs do not grow with every read
+    /// (guides/ui.md); instead the second reads only default trees, and the main worktree's `--all` read lists the rows
+    /// below the fold, which the second has never been given: a main ref past the second's last number is one the
+    /// second cannot hold, not even by a number's chance.
+    func refsStayInTheirWorktree(_ project: TempProject, second udid: String, taps: Int) async throws {
+        let secondLast = try await lastRefGivenOut(project, worktree: "second", udid: udid)
+        let all = try await tree(project, all: true).tree
+        let mainTop = all.elements.compactMap { $0.ref.flatMap { Int($0.dropFirst()) } }.max() ?? 0
+        let refs = "the main --all read's top ref is e\(mainTop), the second's last e\(secondLast)"
+        try #require(mainTop > secondLast, "\(refs)")
+        let foreign = try await xcd(["ui", "tap", "ref:e\(mainTop)"], project, worktree: "second")
         #expect(!foreign.ok && foreign.errorCode == "stale_ref", "\(foreign.said)")
+        try await xcdOK(["ui", "tap", "id:gearButton"], project)
         let secondCount = try await tree(project, worktree: "second").tree.element(id: "tapCount")?.label
         #expect(secondCount == "taps: \(taps)", "a tap in the main worktree reached the second: \(secondCount ?? "")")
-        try await expectCount(count, project)
+        try await expectCount(taps + 1, project)
+    }
+
+    /// The highest ref number `worktree` has given out on clone `udid`, from its saved refs.
+    func lastRefGivenOut(_ project: TempProject, worktree: String, udid: String) async throws -> Int {
+        let ctx = try await services(project).open(worktree: worktree, runsPendingHook: false, renewsLeases: false)
+        let record = try #require(companions(project).record(udid: udid), "no companion record for \(udid)")
+        let file = SimulatorRefStore.file(ctx.paths, device: TestDevice.iphone.rawValue)
+        let last = SimulatorRefStore.load(file, bootedAt: record.bootedAt).lastRef
+        try #require(last > 0, "\(worktree)'s saved refs (\(file)) give out no ref for this boot")
+        return last
     }
 }
