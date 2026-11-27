@@ -9,6 +9,7 @@ extension SimulatorDriver {
     /// app's element. A web page's elements are WebKit's, so a ref tap there takes the full read. Any failure is no.
     /// The front application read here answers the `appState` that follows, which then makes no call.
     func stillThere(_ node: FlatNode) -> Bool {
+        lookedAtScreen = true
         do {
             guard let front = try call({ try backend.front() }) else { return false }
             keepFront(front)

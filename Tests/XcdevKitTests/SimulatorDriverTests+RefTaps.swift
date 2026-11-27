@@ -9,11 +9,11 @@ extension SimulatorDriverTests {
     /// A backend with the app in front and `answer` at every point, and a driver that knows the app's process.
     func refDriver(front: FrontApp? = FrontApp(pid: SimulatorDriverTests.appPid, isSystem: false),
                    answer: ScreenElement? = SimulatorDriverTests.goButton,
-                   clock: Clock = Clock()) -> (SimulatorDriver, FakeBackend) {
+                   clock: Clock = Clock(), lastGesture: Double? = nil) -> (SimulatorDriver, FakeBackend) {
         let fake = backend([Self.appRead()])
         fake.fronts = [front]
         fake.elements = [answer]
-        let memory = DriverMemory(lastGesture: nil, appPids: [Self.bundle: Self.appPid])
+        let memory = DriverMemory(lastGesture: lastGesture, appPids: [Self.bundle: Self.appPid])
         return (make(fake, memory: memory, clock: clock), fake)
     }
 

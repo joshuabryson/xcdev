@@ -21,12 +21,25 @@ extension SimulatorDriver {
     }
 
     private func touch(_ touch: Touch) throws {
+        settleBeforeAPointTouch()
         try surfaced {
             try call(input: true) {
                 defer { markGesture() }
                 try backend.touch(touch)
             }
         }
+    }
+
+    /// A touch this command aimed without looking at the screen (a point), within 1 s of the last gesture, which the
+    /// ref file carries from the command before: the content may still be moving after a swipe, so the screen is read
+    /// until it settles first, by the settle rule's own read (spec §7). Any other touch makes no call here: one aimed
+    /// at an element already read the screen, which took the gesture's time. A read that fails leaves the touch to go
+    /// out, as the read before a point tap used to.
+    private func settleBeforeAPointTouch() {
+        guard !lookedAtScreen, let last = memory.lastGesture else { return }
+        let age = clock() - last
+        guard age >= 0, age < Self.settleWindow else { return }
+        _ = try? freshRead()
     }
 
     /// The text as key strokes. Text with a character the key table has no key for is refused before any key is sent,

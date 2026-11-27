@@ -71,6 +71,31 @@ extension SimulatorDriverTests {
         #expect(fake.sent.count == 1 && fake.calls[.appList] == 1)
     }
 
+    // MARK: A point touch right after a gesture
+
+    /// A point tap whose last gesture (from the ref file) ended `age` seconds ago: within 1 s the content may still
+    /// be moving, so the screen is read until two reads agree before the touch; later, only the touch goes out, as
+    /// every point tap's has since the read before it went (spec §7, ruling T15-G).
+    @Test(arguments: [(0.5, [FakeBackend.Member.read, .read, .read, .touch]), (1.5, [.touch])])
+    func aPointTapSettlesOnlyRightAfterAGesture(age: Double, calls: [FakeBackend.Member]) throws {
+        let moving = Self.appRead([Self.goButton(atY: 650)])
+        let fake = backend([moving, Self.appRead(), Self.appRead()])
+        let driver = make(fake, memory: DriverMemory(lastGesture: 10 - age, appPids: [Self.bundle: Self.appPid]),
+                          clock: Clock(at: 10))
+        _ = try engineWithSavedRef(driver).tap(target(.point(x: 201, y: 725))).get()
+        #expect(fake.log == calls)
+        #expect(fake.sent == [.touch(.tap(ScreenPoint(x: 201, y: 725)))])
+        #expect(driver.memory.lastGesture == 10)
+    }
+
+    /// A quick ref tap looks at the screen through its point read, so it makes the same calls right after a gesture
+    /// as later: the settle is for touches aimed without a look.
+    @Test func aQuickRefTapRightAfterAGestureMakesNoExtraRead() throws {
+        let (driver, fake) = refDriver(clock: Clock(at: 10), lastGesture: 9.5)
+        _ = try engineWithSavedRef(driver).tap(target(.ref("e1"))).get()
+        #expect(fake.log == [.front, .pointRead, .touch])
+    }
+
     /// The app's process ends with the tap and a new one is running: the app was relaunched, which is no crash, and
     /// the new process is remembered.
     @Test(arguments: tapTargets)

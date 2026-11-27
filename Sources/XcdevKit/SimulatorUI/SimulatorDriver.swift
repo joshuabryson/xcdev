@@ -65,6 +65,9 @@ final class SimulatorDriver: DeviceDriving {
     /// Whether the last `appState` found nothing in front yet: an app still launching, whose tree `appSnapshot` waits
     /// for even while another application is in front.
     private var launching = false
+    /// Whether this command has looked at the screen: a whole read, or the point read of a quick ref tap. A touch
+    /// aimed without either (a point) settles first when it follows a gesture closely.
+    var lookedAtScreen = false
 
     init(backend: any SimulatorBackend, memory: DriverMemory,
          now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime },
@@ -280,6 +283,7 @@ extension SimulatorDriver {
     func freshRead() throws -> ScreenRead {
         let age = memory.lastGesture.map { clock() - $0 }
         memory.lastGesture = nil
+        lookedAtScreen = true
         let read: ScreenRead
         if let age, age >= 0, age < Self.settleWindow {
             read = try settledRead()

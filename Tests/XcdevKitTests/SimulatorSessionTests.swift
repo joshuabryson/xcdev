@@ -143,6 +143,28 @@ extension DriverSystem {
         #expect(after.screenReads == 1)
     }
 
+    /// A point tap in the command after a swipe: half a second later it reads until the screen holds still before the
+    /// touch, as the swipe's momentum may still be moving it (spec §7); a second and a half later only the tap goes
+    /// out, as in `aPointTapAndARefTapMakeOnlyTheCallsTheyNeed`.
+    @Test(arguments: [(0.5, true), (1.5, false)])
+    func aPointTapRightAfterASwipeInTheCommandBeforeSettles(after: Double, settles: Bool) async throws {
+        defer { remove() }
+        let clock = Shared(1_000.0)
+        let scope = ActionScope(bundleId: Self.bundle, system: false, timeout: 2, tree: false)
+        let swipe = SwipeRequest(scope: scope, direction: .up, on: nil, from: nil, to: nil)
+        let swiped: SimulatorOutcome<ActionResult> = try await session(try ScriptedCompanion(), clock: clock)
+            .perform(RunnerProtocol.swipePath, swipe)
+        _ = try swiped.result.get()
+        clock.change { $0 += after }
+        let next = try ScriptedCompanion()
+        let tapped: SimulatorOutcome<ActionResult> = try await session(next, clock: clock)
+            .perform(RunnerProtocol.tapPath, Self.tap(.point(x: 201, y: 314)))
+        _ = try tapped.result.get()
+        let steps = Self.steps(next)
+        #expect(steps.last == "hid" && steps.filter { $0 == "hid" }.count == 1, "\(steps)")
+        #expect(next.screenReads == (settles ? 2 : 0), "\(steps)")
+    }
+
     @Test func notesAreStampedOntoTheTree() async throws {
         defer { remove() }
         let companion = try ScriptedCompanion()
