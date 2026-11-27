@@ -59,19 +59,49 @@ import XcdevTestSupport
 
     /// The three switches, then the notification that makes the system side load accessibility, so a clone booted with
     /// it off names its front app without a reboot (measured on iOS 27.2). Each step has the 10 s timeout.
-    @Test func turningOnAccessibilityWritesThreeSwitchesThenTellsTheSystem() async throws {
+    static let accessibilityRead = "xcrun simctl spawn U1 defaults read com.apple.Accessibility"
+    static let accessibilityWrites = [
+        "xcrun simctl spawn U1 defaults write com.apple.Accessibility ApplicationAccessibilityEnabled -bool true",
+        "xcrun simctl spawn U1 defaults write com.apple.Accessibility AutomationEnabled -bool true",
+        "xcrun simctl spawn U1 defaults write com.apple.Accessibility AccessibilityEnabled -bool true",
+        "xcrun simctl spawn U1 notifyutil -p com.apple.accessibility.cache.ax",
+    ]
+
+    /// `defaults read com.apple.Accessibility` as the simulator prints it, with `on` set to 1 and the rest 0. A
+    /// nested dictionary holds a switch of the same name set to 1, which is not the domain's own.
+    static func accessibilityDomain(on: [String]) -> String {
+        let keys = ["AccessibilityEnabled", "ApplicationAccessibilityEnabled", "AutomationEnabled"]
+        return "{\n    AXSClassicInvertColorsPreference = 0;\n"
+            + keys.map { "    \($0) = \(on.contains($0) ? 1 : 0);\n" }.joined()
+            + "    KeyRepeatDelay = \"0.5\";\n    Nested =     {\n        AutomationEnabled = 1;\n    };\n}\n"
+    }
+
+    /// The domain is read first, in one spawn; then only the switches not on are written, in round 3's order, and
+    /// the system side is told only when something was written. Each step gets 10 s.
+    @Test(arguments: [
+        (on: ["ApplicationAccessibilityEnabled", "AutomationEnabled", "AccessibilityEnabled"], writes: [Int]()),
+        (on: [String](), writes: [0, 1, 2, 3]),
+        (on: ["ApplicationAccessibilityEnabled", "AutomationEnabled"], writes: [2, 3]),
+    ])
+    func turningOnAccessibilityWritesOnlyTheSwitchesThatAreOff(on: [String], writes: [Int]) async throws {
         fake.stub(["xcrun", "simctl", "spawn"])
+        fake.stub(["xcrun", "simctl", "spawn", "U1", "defaults", "read"], stdout: Self.accessibilityDomain(on: on))
         let client = SimctlClient(runner: fake, developerDir: nil, sleep: noSleep)
         try await client.enableAccessibility(udid: "U1")
-        #expect(fake.commandLines == [
-            "xcrun simctl spawn U1 defaults write com.apple.Accessibility ApplicationAccessibilityEnabled -bool true",
-            "xcrun simctl spawn U1 defaults write com.apple.Accessibility AutomationEnabled -bool true",
-            "xcrun simctl spawn U1 defaults write com.apple.Accessibility AccessibilityEnabled -bool true",
-            "xcrun simctl spawn U1 notifyutil -p com.apple.accessibility.cache.ax",
-        ])
-        #expect(fake.calls.map(\.timeout) == Array(repeating: .seconds(10), count: 4))
+        #expect(fake.commandLines == [Self.accessibilityRead] + writes.map { Self.accessibilityWrites[$0] })
+        #expect(fake.calls.map(\.timeout) == Array(repeating: .seconds(10), count: writes.count + 1))
         let recognised = fake.calls.allSatisfy(\.turnsOnAccessibility)
         #expect(recognised, "the test helper `turnsOnAccessibility` misses a step")
+    }
+
+    /// A read that fails says nothing of the switches: all three are written and the system side told.
+    @Test func aFailedAccessibilityReadWritesEverySwitch() async throws {
+        fake.stub(["xcrun", "simctl", "spawn"])
+        fake.stub(["xcrun", "simctl", "spawn", "U1", "defaults", "read"], exitCode: 1,
+                  stderr: "Domain com.apple.Accessibility does not exist")
+        let client = SimctlClient(runner: fake, developerDir: nil, sleep: noSleep)
+        try await client.enableAccessibility(udid: "U1")
+        #expect(fake.commandLines == [Self.accessibilityRead] + Self.accessibilityWrites)
     }
 
     @Test func cloneFailureIsCloneFailed() async throws {

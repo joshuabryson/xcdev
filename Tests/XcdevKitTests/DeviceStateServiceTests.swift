@@ -164,8 +164,9 @@ import XcdevTestSupport
         _ = try await svc.openURL("https://example.com", device: nil, in: &ctx)
         let steps = worktree.runner.calls.indices.filter { worktree.runner.calls[$0].turnsOnAccessibility }
         let sent = try #require(worktree.runner.calls.lastIndex { $0.arguments.dropFirst().first == "openurl" })
-        #expect(steps.count == 4 && steps.allSatisfy { $0 < sent })
-        let keys = steps.dropLast().map { worktree.runner.calls[$0].arguments[6] }
+        #expect(steps.count == 5 && steps.allSatisfy { $0 < sent })
+        #expect(steps.first.map { worktree.runner.calls[$0].arguments.contains("read") } == true)
+        let keys = steps.dropFirst().dropLast().map { worktree.runner.calls[$0].arguments[6] }
         #expect(keys == ["ApplicationAccessibilityEnabled", "AutomationEnabled", "AccessibilityEnabled"])
         #expect(steps.last.map { worktree.runner.calls[$0].arguments.contains("notifyutil") } == true)
     }

@@ -35,7 +35,9 @@ extension CompanionSupervisorTests {
 
     // MARK: Accessibility
 
+    /// The read, then, with no switch on, the three writes and the notification.
     static let accessibilityLines = [
+        "xcrun simctl spawn \(udid) defaults read com.apple.Accessibility",
         "xcrun simctl spawn \(udid) defaults write com.apple.Accessibility ApplicationAccessibilityEnabled -bool true",
         "xcrun simctl spawn \(udid) defaults write com.apple.Accessibility AutomationEnabled -bool true",
         "xcrun simctl spawn \(udid) defaults write com.apple.Accessibility AccessibilityEnabled -bool true",
@@ -57,6 +59,39 @@ extension CompanionSupervisorTests {
         #expect(seenAtStart.value == Self.accessibilityLines)
         let steps = fake.runner.calls.filter(\.turnsOnAccessibility)
         #expect(steps.allSatisfy { $0.environment["DEVELOPER_DIR"] == Self.developerDir })
+    }
+
+    /// The accessibility step and the boot-time and SpringBoard lookups are separate processes, so they run at once;
+    /// the companion still starts only once the accessibility step has finished, however long it takes.
+    @Test func theAccessibilityStepAndTheLookupsRunAtOnceBeforeTheCompanion() async throws {
+        let runner = Shared<FakeProcessRunner?>(nil)
+        let (lookedUpDuringTheRead, told, toldAtStart) = (Shared(false), Shared(false), Shared(false))
+        let fake = setup(onStart: { _, _ in toldAtStart.set(told.value) })
+        defer { remove(fake) }
+        runner.set(fake.runner)
+        // Before the step, the leftover agents are looked for with one `ps -axo pid=,comm=`; the boot time is a second
+        // one, and SpringBoard's lookup is `ps -ww …`.
+        let lookups: @Sendable (String) -> Int = { marker in
+            runner.value?.calls.filter { $0.arguments.contains(marker) }.count ?? 0
+        }
+        fake.runner.stub(["xcrun", "simctl", "spawn", Self.udid, "defaults", "read"], suspending: { _ in
+            for _ in 0..<100 where !lookedUpDuringTheRead.value {
+                if lookups("pid=,comm=") >= 2 && lookups("-ww") >= 1 {
+                    lookedUpDuringTheRead.set(true)
+                } else {
+                    try await Task.sleep(for: .milliseconds(5))
+                }
+            }
+            return ProcessOutput(exitCode: 0, stdout: "{\n}\n", stderr: "")
+        })
+        fake.runner.stub(["xcrun", "simctl", "spawn", Self.udid, "notifyutil"], suspending: { _ in
+            try await Task.sleep(for: .milliseconds(50))
+            told.set(true)
+            return ProcessOutput(exitCode: 0, stdout: "", stderr: "")
+        })
+        _ = try await fake.supervisor.companion(for: fake.target())
+        #expect(lookedUpDuringTheRead.value, "the boot-time and SpringBoard lookups waited for the accessibility read")
+        #expect(toldAtStart.value, "the companion started before the accessibility step had finished")
     }
 
     /// The fast path: a live companion is used as it is, with nothing written again.

@@ -117,11 +117,13 @@ struct CompanionSupervisor: Sendable {
         _ = await Runners.stopAll(in: target.paths, device: target.device, udid: target.udid, detached: detached)
         // The clone may never have had an app launched by xcd (booted by `xcd sim boot`, xcodebuild, Device Hub, or a
         // ui command after a shutdown), and without accessibility on its system side no read names the front app. A
-        // failed write never stops the start.
-        try? await SimctlClient(runner: runner, developerDir: target.developerDir)
+        // failed write never stops the start. The step and the two lookups are separate processes, so they run at
+        // once; the companion starts only when all three have finished.
+        async let accessibility: Void? = try? SimctlClient(runner: runner, developerDir: target.developerDir)
             .enableAccessibility(udid: target.udid)
-        let bootedAt = await CloneBoot.startTime(udid: target.udid, runner: runner, inspector: detached.inspector)
-        let springBoard = await springBoardPid(udid: target.udid, developerDir: target.developerDir)
+        async let booted = CloneBoot.startTime(udid: target.udid, runner: runner, inspector: detached.inspector)
+        async let springBoardLookup = springBoardPid(udid: target.udid, developerDir: target.developerDir)
+        let (_, bootedAt, springBoard) = await (accessibility, booted, springBoardLookup)
         try Disk.makeFolder(files.folder)
         let process: ProcessIdentity
         do {
@@ -269,9 +271,52 @@ struct CompanionSupervisor: Sendable {
         return pid
     }
 
-    /// SpringBoard's pid, from the clone's `launchctl list`: the line labelled `com.apple.SpringBoard`. Any failure,
-    /// or a `-` in the pid column, gives nil and never fails a start.
+    /// SpringBoard's pid: from the host's process list, one `ps` of about 0.1 s, else from the clone's `launchctl
+    /// list`, a `simctl spawn` of about 0.7 s. Nil when neither finds it, which never fails a start.
     private func springBoardPid(udid: String, developerDir: String?) async -> Int32? {
+        if let pid = await springBoardInProcessList(udid: udid) { return pid }
+        return await springBoardInLaunchctl(udid: udid, developerDir: developerDir)
+    }
+
+    private func springBoardInProcessList(udid: String) async -> Int32? {
+        let list = Invocation("/bin/ps", ["-ww", "-axo", "pid=,ppid=,command="], timeout: .seconds(30))
+        guard let output = try? await runner.run(list), output.succeeded else { return nil }
+        return Self.springBoard(inProcessList: output.stdoutString, udid: udid)
+    }
+
+    /// SpringBoard's pid in `ps -axo pid=,ppid=,command=`'s output: a simulator's SpringBoard is a host process whose
+    /// parent is the clone's `launchd_sim`, whose command line names the clone's
+    /// `…/Devices/<udid>/data/var/run/launchd_bootstrap.plist` (seen on iOS 27.2: the same pid `launchctl list`
+    /// gives). Another clone's SpringBoard has another `launchd_sim`. Nil when the clone's is not listed.
+    static func springBoard(inProcessList list: String, udid: String) -> Int32? {
+        let processes = list.split(separator: "\n").compactMap(ListedProcess.init)
+        let bootstrap = "/\(udid)/data/var/run/launchd_bootstrap.plist"
+        let launchds = Set(processes.filter { $0.command.contains("launchd_sim") && $0.command.contains(bootstrap) }
+            .map(\.pid))
+        return processes.first { launchds.contains($0.parent) && $0.runs("/SpringBoard.app/SpringBoard") }?.pid
+    }
+
+    /// One line of `ps -axo pid=,ppid=,command=`.
+    private struct ListedProcess {
+        let pid: Int32
+        let parent: Int32
+        let command: String
+
+        init?(_ line: Substring) {
+            let fields = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
+            guard fields.count == 3, let pid = Int32(fields[0]), let parent = Int32(fields[1]) else { return nil }
+            self.pid = pid
+            self.parent = parent
+            command = String(fields[2])
+        }
+
+        /// Whether the executable is the one at a path ending in `path`, whose own path may hold spaces.
+        func runs(_ path: String) -> Bool { command.hasSuffix(path) || command.contains(path + " ") }
+    }
+
+    /// SpringBoard's pid from the clone's `launchctl list`: the line labelled `com.apple.SpringBoard`. Any failure,
+    /// or a `-` in the pid column, gives nil.
+    private func springBoardInLaunchctl(udid: String, developerDir: String?) async -> Int32? {
         let list = Invocation.xcrun(["simctl", "spawn", udid, "launchctl", "list"], developerDir: developerDir,
                                     timeout: .seconds(10))
         guard let output = try? await runner.run(list), output.succeeded else { return nil }

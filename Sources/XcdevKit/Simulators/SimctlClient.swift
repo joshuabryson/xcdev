@@ -162,8 +162,15 @@ public struct SimctlClient: Sendable {
     ///   app answers, work.
     /// - So this also writes `AccessibilityEnabled` and posts `com.apple.accessibility.cache.ax`, after which the next
     ///   read names the front application, with no reboot or relaunch, on a companion already attached too.
+    ///
+    /// Each `simctl spawn` costs 0.4–0.7 s, so the domain is read first, in one spawn, and only the switches not
+    /// already on are written; the system side is told only when one was. A clone already set up costs that one read.
+    /// A read that fails says nothing of the switches, so all three are written and the system side told.
     public func enableAccessibility(udid: String) async throws {
-        for key in Self.accessibilityKeys {
+        let on = await accessibilitySwitchesOn(udid: udid)
+        let off = Self.accessibilityKeys.filter { !on.contains($0) }
+        guard !off.isEmpty else { return }
+        for key in off {
             let invocation = simctl([
                 "spawn", udid, "defaults", "write", Self.accessibilityDomain, key, "-bool", "true",
             ], timeout: Self.accessibilityTimeout)
@@ -174,6 +181,28 @@ public struct SimctlClient: Sendable {
                             timeout: Self.accessibilityTimeout)
         try await runner.runChecked(notify, code: .simulatorFailed,
                                     next: "boot the simulator with `xcd sim boot`, then retry")
+    }
+
+    /// The accessibility switches that are on in the simulator's domain; none when it cannot be read.
+    private func accessibilitySwitchesOn(udid: String) async -> Set<String> {
+        let read = simctl(["spawn", udid, "defaults", "read", Self.accessibilityDomain],
+                          timeout: Self.accessibilityTimeout)
+        guard let out = try? await runner.run(read), out.succeeded else { return [] }
+        return Self.keysSetToOne(inDomain: out.stdoutString)
+    }
+
+    /// The keys set to 1 at the top level of `defaults read <domain>`'s output (`{ Key = 1; … }`). A key inside a
+    /// nested dictionary or array, which `defaults` prints on lines of their own, is not the domain's.
+    static func keysSetToOne(inDomain output: String) -> Set<String> {
+        var depth = 0
+        var keys: Set<String> = []
+        for line in output.split(separator: "\n") {
+            let text = line.trimmingCharacters(in: .whitespaces)
+            if text.hasPrefix("}") || text.hasPrefix(")") { depth -= 1 }
+            if depth == 1, text.hasSuffix(" = 1;") { keys.insert(String(text.dropLast(" = 1;".count))) }
+            if text.hasSuffix("{") || text.hasSuffix("(") { depth += 1 }
+        }
+        return keys
     }
 
     static let accessibilityDomain = "com.apple.Accessibility"

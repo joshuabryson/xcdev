@@ -19,6 +19,45 @@ extension CompanionSupervisorTests {
         #expect(spawn.environment == ["DEVELOPER_DIR": Self.developerDir])
     }
 
+    /// `ps -ww -axo pid=,ppid=,command=` with a `launchd_sim` and its SpringBoard for each clone in `clones`, each
+    /// with another child, as the host lists a booted simulator's processes.
+    static func hostProcesses(_ clones: [(udid: String, launchd: Int32)]) -> String {
+        let runtime = "/Library/Developer/CoreSimulator/Volumes/iOS_23C5027f/Library/Developer/CoreSimulator/Profiles/"
+            + "Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot"
+        let devices = "/Users/me/Library/Developer/CoreSimulator/Devices"
+        return "    1     0 /sbin/launchd\n" + clones.map { clone in
+            "\(clone.launchd)     1 \(runtime)/sbin/launchd_sim "
+                + "\(devices)/\(clone.udid)/data/var/run/launchd_bootstrap.plist\n"
+                + "\(clone.launchd + 2) \(clone.launchd) \(runtime)/usr/libexec/backboardd\n"
+                + "\(clone.launchd + 3) \(clone.launchd) "
+                + "\(runtime)/System/Library/CoreServices/SpringBoard.app/SpringBoard\n"
+        }.joined()
+    }
+
+    /// SpringBoard is the child of the clone's own `launchd_sim` in the host's process list, one `ps` instead of a
+    /// `simctl spawn`; at a start and at a refresh alike.
+    @Test func springBoardIsFoundInTheHostsProcessList() async throws {
+        let fake = setup()
+        defer { remove(fake) }
+        fake.runner.stub(["ps", "-ww"], stdout: Self.hostProcesses([(Self.other, 700), (Self.udid, 65_117)]))
+        let record = try await fake.supervisor.companion(for: fake.target())
+        #expect(record.springBoardPid == 65_120)
+        #expect(await fake.supervisor.refreshSpringBoard(udid: Self.udid) == 65_120)
+        #expect(!fake.runner.commandLines.contains { $0.contains("launchctl list") })
+    }
+
+    /// Another clone's SpringBoard is never taken; with none of this clone's, or no list, the clone's `launchctl list`
+    /// is asked, as before.
+    @Test(arguments: [(list: hostProcesses([(other, 700)]), exitCode: Int32(0)), (list: "", exitCode: Int32(1))])
+    func withoutTheClonesSpringBoardInTheListLaunchctlIsAsked(list: String, exitCode: Int32) async throws {
+        let fake = setup()
+        defer { remove(fake) }
+        fake.runner.stub(["ps", "-ww"], exitCode: exitCode, stdout: list)
+        let record = try await fake.supervisor.companion(for: fake.target())
+        #expect(record.springBoardPid == 612)
+        #expect(fake.runner.commandLines.filter { $0.contains("launchctl list") }.count == 1)
+    }
+
     @Test func aFailedSpringBoardLookupStillStarts() async throws {
         let fake = setup()
         defer { remove(fake) }

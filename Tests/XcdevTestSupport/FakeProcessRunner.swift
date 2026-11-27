@@ -53,8 +53,8 @@ public final class FakeProcessRunner: ProcessRunning {
 }
 
 extension Invocation {
-    /// Whether this is one of `SimctlClient.enableAccessibility`'s steps: a `com.apple.Accessibility` write, or the
-    /// notification that tells the system side to load accessibility.
+    /// Whether this is one of `SimctlClient.enableAccessibility`'s steps: the `com.apple.Accessibility` read or a
+    /// write, or the notification that tells the system side to load accessibility.
     public var turnsOnAccessibility: Bool {
         arguments.contains("com.apple.Accessibility") || arguments.contains("com.apple.accessibility.cache.ax")
     }
