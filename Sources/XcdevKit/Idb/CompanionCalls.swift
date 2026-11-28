@@ -10,6 +10,8 @@ protocol CompanionCalls: Sendable {
     func setOrientation(_ orientation: Idb_HIDEvent.HIDOrientationType, deadline: Duration) async throws
     func listApps(deadline: Duration) async throws -> [Idb_InstalledAppInfo]
     func describe(deadline: Duration) async throws -> Idb_TargetDescription
+    /// The foldable's measured hinge angle in degrees, 0 closed to 180 flat.
+    func hingeAngle(deadline: Duration) async throws -> Double
 }
 
 /// `CompanionCalls` over a gRPC client connected to the companion. Each call's deadline is its gRPC timeout.
@@ -47,6 +49,10 @@ struct GRPCCompanionCalls<Transport: ClientTransport>: CompanionCalls {
 
     func describe(deadline: Duration) async throws -> Idb_TargetDescription {
         try await client.describe(Idb_TargetDescriptionRequest(), options: Self.options(deadline)).targetDescription
+    }
+
+    func hingeAngle(deadline: Duration) async throws -> Double {
+        try await client.hinge_angle(Idb_HingeAngleRequest(), options: Self.options(deadline)).angle
     }
 
     private static func options(_ deadline: Duration) -> CallOptions {

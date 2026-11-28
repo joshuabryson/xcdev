@@ -70,4 +70,8 @@ final class CompanionConnection: CompanionCalls {
     func describe(deadline: Duration) async throws -> Idb_TargetDescription {
         try await connected().describe(deadline: deadline)
     }
+
+    func hingeAngle(deadline: Duration) async throws -> Double {
+        try await connected().hingeAngle(deadline: deadline)
+    }
 }

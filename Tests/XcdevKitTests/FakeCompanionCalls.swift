@@ -18,6 +18,7 @@ final class FakeCompanionCalls: CompanionCalls {
         case setOrientation(Idb_HIDEvent.HIDOrientationType)
         case listApps
         case describe
+        case hingeAngle
     }
 
     /// A canned answer: what a call returns, `.done` for a call that returns nothing, or an error it throws.
@@ -26,6 +27,7 @@ final class FakeCompanionCalls: CompanionCalls {
         case orientation(Idb_GetOrientationResponse.Orientation)
         case apps([Idb_InstalledAppInfo])
         case target(Idb_TargetDescription)
+        case angle(Double)
         case done
         case failure(any Error)
     }
@@ -144,6 +146,13 @@ final class FakeCompanionCalls: CompanionCalls {
     func describe(deadline: Duration) async throws -> Idb_TargetDescription {
         try await answer(.describe, deadline: deadline) { reply in
             if case .target(let target) = reply { return target }
+            return nil
+        }
+    }
+
+    func hingeAngle(deadline: Duration) async throws -> Double {
+        try await answer(.hingeAngle, deadline: deadline) { reply in
+            if case .angle(let angle) = reply { return angle }
             return nil
         }
     }

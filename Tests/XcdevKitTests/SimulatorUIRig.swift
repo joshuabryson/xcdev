@@ -80,6 +80,12 @@ final class ScriptedCompanion: CompanionCalls {
         if case .target(let target)? = try scripted(.describe) { return target }
         return try await recording.describe(deadline: deadline)
     }
+
+    /// Answered only by the script: the recordings hold no hinge angle.
+    func hingeAngle(deadline: Duration) async throws -> Double {
+        if case .angle(let angle)? = try scripted(.hingeAngle) { return angle }
+        throw FakeCompanionCalls.Unrecorded(call: .hingeAngle)
+    }
 }
 
 /// A UI service that drives the `iphone` clone through idb's companion, over fakes: FakeSimulators makes and boots the

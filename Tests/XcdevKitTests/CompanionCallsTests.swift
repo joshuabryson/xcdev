@@ -54,6 +54,7 @@ import XcdevTestSupport
             try await calls.setOrientation(.landscapeRight, deadline: .patient)
             #expect(try await calls.listApps(deadline: .patient).map(\.bundleID) == ["com.example.Sample"])
             #expect(try await calls.describe(deadline: .patient).udid == "0F6D1A52-9C3B-4E7A-8D21-5B4C3A2E1F90")
+            #expect(try await calls.hingeAngle(deadline: .patient) == 92.6)
         }
         #expect(companion.orientationsSet.value == [.landscapeRight])
     }
@@ -125,6 +126,9 @@ private struct InProcessCompanion: RegistrableRPCService {
         }
         Self.unary(&router, method.describe.descriptor) { (_: Idb_TargetDescriptionRequest) in
             Idb_TargetDescriptionResponse.with { $0.targetDescription.udid = "0F6D1A52-9C3B-4E7A-8D21-5B4C3A2E1F90" }
+        }
+        Self.unary(&router, method.hinge_angle.descriptor) { (_: Idb_HingeAngleRequest) in
+            Idb_HingeAngleResponse.with { $0.angle = 92.6 }
         }
         // As idb's companion does, the events are taken until the stream ends, and only then answered.
         router.registerHandler(forMethod: method.hid.descriptor,

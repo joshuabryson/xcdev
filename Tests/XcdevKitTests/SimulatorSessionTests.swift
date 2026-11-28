@@ -87,6 +87,7 @@ extension DriverSystem {
             case .hid: "hid"
             case .listApps: "app list"
             case .describe: "describe"
+            case .hingeAngle: "hinge angle"
             case .getOrientation: "orientation"
             case .setOrientation: "set orientation"
             }
