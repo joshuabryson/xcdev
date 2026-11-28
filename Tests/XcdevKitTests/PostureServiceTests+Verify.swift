@@ -185,8 +185,8 @@ extension PostureServiceTests {
 
     /// A line newer than the send verifies `open` only within 3° of 180°; the inner display is on in every case, and
     /// the report gives the line's angle either way.
-    @Test(arguments: [(177.0, true), (176.0, false), (90.0, false)])
-    func aLineVerifiesOpenOnlyWithinThreeDegrees(degrees: Double, verified: Bool) async throws {
+    @Test(arguments: [(175.0, true), (174.0, false), (90.0, false)])
+    func aLineVerifiesOpenOnlyWithinFiveDegrees(degrees: Double, verified: Bool) async throws {
         defer { worktree.remove() }
         let route = FakeRoute()
         var (service, ctx) = try setup(routes: [route])

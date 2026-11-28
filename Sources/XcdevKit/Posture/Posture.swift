@@ -13,9 +13,10 @@ public enum Posture: String, Codable, Sendable, CaseIterable {
         }
     }
 
-    /// How far SpringBoard's angle may be from the one asked for and still be it: iOS 27.2 leaves the hinge 2.6° past
-    /// an angle between closed and open (90° from open logs 87.4°, from closed 92.6°), where iOS 27.1 logged 90.0°.
-    public static let angleTolerance = 3.0
+    /// How far the hinge's angle may be from the one asked for and still be it: 5 degrees for every angle and runtime
+    /// (the user's ruling of 2026-11-28). iOS 27.2 rests an angle other than 0 and 180 about 5 % of the travel short
+    /// (90 from open rests at 94.62, from closed at 85.38), where iOS 27.1 logged 90.0.
+    public static let angleTolerance = 5.0
 
     /// The posture nearest an angle: closed below 45°, open from 135°, half between.
     public static func nearest(_ degrees: Double) -> Posture {
