@@ -29,6 +29,16 @@ struct XcdRun: Sendable {
             + "\(String(decoding: stdout.prefix(1500), as: UTF8.self))\n\(stderr.suffix(1500))"
     }
 
+    /// A field of the report's data, for the fold's checks.
+    func string(_ key: String) -> String? { data[key] as? String }
+    func text(_ key: String) -> String { string(key) ?? "nil" }
+    func bool(_ key: String) -> Bool { data[key] as? Bool ?? false }
+    var verified: Bool { bool("verified") }
+    var angle: Double? { data["angle"] as? Double }
+
+    /// Whether the reported hinge angle is within the fold's tolerance of `target`.
+    func near(_ target: Double) -> Bool { angle.map { abs($0 - target) <= Posture.angleTolerance } == true }
+
     /// The tree a `ui tree` printed.
     func tree() throws -> TreeResult { try body(TreeBody.self).tree }
 
@@ -68,16 +78,17 @@ extension TreeResult {
     }
 }
 
-/// The simulators the suite drives, each as its `.xcdev.yml` entry. The Duo needs iOS 27.1, which Task 1 measured it
-/// on; the iPhone and the iPad run on iOS 27.2.
+/// The simulators the suite drives, each as its `.xcdev.yml` entry. `duo` runs on iOS 27.1, which Task 1 of plan 13a
+/// measured it on; `duoLatest` is the Duo on iOS 27.2, where mid angles rest short of their target; the iPhone and the
+/// iPad run on iOS 27.2.
 enum TestDevice: String {
-    case iphone, ipad, duo
+    case iphone, ipad, duo, duoLatest
 
     var type: String {
         switch self {
         case .iphone: "iPhone 18 Pro"
         case .ipad: "iPad Pro 11-inch (M5)"
-        case .duo: "iPhone Duo"
+        case .duo, .duoLatest: "iPhone Duo"
         }
     }
 
@@ -172,7 +183,7 @@ extension IdbIntegrationTests {
         schemes: { app: SampleApp, test: SampleApp }
         defaultDevice: \(device.rawValue)
         devices:
-          \(device.rawValue): { type: "\(device.type)", runtime: "\(device.runtime)" }
+          \(device.rawValue): { type: "\(device.type)", runtime: "\(device.runtime)" }\(Self.phoneEntry(device))
         deeplinks:
           routes:
             item:
@@ -183,6 +194,11 @@ extension IdbIntegrationTests {
                 id: { description: "The item's id" }
         """, name: "Idb App \(UUID().uuidString.prefix(6))",
              fixture: repoRoot + "/Fixtures/SampleApp", parent: testsHome)
+    }
+
+    /// The refusal check of `theFoldGoesThroughIdb` needs a device without a hinge beside the Duo.
+    static func phoneEntry(_ device: TestDevice) -> String {
+        device == .duoLatest ? "\n  iphone: { type: \"iPhone 18 Pro\", runtime: \"iOS 27.2\" }" : ""
     }
 
     // MARK: Companions

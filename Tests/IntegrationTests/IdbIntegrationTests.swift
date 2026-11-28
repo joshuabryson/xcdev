@@ -12,7 +12,8 @@ private let enabled = ProcessInfo.processInfo.environment["XCD_INTEGRATION"] == 
 /// own and, failed or not, stops its companions and deletes its clones afterwards.
 ///
 /// Needs `idb_companion` (`brew install meta/fb/idb-companion`), the iOS 27.2 runtime with the iPhone 18 Pro and the
-/// iPad Pro 11-inch (M5), and the iOS 27.1 runtime with the iPhone Duo.
+/// iPad Pro 11-inch (M5), and the iPhone Duo on both the iOS 27.1 and the iOS 27.2 runtimes (`theDuosCommands` and
+/// `theFoldGoesThroughIdb`).
 ///
 /// Timings go to the test output as `MEASURED …` lines, and what a provisional check saw as `SEEN …` lines.
 @Suite(.enabled(if: enabled, "set XCD_INTEGRATION=1 to run (needs idb_companion and the iOS 27.2 and 27.1 runtimes)"),

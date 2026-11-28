@@ -4,7 +4,8 @@ import XcdevTestSupport
 @testable import XcdevKit
 
 /// The iPhone Duo through idb's companion: tree, taps, and turns on the cover and the inner screen, and the hinge
-/// closed, half open, and open. The hinge is moved with `xcd sim fold`, which stays Posture's in plan 13a.
+/// closed, half open, and open. The hinge is moved with `xcd sim fold`, which goes through idb's companion; the iOS
+/// 27.1 Duo is driven by `theDuosCommands`, the iOS 27.2 Duo by `theFoldGoesThroughIdb`.
 extension IdbIntegrationTests {
     @Test(.timeLimit(.minutes(45))) func theDuosCommands() async throws {
         try await withApp(.duo) { project in
@@ -25,7 +26,7 @@ extension IdbIntegrationTests {
                 try await xcdOK(["ui", "wait", "id:gearButton", "--timeout", "30s"], project)
                 try await duoScreen(display, project)
             }
-            // Half open (spec §15 folds closed, half, and open). As in the Posture suite, only the fold's report is
+            // Half open (spec §15 folds closed, half, and open). Only the fold's report is
             // checked here: the hinge near 90°, within the fold's tolerance, and verified.
             let half = try await xcdOK(["sim", "fold", "half"], project)
             let angle = half.data["angle"] as? Double
@@ -37,6 +38,67 @@ extension IdbIntegrationTests {
                     "\(half.said)")
             _ = try? await xcd(["sim", "fold", "closed"], project)
         }
+    }
+
+    /// The hinge on the iOS 27.2 Duo, the current Xcode's runtime, through the xcd binary: the scenarios of the old
+    /// Posture suite. Task 1 measured that iOS 27.2 rests `half` from open at 94.62 deg (verified within
+    /// `Posture.angleTolerance`), 0 and 180 deg exactly, that the orientation follows `ui rotate` and a fold leaves
+    /// it alone, and that the display can lag a close by about 3.5 s, inside the fold's 5 s wait.
+    @Test(.timeLimit(.minutes(45))) func theFoldGoesThroughIdb() async throws {
+        try await withApp(.duoLatest) { project in
+            let fresh = try await fold([], "on the fresh clone", project)
+            #expect(fresh.string("posture") == "closed" && fresh.string("display") == "cover"
+                        && fresh.string("route") == nil && fresh.verified, "\(fresh.said)")
+            try await foldOpenAndHalf(project)
+            try await foldToAnAngleAndTurn(project)
+            try await foldClosedAndRefuseAPhone(project)
+        }
+    }
+
+    func foldOpenAndHalf(_ project: TempProject) async throws {
+        let open = try await fold(["open"], "open", project)
+        #expect(open.string("posture") == "open" && open.near(180) && open.string("display") == "inner"
+                    && open.string("route") == "direct" && open.verified, "\(open.said)")
+        let half = try await fold(["half"], "half from open", project)
+        #expect(half.string("posture") == "half" && half.near(90) && half.verified, "\(half.said)")
+        let again = try await fold(["half"], "half again", project)
+        #expect(again.bool("already") && again.string("route") == nil, "\(again.said)")
+    }
+
+    /// 120 deg after `half` was never measured: iOS 27.2 stops a move 5.13 % of its travel short, which from about
+    /// 94.6 deg predicts about 118.7 deg, inside the tolerance. The expectation is a prediction; the `SEEN` line is
+    /// what the night run learns.
+    func foldToAnAngleAndTurn(_ project: TempProject) async throws {
+        let angle = try await fold(["--angle", "120"], "angle 120 from half (predicted about 118.7)", project)
+        #expect(angle.string("display") == "inner" && angle.verified, "\(angle.said)")
+
+        try await turnDuo("landscape-right", project)
+        let turned = try await fold([], "open and turned to landscape-right", project)
+        #expect(turned.string("orientation") == "landscape-right", "\(turned.said)")
+        try await turnDuo("portrait", project)
+    }
+
+    func foldClosedAndRefuseAPhone(_ project: TempProject) async throws {
+        let closed = try await fold(["closed"], "closed", project)
+        #expect(closed.string("display") == "cover" && closed.verified, "\(closed.said)")
+        let direct = try await fold(["open", "--route", "direct"], "open --route direct", project)
+        #expect(direct.ok)
+        let phone = try await xcd(["sim", "fold", "--device", "iphone"], project)
+        seen("Duo fold: sim fold --device iphone ended \(phone.errorCode ?? "ok"), next \"\(phone.errorNext)\"")
+        // The hint names the foldable's key in the project's `devices:`, which is `duoLatest` here.
+        let hint = "pass --device \(TestDevice.duoLatest.rawValue)"
+        #expect(phone.errorCode == "platform_unsupported" && phone.errorNext == hint, "\(phone.said)")
+    }
+
+    /// `xcd sim fold` with `arguments`, required to end ok; prints its report as a `SEEN` line and its time as a
+    /// `MEASURED` line.
+    func fold(_ arguments: [String], _ what: String, _ project: TempProject) async throws -> XcdRun {
+        let run = try await xcdOK(["sim", "fold"] + arguments, project)
+        seen("Duo fold \(what): \(run.text("posture")), angle \(run.angle.map(number) ?? "nil"), display "
+            + "\(run.text("display")), orientation \(run.text("orientation")), route \(run.text("route")), "
+            + "already \(run.bool("already")), verified \(run.verified)")
+        measured("Duo fold \(what): \(number(run.milliseconds)) ms")
+        return run
     }
 
     /// On the screen the hinge shows: the tree's root fills the screen, the tab bar's container as idb gives it, taps
@@ -88,7 +150,7 @@ extension IdbIntegrationTests {
             let turned = try await xcdOK(["ui", "rotate", orientation, "--tree"], project).report()
             let notes = turned.tree?.notes ?? []
             guard notes.contains(SimulatorDriver.turnNote) else { return }
-            seen("Duo: the turn to \(orientation) was not reported (attempt \(attempt)); notes \(notes)")
+            seen("turn retried: the Duo's turn to \(orientation) was not reported (attempt \(attempt)); notes \(notes)")
         }
         Issue.record("the Duo did not report the turn to \(orientation) twice")
     }
