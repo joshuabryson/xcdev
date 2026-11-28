@@ -152,14 +152,16 @@ extension SimulatorDriver {
 
     /// The front application without a whole read, where none would be reused: the answer `stillThere` just had, or,
     /// with input sent since the last read, one `front()`, since the tree read after input settles and reads again
-    /// anyway. Nil when the whole read is due.
+    /// anyway. Nil when the whole read is due. That look past its deadline is no answer, not the end of the request:
+    /// an app leaving the front can leave it unanswered for the whole deadline (seen after Home on a busy Mac,
+    /// 2026-11-28), while the input has gone out and the next look finds who is in front.
     private func quickFront() -> Result<FrontApp?, any Error>? {
         if let kept = keptFront {
             keptFront = nil
             return .success(kept)
         }
         guard inputSinceRead else { return nil }
-        return Result { try call { try backend.front() } }
+        return Result { try call(stallIsNoAnswer: true) { try backend.front() } }
     }
 
     /// The app's state from the front application alone; nil when SpringBoard is in front, since only a whole read
@@ -315,7 +317,8 @@ extension SimulatorDriver {
 
     /// One backend call, whose error is kept. After a lost connection or a missed deadline nothing is called: that
     /// error is thrown again. Input (`input`) is marked sent before the call, and makes the reads so far out of date.
-    func call<Value>(input: Bool = false, _ body: () throws -> Value) throws -> Value {
+    /// With `stallIsNoAnswer`, a missed deadline is thrown but neither kept nor stops later calls.
+    func call<Value>(input: Bool = false, stallIsNoAnswer: Bool = false, _ body: () throws -> Value) throws -> Value {
         if let stoppedBy { throw stoppedBy }
         if input {
             inputSent = true
@@ -327,6 +330,7 @@ extension SimulatorDriver {
         do {
             return try body()
         } catch let error as BackendError {
+            if stallIsNoAnswer, error.kind == .deadline { throw error }
             keep(error)
             if error.kind == .unreachable || error.kind == .deadline { stoppedBy = error }
             throw error

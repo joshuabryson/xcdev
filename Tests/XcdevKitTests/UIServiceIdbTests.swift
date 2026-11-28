@@ -1,5 +1,6 @@
 import Foundation
 import GRPCCore
+import Synchronization
 import Testing
 import XcdevTestSupport
 @testable import XcdevKit
@@ -281,12 +282,32 @@ extension UIServiceIdbTests {
         #expect(lostOnTap.hidStreams.count == 1 && rig.detached.starts.count == 2)
     }
 
-    /// A deadline missed after the tap went out, on the look at the front application that the tree after it starts
-    /// with, still ends the command, though the engine reports the tap done. The tap went out, so it is not to be
-    /// sent again before the tree says whether it happened.
-    @Test func aDeadlineAfterTheEngineFinishedStillEndsTheCommand() async throws {
+    /// The look at the front application that the tree after a tap starts with, missing its deadline, is no answer:
+    /// an app leaving the front can leave it unanswered (seen after Home on a busy Mac). The tree's own read answers,
+    /// and the command succeeds.
+    @Test func aStalledFrontLookAfterTheTapIsNoAnswer() async throws {
         let late = try ScriptedCompanion { call in
             guard case .accessibilityInfo(let request) = call, request.keys == ["pid"] else { return nil }
+            return .failure(RPCError(code: .deadlineExceeded, message: "the call timed out"))
+        }
+        let rig = try SimulatorUIRig([late])
+        defer { rig.remove() }
+        var withTree = options
+        withTree.tree = true
+        _ = try await rig.service.tap("id:signInButton", withTree, in: &rig.ctx)
+        #expect(late.hidStreams.count == 1 && rig.detached.starts.count == 1)
+    }
+
+    /// A deadline missed after the tap went out, on the tree's read after it, still ends the command, though the
+    /// engine reports the tap done. The tap went out, so it is not to be sent again before the tree says whether it
+    /// happened.
+    @Test func aDeadlineAfterTheEngineFinishedStillEndsTheCommand() async throws {
+        let tapped = Mutex(false)
+        let late = try ScriptedCompanion { call in
+            if case .hid = call { tapped.withLock { $0 = true } }
+            guard case .accessibilityInfo(let request) = call, request.keys != ["pid"], tapped.withLock({ $0 }) else {
+                return nil
+            }
             return .failure(RPCError(code: .deadlineExceeded, message: "the call timed out"))
         }
         let rig = try SimulatorUIRig([late])
@@ -297,7 +318,7 @@ extension UIServiceIdbTests {
             _ = try await rig.service.tap("id:signInButton", withTree, in: &rig.ctx)
         }
         #expect(error?.code == .runnerFailed)
-        #expect(error?.message == "idb's companion did not answer the front within 5.0s during the tap, so it may or "
+        #expect(error?.message == "idb's companion did not answer the read within 5.0s during the tap, so it may or "
                 + "may not have happened")
         #expect(error?.next == Self.checkFirst)
         #expect(try error?.details == ["log: \(rig.files().companionLog)"])

@@ -25,11 +25,14 @@ extension RunnerEngine {
 
     /// Home sends the app in front to the background a moment after the press returns (seen: still in front
     /// 0.3 s later, and over 2 s later on GitHub's busy runner). Waits up to ten seconds for that, so a tree read
-    /// next shows where the device ended up.
+    /// next shows where the device ended up. A look can take its whole deadline while the app leaves (seen on a busy
+    /// Mac), so the ten seconds are counted on the clock as well as in polls; a device that stopped answering is not
+    /// waited for.
     func waitForAppToLeave(_ scope: ActionScope) {
         guard !scope.system, let bundleId = scope.bundleId else { return }
+        let end = device.now() + 10
         var polls = Int((10 / Self.pollInterval).rounded())
-        while device.appState(bundleId) == .foreground, polls > 0 {
+        while device.appState(bundleId) == .foreground, !device.connectionLost, polls > 0, device.now() < end {
             device.pause(Self.pollInterval)
             polls -= 1
         }

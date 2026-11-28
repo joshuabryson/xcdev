@@ -209,7 +209,8 @@ extension SimulatorDriverTests {
     }
 
     /// After input, the front alone answers: another application is background, nothing in front yet is an app
-    /// still launching, and a failed call is left to the read that follows.
+    /// still launching, and a failed call is left to the read that follows. A look past its deadline is no answer:
+    /// it is not kept, and the read that follows is made.
     @Test func afterInputTheFrontAloneAnswers() throws {
         let answers: [(FrontApp?, AppRunState)] = [
             (FrontApp(pid: 777, isSystem: false), .background), (nil, .foreground),
@@ -223,8 +224,10 @@ extension SimulatorDriverTests {
         let (failing, fake) = refDriver()
         fake.fail(.front, with: BackendError(kind: .deadline, step: "front", message: "late"))
         try failing.typeText("a")
-        #expect(failing.appState(Self.bundle) == .foreground && failing.lastError?.step == "front")
+        #expect(failing.appState(Self.bundle) == .foreground && failing.lastError == nil && !failing.connectionLost)
         #expect(fake.log == [.keys, .front])
+        #expect(try failing.appSnapshot(Self.bundle) == Self.appRead().root.snapshot)
+        #expect(fake.log.prefix(3) == [.keys, .front, .read])
     }
 
     /// The front `stillThere` read answers only the `appState` right after it, and a whole read made before it is

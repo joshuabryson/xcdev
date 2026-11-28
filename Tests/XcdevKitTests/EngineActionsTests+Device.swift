@@ -57,6 +57,18 @@ import XcdevTestSupport
         device.pauses = 0
         #expect(try engine.button(request("home")).get().tree == nil)
         #expect(device.pauses == 100)
+        // Looks that each take seconds end the wait on the clock: ten seconds, not a hundred polls.
+        device.pauses = 0
+        device.onPause = { $0.clock += 4.9 }
+        _ = try engine.button(request("home")).get()
+        #expect(device.pauses == 2)
+        // A device that stopped answering is not waited for.
+        device.onPause = nil
+        device.pauses = 0
+        device.connectionLost = true
+        _ = engine.button(request("home"))
+        #expect(device.pauses == 0)
+        device.connectionLost = false
         device.buttons = [.home, .action]
         device.pauses = 0
         _ = try engine.button(request("action")).get()
