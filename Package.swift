@@ -26,8 +26,7 @@ let package = Package(
                 .product(name: "GRPCProtobuf", package: "grpc-swift-protobuf"),
                 .product(name: "SwiftProtobuf", package: "swift-protobuf"),
             ],
-            exclude: ["UIRunner/Project", "Idb/idb.proto", "Idb/UPSTREAM.md"],
-            linkerSettings: [.linkedFramework("IOKit")]
+            exclude: ["UIRunner/Project", "Idb/idb.proto", "Idb/UPSTREAM.md"]
         ),
         .executableTarget(
             name: "xcd",
@@ -54,8 +53,7 @@ let package = Package(
                 .product(name: "GRPCProtobuf", package: "grpc-swift-protobuf"),
                 .product(name: "SwiftProtobuf", package: "swift-protobuf"),
             ],
-            resources: [.copy("Fixtures")],
-            linkerSettings: [.linkedFramework("IOKit")]
+            resources: [.copy("Fixtures")]
         ),
         .testTarget(
             name: "IntegrationTests",

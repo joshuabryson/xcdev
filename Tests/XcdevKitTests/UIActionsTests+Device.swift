@@ -70,7 +70,7 @@ extension UIActionsTests {
         devices:
           duo: { type: "iPhone Duo" }
         """
-        let rig = try SimulatorUIRig([companion], yaml: yaml, catalog: PostureServiceTests.catalogJSON)
+        let rig = try SimulatorUIRig([companion], yaml: yaml, catalog: SimulatorUIRig.duoCatalog)
         defer { rig.remove() }
         let report = try await rig.service.rotate("landscape-left", options, in: &rig.ctx)
         #expect(report.device == "duo" && report.text.hasPrefix("rotated to landscape-left  "))
