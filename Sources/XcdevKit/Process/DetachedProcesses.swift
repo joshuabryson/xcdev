@@ -10,7 +10,7 @@ public enum DetachedStop: String, Codable, Sendable {
     case killed
 }
 
-/// Processes that outlive the xcd that started them: screen recordings now, the UI runner later.
+/// Processes that outlive the xcd that started them: screen recordings and idb's companion.
 public protocol DetachedProcessLaunching: Sendable {
     var inspector: any ProcessInspecting { get }
     /// Starts `invocation` in a session of its own, with stdin from its `inputFile` or /dev/null and stdout and stderr

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Begins or keeps a clone's idle session once a command has booted it, by any path: `DeviceProvisioner.boot`, the
-/// UI runner's own boot, or `xcd test` before its xcodebuild run boots it.
+/// UI driver's own boot, or `xcd test` before its xcodebuild run boots it.
 public struct IdleSessions: Sendable {
     public let leases: DeviceLeases
     public let watchdogs: Watchdogs

@@ -21,7 +21,7 @@ enum UIRunnerErrors {
 
     static func error(_ failure: RunnerFailure, target: String, timeout: Duration) -> XcdError {
         guard let mapper = mappers[failure.code] else {
-            return XcdError(.runnerFailed, "the UI runner reported \(failure.code): \(failure.message)",
+            return XcdError(.runnerFailed, "the UI driver reported \(failure.code): \(failure.message)",
                             next: "run `xcd ui stop`, then retry; `xcd doctor` if it keeps happening",
                             details: failure.issues)
         }
@@ -131,7 +131,7 @@ enum UIRunnerErrors {
     }
 
     static func badRequest(_ failure: RunnerFailure, target _: String, _: Duration) -> XcdError {
-        XcdError(.runnerFailed, "the UI runner refused the request: \(failure.message)",
+        XcdError(.runnerFailed, "the UI driver refused the request: \(failure.message)",
                  next: "this is likely an xcd bug; run `xcd ui stop`, then retry", details: failure.issues)
     }
 

@@ -4,7 +4,7 @@ import Foundation
 /// be encoded.
 struct NoPayload: Codable {}
 
-/// The runner's HTTP surface: one request in, one JSON reply out.
+/// The engine's request surface: one request in, one JSON reply out.
 extension RunnerEngine {
     /// The last-resort reply when even a plain failure can't be encoded.
     static let encodeFallback = #"{"ok":false,"failure":{"code":"internal","message":"could not encode the reply","#
@@ -37,7 +37,7 @@ extension RunnerEngine {
         { body in Self.reply(Self.decoded(type, from: body).flatMap(action)) }
     }
 
-    /// What answers `path`; nil for a path the runner doesn't serve.
+    /// What answers `path`; nil for a path the engine doesn't serve.
     func responder(for path: String) -> ((Data) -> Data)? {
         switch path {
         case RunnerProtocol.treePath: return answering(TreeRequest.self, tree)

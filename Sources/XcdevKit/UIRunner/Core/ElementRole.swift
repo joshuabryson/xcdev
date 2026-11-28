@@ -1,7 +1,7 @@
 import Foundation
 
-/// Role names for `XCUIElement.ElementType` raw values. The runner checks a sample of these against the real enum at
-/// start-up and reports the result in `/health`.
+/// Role names for `XCUIElement.ElementType` raw values. The names are pinned by the saved runner trees; nothing
+/// checks them at run time any more.
 public enum ElementRole {
     static let names: [Int: String] = [
         2: "application", 3: "group", 4: "window", 5: "sheet", 7: "alert", 8: "dialog", 9: "button", 10: "radioButton",

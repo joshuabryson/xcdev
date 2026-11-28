@@ -12,7 +12,7 @@ public enum WatchdogStep: Equatable, Sendable {
 }
 
 /// The loop of `xcd _watch-device <udid>`, the detached process `Watchdogs.start` launches for each booted clone. It
-/// shuts its clone down once the lease is stale and no command holds `lease.lock`, then exits. A live UI runner or
+/// shuts its clone down once the lease is stale and no command holds `lease.lock`, then exits. A live UI driver or
 /// recording does not keep the clone booted: a stale lease stops them first. It reads files and runs `simctl` for its
 /// own udid only; it never opens a worktree context and never renews.
 public struct DeviceWatchdog: Sendable {

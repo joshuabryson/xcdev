@@ -224,6 +224,14 @@ import Testing
         #expect(try Guides.guide("ui").markdown.contains(idle))
     }
 
+    /// The XCUITest runner is gone: no guide and not the agents snippet may name it.
+    @Test func noGuideNamesTheUIRunner() throws {
+        for guide in Guides.all {
+            #expect(!guide.markdown.contains("UI runner"), "\(guide.topic)")
+        }
+        #expect(!agentSnippet.contains("UI runner"))
+    }
+
     @Test func listingAndUnknownTopic() throws {
         #expect(try GuideReport(topic: nil).text == """
         start      Start here: Apple-platform work with xcd

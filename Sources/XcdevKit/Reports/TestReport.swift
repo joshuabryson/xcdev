@@ -26,7 +26,7 @@ public struct TestReport: Reportable, ShowsWarnings {
     /// The log's last lines, when xcodebuild failed without reporting an error.
     public let logTail: [String]?
     public let worktree: String
-    /// What xcd did around the run that the reader should know, e.g. that it stopped the UI runner.
+    /// What xcd did around the run that the reader should know, e.g. that it stopped the UI driver.
     public var notes: [String] = []
     /// Every warning xcd knows for this scheme, device, and configuration.
     public var warningCount = 0

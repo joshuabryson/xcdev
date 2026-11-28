@@ -1,7 +1,7 @@
 import ArgumentParser
 import XcdevKit
 
-/// `xcd ui tree`, `tap`, `wait`, and `stop`: the commands that talk to the clone's UI runner.
+/// `xcd ui tree`, `tap`, `wait`, and `stop`: the commands that talk to the clone's UI driver.
 extension UICommand {
     struct DrivingOptions: ParsableArguments {
         @Option(help: "Device name from .xcdev.yml (default: defaultDevice).", completion: .devices) var device: String?

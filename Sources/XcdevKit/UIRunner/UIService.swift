@@ -10,7 +10,7 @@ public struct UIOptions: Sendable {
     public var system: Bool
     public var role: String?
     public var index: Int?
-    /// How long to keep looking for an element. The runner clamps it to 0...120 s, and so does xcd.
+    /// How long to keep looking for an element. xcd clamps it to 0...120 s.
     public var timeout: Duration
     /// For an action: print the tree as it is afterwards.
     public var tree = false
@@ -24,7 +24,7 @@ public struct UIOptions: Sendable {
         self.timeout = timeout
     }
 
-    /// The timeout as the runner will apply it.
+    /// The timeout as the driver will apply it.
     var effectiveTimeout: Duration { min(max(timeout, .zero), .seconds(120)) }
 }
 
@@ -118,7 +118,7 @@ public struct UIService: Sendable {
                      in ctx: inout WorktreeContext) async throws -> UIWaitReport {
         let request = try targetRequest(target, gone: gone, options, in: ctx)
         if case .point = request.target {
-            // The runner would refuse this too; say so before a runner is built or started.
+            // The driver would refuse this too; say so before a companion is started.
             throw XcdError(.usage, "a point can't be waited for: '\(target)' names a place on screen, not an element",
                            next: "wait for an element with `id:<identifier>`, `label:<text>`, or `label~<part>`")
         }
@@ -227,7 +227,7 @@ public struct UIService: Sendable {
     }
 }
 
-/// A Mac device runs the engine in-process over the Accessibility API instead of a runner.
+/// A Mac device runs the engine in-process over the Accessibility API instead of idb's companion.
 extension UIService {
     /// A Mac device's session, or nil for a simulator device. `--system` is refused, then a locked screen (whose
     /// windows read as garbage, granted or not), then a missing grant; only then is the app's process looked for.

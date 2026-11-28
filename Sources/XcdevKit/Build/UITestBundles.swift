@@ -1,6 +1,6 @@
 import Foundation
 
-/// Whether a test run will drive the device's UI itself. If it will, xcd's UI runner must not be running beside it:
+/// Whether a test run will drive the device's UI itself. If it will, xcd's UI driver must not be running beside it:
 /// both would drive the same device.
 enum UITestBundles {
     static let productType = "com.apple.product-type.bundle.ui-testing"

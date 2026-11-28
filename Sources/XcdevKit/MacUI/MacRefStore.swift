@@ -1,6 +1,6 @@
 import Foundation
 
-/// The engine's ref table between two xcd commands on a Mac: xcd exits after each, unlike the runner.
+/// The engine's ref table between two xcd commands on a Mac: xcd exits after each, unlike idb's companion.
 public struct MacRefs: Codable, Sendable, Equatable {
     public var refs: [String: RefSignature]
     public var lastRef: Int

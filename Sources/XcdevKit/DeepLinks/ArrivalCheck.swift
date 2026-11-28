@@ -8,10 +8,10 @@ public enum ArrivalSight: Sendable, Equatable {
     case missing(onScreen: [String], away: String?)
 }
 
-/// Looks for an element in this worktree's app. `UIService` does it through the UI runner.
+/// Looks for an element in this worktree's app. `UIService` does it through the UI driver.
 public protocol ArrivalLooking: Sendable {
     /// Waits up to `timeout` for `target` to be on screen in the app last built for `device`. Throws when the look
-    /// could not be made at all: the runner cannot be built or started, or no app has been built.
+    /// could not be made at all: the UI driver cannot be started, or no app has been built.
     func look(for target: String, timeout: Duration, device: String,
               in ctx: inout WorktreeContext) async throws -> ArrivalSight
 }
@@ -139,7 +139,7 @@ extension RouteService {
         return .look(target: target, device: device)
     }
 
-    /// One look before a link goes to a copy that is already up: the runner's wait returns at once for an element
+    /// One look before a link goes to a copy that is already up: the driver's wait returns at once for an element
     /// that is already there, whether or not the link did anything. A look that cannot see the app, because it is
     /// not in front or the look cannot be made, could not tell. That is not a failure here: the look after the
     /// delivery is still made, says what is wrong if it cannot be, and proves nothing if it finds the element.

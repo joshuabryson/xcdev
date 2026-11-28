@@ -163,7 +163,7 @@ extension RunnerEngine {
 
     public func longPress(_ request: TargetRequest) -> Result<ActionResult, RunnerFailure> {
         let seconds = request.duration ?? Self.defaultPress
-        // Held for at most a minute, so a runner can't be kept busy for hours.
+        // Held for at most a minute, so the engine can't be kept busy for hours.
         let duration = seconds.isNaN ? Self.defaultPress : min(max(seconds, 0.1), 60)
         return press(request, what: "long-press") { node, point in
             if let node {

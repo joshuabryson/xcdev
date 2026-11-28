@@ -38,7 +38,7 @@ public struct FlatNode: Codable, Sendable, Equatable {
     public var window: Int
     /// Whether it has keyboard focus; nil when the device can't say.
     public var focused: Bool?
-    /// The driver's own name for the element; nil from the simulator runner.
+    /// The driver's own name for the element; nil from the simulator driver.
     public var handle: String?
 
     public var isInteractive: Bool { ElementRole.interactive.contains(role) }

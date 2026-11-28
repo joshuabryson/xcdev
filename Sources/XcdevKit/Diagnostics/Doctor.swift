@@ -158,7 +158,7 @@ public struct DoctorEnvironment: Sendable {
     /// The xcd a fix starts a clone's idle watchdog as.
     public var xcdExecutable = Bundle.main.executablePath ?? CommandLine.arguments[0]
 
-    /// Sets how recorded processes and UI runners are inspected and stopped.
+    /// Sets how recorded processes are inspected and stopped.
     mutating func useProcesses(detached: any DetachedProcessLaunching) {
         self.detached = detached
     }

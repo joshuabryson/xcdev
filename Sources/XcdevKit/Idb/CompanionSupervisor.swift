@@ -4,7 +4,7 @@ import Foundation
 /// The clone a companion serves, and where its leftovers may be.
 struct CompanionTarget: Sendable {
     let udid: String
-    /// The `.xcdev.yml` name, for messages and the leftover runner.
+    /// The `.xcdev.yml` name, for messages and its leftover runner.
     let device: String
     /// The worktree that owns the clone.
     let paths: WorktreePaths

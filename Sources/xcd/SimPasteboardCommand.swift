@@ -39,8 +39,8 @@ extension SimCommand.Pasteboard {
                     let file = image.hasPrefix("/") ? image : services.currentDirectory + "/" + image
                     return try await services.ui.setPasteboardImage(file: file, device: target.device, in: &ctx)
                 default:
-                    throw XcdError(.usage, "the pasteboard takes one thing",
-                                   next: "pass either --text <text> or --image <file>")
+                    throw XcdError(.usage, "the pasteboard takes one thing, and only text works",
+                                   next: "pass --text <text>")
                 }
             }
         }

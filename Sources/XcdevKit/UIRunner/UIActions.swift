@@ -10,7 +10,7 @@ struct ActionCall<Request: Encodable> {
     let target: String
 }
 
-/// An action the runner carried out, ready to be reported.
+/// An action the driver carried out, ready to be reported.
 struct ActionDone {
     let result: ActionResult
     let session: RunnerSession
@@ -61,7 +61,7 @@ public struct TypeOptions: Sendable {
 
 /// `xcd ui long-press`, `swipe`, `type`, `button`, and `rotate`, and what every action shares.
 extension UIService {
-    /// The longest text one `xcd ui type` takes: typing is slow, and the runner serves one request at a time.
+    /// The longest text one `xcd ui type` takes: typing is slow, and the driver serves one request at a time.
     static let maxTypedCharacters = 2000
 
     /// Sends an action and returns what the engine did. An action that may have happened is never sent twice. When the
