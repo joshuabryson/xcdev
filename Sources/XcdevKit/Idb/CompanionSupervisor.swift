@@ -32,7 +32,6 @@ struct CompanionSupervisor: Sendable {
     /// A restart of a companion that started less than this many seconds ago gives up.
     static let restartWindow: TimeInterval = 60
     static let processName = "idb_companion"
-    static let agentMarker = "_sim-agent"
     static let installLines = ["brew tap meta/fb", "brew trust meta/fb", "brew install meta/fb/idb-companion"]
 
     init(detached: any DetachedProcessLaunching, runner: any ProcessRunning, globalPaths: GlobalPaths,
@@ -114,17 +113,18 @@ struct CompanionSupervisor: Sendable {
         _ = await stop(udid: target.udid)
         unlink(socket)
         _ = await reapLeftoverAgents(udid: target.udid)
-        _ = await Runners.stopAll(in: target.paths, device: target.device, udid: target.udid, detached: detached)
         // The clone may never have had an app launched by xcd (booted by `xcd sim boot`, xcodebuild, Device Hub, or a
         // ui command after a shutdown), and without accessibility on its system side no read names the front app. Its
         // switches being on is not enough after a reboot, so the system side is told at every start. A failed write
-        // never stops the start. The step and the two lookups are separate processes, so they run at once; the
-        // companion starts only when all three have finished.
+        // never stops the start. The step, the two lookups, and stopping a released xcd's UI runner are separate
+        // processes that need nothing from each other, so they run at once; the companion starts only when all four
+        // have finished.
         async let accessibility: Void? = try? SimctlClient(runner: runner, developerDir: target.developerDir)
             .enableAccessibility(udid: target.udid, alwaysTellTheSystem: true)
         async let booted = CloneBoot.startTime(udid: target.udid, runner: runner, inspector: detached.inspector)
         async let springBoardLookup = springBoardPid(udid: target.udid, developerDir: target.developerDir)
-        let (_, bootedAt, springBoard) = await (accessibility, booted, springBoardLookup)
+        async let runners = reapLeftoverRunners(udid: target.udid, device: target.device, paths: target.paths)
+        let (_, bootedAt, springBoard, _) = await (accessibility, booted, springBoardLookup, runners)
         try Disk.makeFolder(files.folder)
         let process: ProcessIdentity
         do {
@@ -223,32 +223,6 @@ struct CompanionSupervisor: Sendable {
         }
         if running { return Self.stoppedNote }
         return removed ? Self.staleNote : nil
-    }
-
-    /// The `xcd _sim-agent` processes an earlier xcd left: for `udid`, or for any clone when it is nil. Found by their
-    /// arguments (the one after the executable is `_sim-agent`, and the udid is an argument of its own). Stops none.
-    func leftoverAgents(udid: String?) async -> [ProcessIdentity] {
-        let candidates = (try? await ProcessLookup(runner: runner).pids(named: "xcd")) ?? []
-        return candidates.sorted().compactMap { detached.inspector.identity(of: $0) }.filter { process in
-            process.arguments.dropFirst().first == Self.agentMarker
-                && (udid.map { process.arguments.contains($0) } ?? true)
-        }
-    }
-
-    /// Stops the `xcd _sim-agent <udid>` processes an earlier xcd left, and removes the agent's socket and record.
-    /// Says what it did.
-    func reapLeftoverAgents(udid: String) async -> [String] {
-        var notes: [String] = []
-        for process in await leftoverAgents(udid: udid) {
-            let outcome = await detached.stop(process, marker: Self.agentMarker, signal: SIGTERM,
-                                              timeout: Self.stopTimeout)
-            if outcome != .notRunning { notes.append("stopped a leftover sim agent") }
-        }
-        let files = DeviceFiles(udid: udid, globalPaths: globalPaths)
-        let present = [files.driverSocket, files.driverRecord].filter { access($0, F_OK) == 0 }
-        present.forEach { unlink($0) }
-        if !present.isEmpty { notes.append("removed the leftover sim agent files") }
-        return notes
     }
 
     // MARK: - The record

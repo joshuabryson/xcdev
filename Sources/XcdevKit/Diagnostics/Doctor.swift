@@ -14,8 +14,10 @@ public struct DoctorProblem: Codable, Sendable, Equatable {
         case deletePackageCache = "delete_package_cache"
         case stopRecording = "stop_recording"
         case forgetRecording = "forget_recording"
+        /// A UI runner a released xcd left running.
         case stopRunner = "stop_ui_runner"
-        case forgetRunner = "forget_ui_runner"
+        /// The build cache of a released xcd's UI runner.
+        case deleteRunnerCache = "delete_ui_runner_cache"
         case forgetCompanion = "forget_idb_companion"
         case stopSimAgent = "stop_sim_agent"
         case excludeFromSwiftLint = "exclude_from_swiftlint"

@@ -164,19 +164,21 @@ import XcdevTestSupport
         #expect(Disk.exists(refs))
         // An earlier xcd's agent files are cleared too.
         try Data("{}".utf8).write(to: URL(fileURLWithPath: files.driverRecord))
-        // And an earlier xcd's UI runner is stopped.
-        let process = ProcessIdentity(pid: 11, startTime: 1, arguments: ["xcodebuild", "test-without-building"])
-        rig.detached.adopt(process)
-        try Runners.save(RunnerRecord(device: "iphone", udid: try rig.udid(), process: process, token: "t", port: 1,
-                                      runnerKey: "k", log: "/l", readyFile: "/r", startedAt: Date(), restarts: [],
-                                      failed: false),
-                         to: rig.ctx.paths.runnerFile(device: "iphone"))
+        // And a released xcd's UI runner on the clone is stopped, and its record removed.
+        rig.worktree.runner.stub(["ps"], stdout: CompanionLeftoverRunnerTests.listing(11))
+        let home = rig.service.companions.globalPaths
+        let runner = CompanionLeftoverRunnerTests.runner(udid: try rig.udid(), in: home)
+        rig.detached.adopt(ProcessIdentity(pid: 11, startTime: 1, arguments: runner))
+        let record = try CompanionLeftoverRunnerTests.record(in: rig.ctx.paths)
         let report = try await rig.service.stop(device: nil, rebuild: false, in: &rig.ctx)
         #expect(report.stopped == ["stopped idb's companion", "removed the leftover sim agent files",
-                                   "stopped the iphone UI runner", "forgot the refs of iphone",
+                                   "stopped a leftover UI runner", "removed the leftover UI runner record",
+                                   "forgot the refs of iphone",
                                   ])
         #expect(try rig.record() == nil && !Disk.exists(refs) && !Disk.exists(files.driverRecord))
+        #expect(!Disk.exists(record))
         #expect(rig.detached.stops.contains { $0.pid == pid })
+        #expect(rig.detached.stops.contains(.init(pid: 11, signal: SIGTERM)))
         // Nothing is left to stop: one line says so, and the refs line stays.
         let again = try await rig.service.stop(device: nil, rebuild: false, in: &rig.ctx)
         #expect(again.stopped == ["nothing was running for iphone", "no refs to forget for iphone"])

@@ -140,7 +140,7 @@ public struct UIService: Sendable {
             // and the refs are that command's to save.
             let lock = DeviceFiles(udid: udid, globalPaths: companions.globalPaths).uiLock
             let done = try await FileLock.withLockIfFree(at: lock) {
-                stopped = try await stopClone(name, udid: udid, in: ctx)
+                stopped = await stopClone(name, udid: udid, in: ctx)
                 stopped.append(forgetRefs(refFile, of: name))
                 return true
             }
@@ -152,12 +152,13 @@ public struct UIService: Sendable {
         return UIStopReport(device: name, stopped: stopped, rebuild: rebuild, worktree: ctx.state.name)
     }
 
-    /// What stopping the clone's companion, leftover sim agents, and UI runners did; one line when nothing ran.
-    private func stopClone(_ name: String, udid: String, in ctx: WorktreeContext) async throws -> [String] {
+    /// What stopping the clone's companion, and the sim agents and UI runners an older xcd left, did; one line when
+    /// nothing ran.
+    private func stopClone(_ name: String, udid: String, in ctx: WorktreeContext) async -> [String] {
         var notes: [String] = []
         if let note = await companions.stop(udid: udid) { notes.append(note) }
         notes += await companions.reapLeftoverAgents(udid: udid)
-        notes += try await supervisor.stop(device: name, in: ctx)
+        notes += await companions.reapLeftoverRunners(udid: udid, device: name, paths: ctx.paths)
         return notes.isEmpty ? ["nothing was running for \(name)"] : notes
     }
 

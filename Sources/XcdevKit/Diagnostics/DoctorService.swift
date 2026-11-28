@@ -183,7 +183,7 @@ public struct DoctorService: Sendable {
         [
             ProjectLocationCheck(), CoreSimulatorCheck(), BootedSimulatorsCheck(), MissingWorktreesCheck(),
             IncompleteWorktreesCheck(), OrphanedClonesCheck(), StuckClonesCheck(), TemplatesCheck(), RecordingsCheck(),
-            StaleUIRunnersCheck(), IdbCompanionCheck(), MacPermissionsCheck(),
+            IdbCompanionCheck(), MacPermissionsCheck(),
             InitScratchCheck(), PackageCacheCheck(),
             QualitySetupCheck(), QualityToolsCheck(), ProjectCheck(), SwiftLintCheck(), AgentDocsCheck(),
         ]

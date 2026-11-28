@@ -4,33 +4,33 @@ import XcdevTestSupport
 @testable import XcdevKit
 
 extension CompanionSupervisorTests {
-    @Test func leftoverAgentsAndRunnersAreStoppedAtAStart() async throws {
-        let fake = setup(processList: " 777 /opt/xcd/bin/xcd\n 778 /opt/xcd/bin/xcd\n 779 /usr/bin/vim\n")
+    @Test func aLeftoverRunnerIsStoppedAtACompanionStart() async throws {
+        let fake = setup(processList: " 777 /opt/xcd/bin/xcd\n 778 /opt/xcd/bin/xcd\n 779 /usr/bin/vim\n"
+            + CompanionLeftoverRunnerTests.listing(888))
         defer { remove(fake) }
         fake.detached.adopt(ProcessIdentity(pid: 777, startTime: 5, arguments: ["xcd", "_sim-agent", Self.udid]))
         fake.detached.adopt(ProcessIdentity(pid: 778, startTime: 5, arguments: ["xcd", "_sim-agent", Self.other]))
         try Disk.makeFolder(fake.files().folder)
         FileManager.default.createFile(atPath: fake.files().driverSocket, contents: Data())
         FileManager.default.createFile(atPath: fake.files().driverRecord, contents: Data())
-        // A UI runner of this device in the worktree.
-        let paths = WorktreePaths(root: fake.root + "/wt")
-        let runnerProcess = ProcessIdentity(pid: 888, startTime: 6, arguments: ["xcodebuild", "test-without-building"])
-        fake.detached.adopt(runnerProcess)
-        try Runners.save(RunnerRecord(device: "iphone", udid: Self.udid, process: runnerProcess, token: "t", port: 1,
-                                      runnerKey: "k", log: "l", readyFile: fake.root + "/ready.json",
-                                      startedAt: Self.started, restarts: [], failed: false),
-                         to: paths.runnerFile(device: "iphone"))
+        // A UI runner a released xcd started on this clone, and its record in the target's worktree.
+        fake.detached.adopt(ProcessIdentity(pid: 888, startTime: 6,
+                                            arguments: CompanionLeftoverRunnerTests.runner(udid: Self.udid,
+                                                                                           in: fake.paths)))
+        let record = try CompanionLeftoverRunnerTests.record(in: fake.target().paths)
 
         _ = try await fake.supervisor.companion(for: fake.target())
 
         let stopped = fake.detached.stops.map(\.pid)
         #expect(stopped.contains(777))
-        #expect(stopped.contains(888))
         #expect(!stopped.contains(778))                                       // another clone's agent
         #expect(fake.detached.inspector.identity(of: 778) != nil)
         #expect(!FileManager.default.fileExists(atPath: fake.files().driverSocket))
         #expect(!FileManager.default.fileExists(atPath: fake.files().driverRecord))
-        #expect(!FileManager.default.fileExists(atPath: paths.runnerFile(device: "iphone")))
+        // SIGTERM, then SIGKILL after 10 s.
+        #expect(fake.detached.stops.contains(.init(pid: 888, signal: SIGTERM)))
+        #expect(CompanionSupervisor.runnerStopTimeout == .seconds(10))
+        #expect(!FileManager.default.fileExists(atPath: record))
     }
 
     // MARK: Accessibility
@@ -79,22 +79,35 @@ extension CompanionSupervisorTests {
         #expect(fake.detached.starts.count == 1)
     }
 
-    /// The accessibility step and the boot-time and SpringBoard lookups are separate processes, so they run at once;
-    /// the companion still starts only once the accessibility step has finished, however long it takes.
+    /// The accessibility step, the boot-time and SpringBoard lookups, and the leftover runners' are separate processes,
+    /// so they run at once; the companion still starts only once the accessibility step has finished, however long it
+    /// takes.
     @Test func theAccessibilityStepAndTheLookupsRunAtOnceBeforeTheCompanion() async throws {
         let runner = Shared<FakeProcessRunner?>(nil)
         let (lookedUpDuringTheRead, told, toldAtStart) = (Shared(false), Shared(false), Shared(false))
+        let (reading, listings, aListingWaitedForNothing) = (Shared(false), Counter(), Shared(false))
         let fake = setup(onStart: { _, _ in toldAtStart.set(told.value) })
         defer { remove(fake) }
         runner.set(fake.runner)
-        // Before the step, the leftover agents are looked for with one `ps -axo pid=,comm=`; the boot time is a second
-        // one, and SpringBoard's lookup is `ps -ww …`.
+        // Only the leftover agents are looked for before the step, with one `ps -axo pid=,comm=`. The boot time and the
+        // leftover runners are a second and a third, run beside the step, so the read is held until there are three.
+        // SpringBoard's lookup is `ps -ww …`.
         let lookups: @Sendable (String) -> Int = { marker in
             runner.value?.calls.filter { $0.arguments.contains(marker) }.count ?? 0
         }
+        // A listing after the first is answered once the read has begun: one asked for before the step, in turn
+        // instead of beside it, waits for nothing.
+        fake.runner.stub(["ps", "-axo", "pid=,comm="], suspending: { _ in
+            if listings.increment() > 1 {
+                for _ in 0..<100 where !reading.value { try await Task.sleep(for: .milliseconds(5)) }
+                if !reading.value { aListingWaitedForNothing.set(true) }
+            }
+            return ProcessOutput(exitCode: 0, stdout: "", stderr: "")
+        })
         fake.runner.stub(["xcrun", "simctl", "spawn", Self.udid, "defaults", "read"], suspending: { _ in
+            reading.set(true)
             for _ in 0..<100 where !lookedUpDuringTheRead.value {
-                if lookups("pid=,comm=") >= 2 && lookups("-ww") >= 1 {
+                if lookups("pid=,comm=") >= 3 && lookups("-ww") >= 1 {
                     lookedUpDuringTheRead.set(true)
                 } else {
                     try await Task.sleep(for: .milliseconds(5))
@@ -109,6 +122,7 @@ extension CompanionSupervisorTests {
         })
         _ = try await fake.supervisor.companion(for: fake.target())
         #expect(lookedUpDuringTheRead.value, "the boot-time and SpringBoard lookups waited for the accessibility read")
+        #expect(!aListingWaitedForNothing.value, "a lookup besides the leftover agents' ran before the step")
         #expect(toldAtStart.value, "the companion started before the accessibility step had finished")
     }
 

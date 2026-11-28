@@ -3,6 +3,16 @@ import Testing
 import XcdevTestSupport
 @testable import XcdevKit
 
+extension FakeProcessRunner {
+    /// A project with its main worktree registered, git run for real, and no xcd clones.
+    func doctorProject() async throws -> (TempProject, WorktreeContext) {
+        let project = try TempProject.make(config: WorktreeServiceTests.config)
+        _ = try FakeSimulators(runner: self, catalogJSON: Fixture.string("simctl-list.json"))
+        let worktrees = WorktreeService(runner: RoutingRunner(fake: self), globalPaths: GlobalPaths(base: project.home))
+        return (project, try await worktrees.open(from: project.root))
+    }
+}
+
 @Suite struct RecordingsCheckTests {
     let fake = FakeProcessRunner()
 

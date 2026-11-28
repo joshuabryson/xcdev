@@ -3,7 +3,8 @@ import Foundation
 
 /// idb's companion, as `xcd ui` uses it: that it is installed, and what it left behind. Looks at nothing it could
 /// start, and signals no companion: a companion that is running is never stopped here. Without a supervisor in the
-/// environment (only the CLI gives one) it looks at nothing at all.
+/// environment (only the CLI gives one) it looks at nothing at all. What an older xcd left, sim agents and a released
+/// xcd's UI runner and its build cache, is reported whether or not the companion is installed.
 ///
 /// A companion leaves by itself (idle, or when its clone shuts down) and keeps its record, so a record whose process
 /// is gone is the normal end of one while its clone still exists. It is a leftover only once the clone is gone.
@@ -34,7 +35,7 @@ public struct IdbCompanionCheck: DoctorCheck {
     }
 
     /// The clone's simulator name when doctor's snapshot lists simulators, else its udid.
-    private func name(of udid: String, _ env: DoctorEnvironment) -> String {
+    func name(of udid: String, _ env: DoctorEnvironment) -> String {
         env.catalog?.device(udid: udid)?.name ?? udid
     }
 
@@ -106,6 +107,9 @@ public struct IdbCompanionCheck: DoctorCheck {
         }
         problems += await foreign(companions, found, env)
         problems += await agents(companions, env)
+        // A runner before its cache: `--fix` stops it first, and the cache is then no longer in use.
+        problems += await runners(companions, env)
+        problems += await runnerCache(env)
         return problems
     }
 
@@ -154,7 +158,8 @@ public struct IdbCompanionCheck: DoctorCheck {
     // MARK: - Fixing
 
     /// Looks again before acting: a record whose process is back, a socket something now listens on, a clone that
-    /// is back, and an agent that ended are left alone. A file that is already gone counts as done.
+    /// is back, an agent or runner that ended, and a runner cache in use are left alone. A file that is already gone
+    /// counts as done.
     public func fix(_ problem: DoctorProblem, _ env: DoctorEnvironment) async throws {
         guard let companions = env.companions, let subject = problem.subject else { return }
         switch problem.action {
@@ -162,6 +167,10 @@ public struct IdbCompanionCheck: DoctorCheck {
             try forget(udid: subject, companions, env)
         case .stopSimAgent?:
             await stopAgent(pid: subject, companions)
+        case .stopRunner?:
+            await stopRunner(pid: subject, companions)
+        case .deleteRunnerCache?:
+            try await deleteRunnerCache(subject, companions, env)
         default:
             return
         }
