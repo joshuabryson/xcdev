@@ -17,12 +17,10 @@ one suite at a time with `--filter`: run together, one failing `xcodebuild test`
 `simctl diagnose` that stalls the rest. On a slow machine, such as a CI runner, `XCD_TIMEOUT_SCALE=4` gives every
 command xcd runs, and its wait for a crash report, four times as long.
 
-Two files are generated, and a unit test fails until they are regenerated:
+One file is generated, and a unit test fails until it is regenerated:
 
 - `scripts/embed-guides.sh` after editing anything in `docs/agents/guides/` or `docs/agents/AGENTS-snippet.md`;
   the binary carries the guides as Swift strings.
-- `scripts/embed-runner.sh` after editing anything under `Sources/XcdevKit/UIRunner/Project` or
-  `Sources/XcdevKit/UIRunner/Core`; the binary carries the UI runner's source and builds it on first use.
 
 CI (`.github/workflows/ci.yml`) runs the unit suites on every push and pull request with the Xcode it pins, and the
 integration suites nightly.

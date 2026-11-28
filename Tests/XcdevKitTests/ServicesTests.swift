@@ -33,7 +33,7 @@ import XcdevTestSupport
         #expect(sessions.watchdogs.detached as? FakeDetachedProcesses === detached)
         #expect(sessions.executable == "/built/xcd")
         #expect(sessions.leases.globalPaths == GlobalPaths(base: "/h") && sessions.leases.holds === LeaseHolds.shared)
-        #expect(services.runners.provisioner.sessions != nil && services.builds.provisioner.sessions != nil)
+        #expect(services.ui.provisioner.sessions != nil && services.builds.provisioner.sessions != nil)
     }
 
     /// `xcd lint` reads paths from where it is run, and looks for the linter in this process's PATH first. Its
@@ -62,16 +62,11 @@ import XcdevTestSupport
         #expect(host.locator.folders == services.lint.host.locator.folders && services.format.atOnce == 8)
     }
 
-    @Test func uiServicesShareTheLauncherAndTransport() {
+    @Test func uiServicesShareTheLauncher() {
         let detached = FakeDetachedProcesses()
-        let transport = FakeRunnerTransport()
         let services = Services(runner: FakeProcessRunner(), globalPaths: GlobalPaths(base: "/h"),
-                                currentDirectory: "/cwd", environment: [:], detached: detached,
-                                runnerTransport: transport)
-        #expect(services.runners.detached as? FakeDetachedProcesses === detached)
-        #expect(services.runners.client.transport as? FakeRunnerTransport === transport)
+                                currentDirectory: "/cwd", environment: [:], detached: detached)
         #expect(services.ui.provisioner.globalPaths == GlobalPaths(base: "/h"))
-        #expect(services.runnerBuilder.globalPaths == GlobalPaths(base: "/h"))
         // The companions are started as this xcd's other detached processes are, and found on its PATH.
         let companions = services.ui.companions
         #expect(companions.detached as? FakeDetachedProcesses === detached)

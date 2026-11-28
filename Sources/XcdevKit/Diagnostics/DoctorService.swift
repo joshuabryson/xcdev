@@ -143,7 +143,6 @@ public struct DoctorService: Sendable {
     public let discovery: XcodeDiscovery
     public let now: @Sendable () -> Date
     public let detached: any DetachedProcessLaunching
-    public let runnerClient: RunnerClient
     let accessibility: @Sendable () -> any AccessibilityAPI
     let hostApp: @Sendable () -> String
     /// The xcd a fix starts a clone's idle watchdog as: this binary, unless a test names another.
@@ -157,7 +156,6 @@ public struct DoctorService: Sendable {
     public init(runner: any ProcessRunning, globalPaths: GlobalPaths, discovery: XcodeDiscovery? = nil,
                 now: @escaping @Sendable () -> Date = { Date() },
                 detached: any DetachedProcessLaunching = SystemDetachedProcesses(),
-                runnerClient: RunnerClient = RunnerClient(transport: URLSessionRunnerTransport()),
                 accessibility: @escaping @Sendable () -> any AccessibilityAPI = { SystemAccessibility() },
                 hostApp: @escaping @Sendable () -> String = { MacHostApp.live() },
                 xcdExecutable: String = Bundle.main.executablePath ?? CommandLine.arguments[0],
@@ -168,7 +166,6 @@ public struct DoctorService: Sendable {
         self.discovery = discovery ?? XcodeDiscovery(runner: runner)
         self.now = now
         self.detached = detached
-        self.runnerClient = runnerClient
         self.accessibility = accessibility
         self.hostApp = hostApp
         self.xcdExecutable = xcdExecutable
@@ -270,7 +267,7 @@ public struct DoctorService: Sendable {
                                     states: states, project: project, projectFailure: projectFailure,
                                     discovery: discovery, now: now(), sleep: sleep, busy: busy, fixing: fixing)
         env.location = location
-        env.useProcesses(detached: detached, runnerClient: runnerClient)
+        env.useProcesses(detached: detached)
         env.accessibility = accessibility
         env.hostApp = hostApp
         env.xcdExecutable = xcdExecutable

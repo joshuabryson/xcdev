@@ -17,7 +17,6 @@ struct MacUISession {
         let saved = MacRefStore.load(refFile)
         let driver = MacDriver(pid: pid, api: api)
         let engine = RunnerEngine(device: driver, refs: saved.refs, lastRef: saved.lastRef)
-        engine.runnerBundleId = "mac"
         let body = engine.handle(path: path, body: try JSONEncoder().encode(request))
         try MacRefStore.save(MacRefs(refs: engine.refs, lastRef: engine.lastRefNumber), to: refFile)
         guard let reply = try? JSONDecoder().decode(RunnerReply<Payload>.self, from: body) else {

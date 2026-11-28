@@ -99,8 +99,6 @@ public final class RunnerEngine {
 
     /// Seconds between polls while looking for an element.
     static let pollInterval = 0.1
-    public var runnerBundleId = ""
-    public var rolesVerified = true
 
     /// `refNodes` and `refScreen` are the elements the saved refs named and the screen they were on, so a ref tap
     /// in a new engine can act without reading the screen first.

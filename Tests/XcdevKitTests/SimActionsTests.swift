@@ -242,34 +242,25 @@ import XcdevTestSupport
         #expect(report.notes.count == 1 && report.text.contains("\nstopped the iphone recording after"))
     }
 
-    /// A runner of the booted `iphone` clone, recorded as an earlier xcd would have, and the processes it runs among.
-    func bootedWithARunner() async throws -> (WorktreeContext, FakeDetachedProcesses) {
+    /// The booted `iphone` clone, and a process table with nothing recorded in it.
+    func bootedClone() async throws -> (WorktreeContext, FakeDetachedProcesses) {
         _ = try FakeSimulators(runner: fake, catalogJSON: Fixture.string("simctl-list.json"))
         var ctx = try context()
-        let phone = try await provisioner.boot("iphone", in: &ctx)
-        let id = ProcessIdentity(pid: 5151, startTime: 1, arguments: ["xcodebuild", "test-without-building"])
-        let detached = FakeDetachedProcesses()
-        detached.adopt(id)
-        try Runners.save(RunnerRecord(device: "iphone", udid: phone.device.udid, process: id, token: "t", port: 1,
-                                      runnerKey: "k", log: dir + "/l", readyFile: dir + "/r", startedAt: Date(),
-                                      restarts: [], failed: false),
-                         to: ctx.paths.runnerFile(device: "iphone"))
-        return (ctx, detached)
+        _ = try await provisioner.boot("iphone", in: &ctx)
+        return (ctx, FakeDetachedProcesses())
     }
 
-    @Test func shutdownNoLongerStopsRunners() async throws {
+    @Test func shutdownStopsNoProcessWhenNoneIsRecorded() async throws {
         defer { try? FileManager.default.removeItem(atPath: dir) }
-        let (ctx, detached) = try await bootedWithARunner()
+        let (ctx, detached) = try await bootedClone()
         let report = try await provisioner.shutdownReport(nil, in: ctx, detached: detached)
-        #expect(detached.stops.isEmpty && report.notes.isEmpty && !report.text.contains("UI runner"))
-        #expect(ctx.paths.runnerFiles.count == 1)
+        #expect(detached.stops.isEmpty && report.notes.isEmpty)
     }
 
-    @Test func eraseNoLongerStopsRunners() async throws {
+    @Test func eraseStopsNoProcessWhenNoneIsRecorded() async throws {
         defer { try? FileManager.default.removeItem(atPath: dir) }
-        let (ctx, detached) = try await bootedWithARunner()
+        let (ctx, detached) = try await bootedClone()
         let report = try await provisioner.eraseReport("iphone", in: ctx, detached: detached)
-        #expect(detached.stops.isEmpty && report.notes.isEmpty && !report.text.contains("UI runner"))
-        #expect(ctx.paths.runnerFiles.count == 1)
+        #expect(detached.stops.isEmpty && report.notes.isEmpty)
     }
 }

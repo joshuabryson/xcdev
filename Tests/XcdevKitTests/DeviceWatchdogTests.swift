@@ -97,20 +97,6 @@ import XcdevTestSupport
         #expect(!FileLock.isHeld(at: files.lock))
     }
 
-    @Test func theWatchdogNoLongerStopsRunners() async throws {
-        defer { cleanUp() }
-        try leases.save(stale)
-        let runner = ProcessIdentity(pid: 7001, startTime: 1, arguments: ["xcodebuild", "test-without-building"])
-        detached.adopt(runner)
-        try Runners.save(RunnerRecord.sample(device: "iphone", udid: "U1", process: runner),
-                         to: WorktreePaths(root: root).runnerFile(device: "iphone"))
-        var dog = watchdog()
-        #expect(await dog.poll() == .exit(0))
-        #expect(!detached.stops.contains { $0.pid == 7001 })
-        #expect(state("U1") == "Shutdown")
-        #expect(!lines.value.contains { $0.contains("UI runner") })
-    }
-
     @Test func aStaleLeaseWithALiveRecordingIsShutDownAndTheRecordingStopped() async throws {
         defer { cleanUp() }
         try leases.save(stale)
@@ -125,26 +111,21 @@ import XcdevTestSupport
         #expect(state("U1") == "Shutdown")
     }
 
-    /// The watchdog never touches another udid: a runner or recording recorded under the same device name for another
-    /// clone (the worktree's device was re-cloned) keeps running.
-    @Test func aRunnerAndRecordingOfAnotherUdidAreLeftRunning() async throws {
+    /// The watchdog never touches another udid: a recording recorded under the same device name for another clone (the
+    /// worktree's device was re-cloned) keeps running.
+    @Test func aRecordingOfAnotherUdidIsLeftRunning() async throws {
         defer { cleanUp() }
         try leases.save(stale)
         let paths = WorktreePaths(root: root)
-        let runner = ProcessIdentity(pid: 7003, startTime: 1, arguments: ["xcodebuild", "test-without-building"])
         let recorder = ProcessIdentity(pid: 7004, startTime: 1,
                                        arguments: ["xcrun", "simctl", "io", "U2", "recordVideo", "/v.mp4"])
-        detached.adopt(runner)
         detached.adopt(recorder)
-        try Runners.save(RunnerRecord.sample(device: "iphone", udid: "U2", process: runner),
-                         to: paths.runnerFile(device: "iphone"))
         try Recordings.save(RecordingRecord.sample(device: "iphone", udid: "U2", process: recorder),
                             to: paths.recordingFile(device: "iphone"))
         var dog = watchdog()
         #expect(await dog.poll() == .exit(0))
         #expect(state("U1") == "Shutdown")
         #expect(detached.stops.isEmpty)
-        #expect(Runners.load(paths.runnerFile(device: "iphone")) != nil)
         #expect(Recordings.load(paths.recordingFile(device: "iphone")) != nil)
     }
 
@@ -254,14 +235,6 @@ import XcdevTestSupport
         let code = await dog.run { duration in slept.change { $0.append(duration) } }
         #expect(code == 1)
         #expect(slept.value == [.seconds(10), .seconds(10)])
-    }
-}
-
-private extension RunnerRecord {
-    static func sample(device: String, udid: String, process: ProcessIdentity) -> RunnerRecord {
-        RunnerRecord(device: device, udid: udid, process: process, token: "token", port: 4100, runnerKey: "key",
-                     log: "/l", readyFile: "/nonexistent/ready.json",
-                     startedAt: Date(timeIntervalSince1970: 1_791_100_000), restarts: [], failed: false)
     }
 }
 

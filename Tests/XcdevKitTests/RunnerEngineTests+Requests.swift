@@ -67,6 +67,6 @@ extension RunnerEngineTests {
         #expect(succeeded["ok"] as? Bool == true
                 && (succeeded["result"] as? [String: Any])?["state"] as? String == "foreground")
         let health = try reply("/health", "")
-        #expect((health["result"] as? [String: Any])?["protocolVersion"] as? Int == RunnerProtocol.version)
+        #expect(health["ok"] as? Bool == false && health["result"] == nil)
     }
 }

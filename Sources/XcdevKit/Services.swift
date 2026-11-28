@@ -16,8 +16,6 @@ public struct Services: Sendable {
     public let interrupts: Interrupts
     /// Launches processes that outlive the command (screen recordings), and stops them again.
     public let detached: any DetachedProcessLaunching
-    /// Carries requests to a clone's UI runner over loopback HTTP.
-    public let runnerTransport: any RunnerTransport
     /// Notes added while the command runs, printed after its result.
     public let notes = Notes()
     /// The xcd a Mac recording runs as `xcd _record-window`. Under `swift test` this binary is the test host, so a
@@ -31,8 +29,7 @@ public struct Services: Sendable {
                 environment: [String: String], progress: @escaping @Sendable (String) -> Void = { _ in },
                 terminal: (@Sendable (String) -> Void)? = nil, output: OutputFormat? = nil,
                 interrupts: Interrupts = .shared,
-                detached: any DetachedProcessLaunching = SystemDetachedProcesses(),
-                runnerTransport: any RunnerTransport = URLSessionRunnerTransport()) {
+                detached: any DetachedProcessLaunching = SystemDetachedProcesses()) {
         self.runner = runner
         self.globalPaths = globalPaths
         self.currentDirectory = currentDirectory
@@ -42,7 +39,6 @@ public struct Services: Sendable {
         self.output = output ?? OutputFormat.resolve(jsonFlag: false, environment: environment)
         self.interrupts = interrupts
         self.detached = detached
-        self.runnerTransport = runnerTransport
         let reportWait = TimeoutScale(environment: environment).scaled(CrashWatcher.defaultReportWait)
         crashWatcher = CrashWatcher(probe: SystemProcessProbe(), locator: CrashReportLocator(), reportWait: reportWait)
     }
@@ -86,13 +82,6 @@ public struct Services: Sendable {
         MediaService(provisioner: provisioner, detached: detached, currentDirectory: currentDirectory,
                      xcdExecutable: xcdExecutable)
     }
-    public var runnerBuilder: RunnerBuilder {
-        RunnerBuilder(runner: runner, globalPaths: globalPaths, progress: progress)
-    }
-    public var runners: RunnerSupervisor {
-        RunnerSupervisor(provisioner: provisioner, builder: runnerBuilder, detached: detached,
-                         client: RunnerClient(transport: runnerTransport), globalPaths: globalPaths)
-    }
     /// Starts, finds, and stops the clones' idb companions, as this xcd.
     var companions: CompanionSupervisor {
         CompanionSupervisor(detached: detached, runner: runner, globalPaths: globalPaths, environment: environment)
@@ -123,7 +112,6 @@ public struct Services: Sendable {
     /// The only place a real companion supervisor reaches the doctor.
     public var doctor: DoctorService {
         var service = DoctorService(runner: runner, globalPaths: globalPaths, detached: detached,
-                                    runnerClient: RunnerClient(transport: runnerTransport),
                                     xcdExecutable: xcdExecutable, progress: progress)
         service.companions = companions
         return service

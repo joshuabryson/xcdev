@@ -1,9 +1,6 @@
 import Foundation
 
 public enum RunnerProtocol {
-    /// Bumped when a request or result changes shape; xcd restarts a runner that reports another version.
-    public static let version = 2
-    public static let healthPath = "/health"
     public static let treePath = "/tree"
     public static let tapPath = "/tap"
     public static let waitPath = "/wait"
@@ -13,20 +10,6 @@ public enum RunnerProtocol {
     public static let buttonPath = "/button"
     public static let rotatePath = "/rotate"
     public static let pasteboardPath = "/pasteboard"
-}
-
-public struct HealthInfo: Codable, Sendable, Equatable {
-    public var protocolVersion: Int
-    /// The runner app's bundle id.
-    public var runner: String
-    /// Whether `ElementRole`'s numbers match this Xcode's `XCUIElement.ElementType`.
-    public var rolesVerified: Bool
-
-    public init(protocolVersion: Int, runner: String, rolesVerified: Bool) {
-        self.protocolVersion = protocolVersion
-        self.runner = runner
-        self.rolesVerified = rolesVerified
-    }
 }
 
 public struct TreeRequest: Codable, Sendable, Equatable {

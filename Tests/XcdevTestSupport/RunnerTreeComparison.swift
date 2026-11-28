@@ -2,9 +2,9 @@ import Foundation
 import XcdevKit
 
 /// Compares a tree the UI driver read with the XCUITest runner's saved one (`Tests/IntegrationTests/RunnerTrees`).
-/// The saved trees hold `<udid>`, `<home>`, `<clock>`, and `<date>` where `scripts/record-runner-trees.sh` replaced
-/// what changes from run to run; the agent's tree gets the same replacements, and a token in the saved tree stands for
-/// any value.
+/// The saved trees hold `<udid>`, `<home>`, `<clock>`, and `<date>` where `scripts/record-runner-trees.sh` (deleted in
+/// plan 13b, in git history) replaced what changes from run to run; the agent's tree gets the same replacements, and a
+/// token in the saved tree stands for any value.
 private struct SavedTreeBody: Decodable { let tree: TreeResult }
 
 private struct SavedTreeEnvelope: Decodable { let data: SavedTreeBody }
@@ -45,8 +45,8 @@ public enum RunnerTreeComparison {
 
     // MARK: Normalising
 
-    /// The port of `normalize` in `scripts/record-runner-trees.sh`: the clone's udid, the home folder in front of a
-    /// path in the clone, a status bar clock, and a weekday date.
+    /// The port of `normalize` in `scripts/record-runner-trees.sh` (in git history): the clone's udid, the home folder
+    /// in front of a path in the clone, a status bar clock, and a weekday date.
     static func normalized(_ text: String, udid: String) -> String {
         var text = text
         let devices = "/Library/Developer/CoreSimulator/Devices/"

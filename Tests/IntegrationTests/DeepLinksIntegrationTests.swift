@@ -74,8 +74,8 @@ struct DeepLinksIntegrationTests {
           expect: "label~xcd-sample"
     """
 
-    /// Builds and installs the sample app without starting it, runs `body`, and always stops the runner and deletes
-    /// the clone.
+    /// Builds and installs the sample app without starting it, runs `body`, and always stops idb's companion and
+    /// deletes the clone.
     func withInstalledApp(_ body: (inout WorktreeContext, Services) async throws -> Void) async throws {
         try await withCleanup(try await project()) { svc in
             var ctx = try await svc.open(worktree: nil)
@@ -85,10 +85,10 @@ struct DeepLinksIntegrationTests {
                 _ = try await svc.apps.install(device: nil, in: &ctx)
                 try await body(&ctx, svc)
             } catch {
-                _ = await Runners.stopAll(in: ctx.paths, detached: svc.detached)
+                _ = try? await svc.ui.stop(device: nil, in: &ctx)
                 throw error
             }
-            _ = await Runners.stopAll(in: ctx.paths, detached: svc.detached)
+            _ = try? await svc.ui.stop(device: nil, in: &ctx)
         }
     }
 
@@ -114,7 +114,7 @@ struct DeepLinksIntegrationTests {
             #expect(planned.url == "sampleapp://sample/item?id=dry" && ctx.state.devices["iphone"] != nil)
 
             // Not running: xcd starts the app, then sends the link. The clone has never seen this scheme. The route's
-            // `expect` is looked for while the app is watched, and this first look builds and starts the UI runner.
+            // `expect` is looked for while the app is watched, and this first look starts idb's companion.
             let started = try await svc.routes.open(.route(name: "item", values: ["id": "42"]), OpenOptions(), in: &ctx)
             #expect(started.app?.state == .started && started.failure == nil, "\(started.text)")
             #expect(started.check?.outcome == .appeared && started.check?.target == "label~item?id=42",

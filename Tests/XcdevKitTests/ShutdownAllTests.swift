@@ -54,11 +54,6 @@ import XcdevTestSupport
         let watchdogs = Watchdogs(leases: leases, detached: detached)
         try await watchdogs.start(iphone, developerDir: nil, log: "/l", executable: "/xcd")
         let watchdogPid = try #require(detached.starts.first).identity.pid
-        let id = ProcessIdentity(pid: 5252, startTime: 1, arguments: ["xcodebuild", "test-without-building"])
-        detached.adopt(id)
-        try Runners.save(RunnerRecord(device: "iphone", udid: iphone, process: id, token: "t", port: 1, runnerKey: "k",
-                                      log: "/l", readyFile: "/r", startedAt: Date(), restarts: [], failed: false),
-                         to: ctx.paths.runnerFile(device: "iphone"))
 
         let report = try await provisioner.shutdownAllReport(in: ctx, detached: detached)
         #expect(report.devices.map(\.device) == ["ipad", "iphone", "watch"])

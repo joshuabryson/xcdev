@@ -16,8 +16,6 @@ excluded:
   # Written by scripts/embed-guides.sh: the guides' Markdown, held as text.
   - Sources/XcdevKit/Guides/GuideText+*.swift
   - Sources/XcdevKit/Guides/AgentSnippetText.swift
-  # Written by scripts/embed-runner.sh: the runner's files, compressed.
-  - Sources/XcdevKit/UIRunner/EmbeddedRunner.swift
   # Written by scripts/generate-idb.sh from idb.proto; never edited by hand.
   - Sources/XcdevKit/Idb/Generated
 

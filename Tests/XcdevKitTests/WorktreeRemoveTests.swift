@@ -35,7 +35,7 @@ import XcdevTestSupport
         return (sims, state)
     }
 
-    /// Removing a worktree stops its recordings, runners, and watchdogs: the setup's service does it through a fake.
+    /// Removing a worktree stops its recordings and watchdogs: the setup's service does it through a fake.
     @Test func theSetupLaunchesThroughAFake() async throws {
         let made = try await setup()
         let (project, svc) = (made.project, made.svc)
@@ -157,22 +157,15 @@ import XcdevTestSupport
         holds.release(udid)
     }
 
-    @Test func removeNoLongerStopsRunners() async throws {
+    @Test func removeStopsNoProcessWhenNoneIsRecorded() async throws {
         let made = try await setup()
         let (project, ctx, state) = (made.project, made.main, made.feat)
         defer { project.remove() }
-        let id = ProcessIdentity(pid: 5252, startTime: 1, arguments: ["xcodebuild", "test-without-building"])
         let detached = FakeDetachedProcesses()
-        detached.adopt(id)
-        let paths = WorktreePaths(root: state.path)
-        try Runners.save(RunnerRecord(device: "iphone", udid: "U", process: id, token: "t", port: 1, runnerKey: "k",
-                                      log: "/l", readyFile: "/r", startedAt: Date(), restarts: [], failed: false),
-                         to: paths.runnerFile(device: "iphone"))
         let svc = WorktreeService(runner: RoutingRunner(fake: fake), globalPaths: GlobalPaths(base: project.home),
                                   detached: detached)
         let removal = try await svc.remove(name: state.name, force: true, in: ctx)
         #expect(detached.stops.isEmpty && removal.stoppedRecordings.isEmpty)
-        #expect(!removal.text.contains("UI runner"))
         let json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(removal)) as? [String: Any])
         #expect(json["stoppedRunners"] == nil && json["stoppedRecordings"] as? [String] == [])
     }

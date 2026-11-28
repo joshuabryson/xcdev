@@ -3,16 +3,16 @@
 # tests: Tests/XcdevKitTests/Fixtures/Idb/<screen>/calls.json and the files it names (see scripts/idb-dump.py).
 #   scripts/record-idb-fixtures.sh <copy of Fixtures/SampleApp> [<output folder>]
 #   DUO=1 scripts/record-idb-fixtures.sh <copy of Fixtures/SampleApp> [<output folder>]
-# The copy is set up as scripts/record-runner-trees.sh says (`git init`, a commit, `xcd init`, the iPhone 18 Pro as the
-# default device, Photos never answered on its clone). The walk drives the same screens, in the same order, as that
-# script, through `${XCD:-xcd} ui … ${XCD_UI_FLAGS:-}`, so each recording is of a screen with a saved runner tree; a
-# keyboard screen comes last. Use XCD_UI_FLAGS="--driver runner" with a build that still has the UI runner.
+# The copy is a repository with a .xcdev.yml whose default device is the iPhone 18 Pro (`git init`, a commit,
+# `xcd init`). Photos must never have been answered on its clone, or there is no Photos alert to record: use a new
+# copy, or run `xcd sim erase` in it first. Run it again whenever the probe screens change.
+# The walk drives the probe screens in a fixed order through `${XCD:-xcd} ui ...`, and a keyboard screen comes last.
 # With DUO=1 the copy's default device must be an iPhone Duo (iOS 27.1 or later), and the walk records the sample screen
 # with the hinge closed (duo-closed) and open (duo-open), turned with `xcd sim fold` of the same build.
-# One companion serves the copy's clone for the whole walk, on a socket in the per-user temporary folder; it is stopped
-# when the script ends. IDB_COMPANION and IDB_PYTHON name the companion and idb-cli's interpreter when they are not
-# where Homebrew puts them. RUNNER_OUT, when set, is a folder that also gets the runner's tree of each screen
-# (`xcd ui tree --all --json`, as xcd wrote it), to compare the two reads of one screen.
+# The recordings are made through xcd's own companion for the copy's clone, which the walk's first `ui wait` starts, on
+# its known socket in the per-user temporary folder: the script starts and stops no companion of its own, since two
+# companions driving one simulator was never tried. IDB_PYTHON names idb-cli's interpreter when it is not where
+# Homebrew puts it.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 copy=$(cd "${1:?usage: scripts/record-idb-fixtures.sh <copy of Fixtures/SampleApp> [<output folder>]}" && pwd)
@@ -20,58 +20,31 @@ out=${2:-"$root/Tests/XcdevKitTests/Fixtures/Idb"}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 xcd=${XCD:-xcd}
-companion=${IDB_COMPANION:-$(command -v idb_companion || echo /opt/homebrew/bin/idb_companion)}
 python=${IDB_PYTHON:-$(ls -d /opt/homebrew/Cellar/idb-cli/*/libexec/bin/python3 2>/dev/null | tail -n 1)}
-[ -x "$companion" ] || { echo "no idb_companion at $companion; set IDB_COMPANION" >&2; exit 1; }
 [ -x "$python" ] || { echo "no idb-cli interpreter found; set IDB_PYTHON" >&2; exit 1; }
 cd "$copy"
 
-# An `xcd ui` command, with the flags that pick its driver.
+# An `xcd ui` command.
 ui() {
-    # shellcheck disable=SC2086
-    "$xcd" ui "$@" ${XCD_UI_FLAGS:-}
+    "$xcd" ui "$@"
 }
 
-companion_pid=
 sock=
-# Starts one companion for the copy's booted clone and waits for its socket, up to 10 s.
+# Sets `sock` to xcd's companion's socket for the copy's booted clone, once the first `ui wait` has started it. It
+# starts and stops nothing.
 start_companion() {
     udid=$("$xcd" context | sed -n 's/^XCD_UDID=//p')
     [ -n "$udid" ] || { echo "xcd context named no clone" >&2; exit 1; }
-    sock="$(getconf DARWIN_USER_TEMP_DIR)idb-rec-$udid.sock"
-    rm -f "$sock"
-    mkdir -p "$copy/.xcdev"
-    "$companion" --udid "$udid" --grpc-domain-sock "$sock" --terminate-offline true --idle-shutdown-time 900 \
-        --log-file-path "$copy/.xcdev/idb-companion.log" --log-level info > /dev/null 2>&1 &
-    companion_pid=$!
-    for _ in $(seq 1 100); do
-        [ -S "$sock" ] && return 0
-        sleep 0.1
-    done
-    echo "idb_companion did not open $sock within 10 s; see $copy/.xcdev/idb-companion.log" >&2
-    exit 1
+    sock="$(getconf DARWIN_USER_TEMP_DIR)xcd-idb-$udid.sock"
+    [ -S "$sock" ] || { echo "xcd's companion has no socket at $sock" >&2; exit 1; }
 }
 
-stop_companion() {
-    if [ -n "$companion_pid" ]; then
-        kill "$companion_pid" 2> /dev/null || true
-        wait "$companion_pid" 2> /dev/null || true
-    fi
-    [ -z "$sock" ] || rm -f "$sock"
-}
-trap stop_companion EXIT
-
-# Records idb's answers on the screen as it is now into <name>/. Extra arguments go to the runner's tree when RUNNER_OUT
-# is set. The pause lets the last animation end, so the frames are at rest.
+# Records idb's answers on the screen as it is now into <name>/. The pause lets the last animation end, so the frames
+# are at rest.
 record() {
     name=$1
-    shift
     sleep 1
     "$python" -I "$root/scripts/idb-dump.py" "$name" "$sock" "$out/$name"
-    if [ -n "${RUNNER_OUT:-}" ]; then
-        mkdir -p "$RUNNER_OUT"
-        ui tree --all --json "$@" > "$RUNNER_OUT/$name.json"
-    fi
 }
 
 # Shows a tab: taps its button in the tab bar, then waits for an element of that tab.
@@ -99,7 +72,7 @@ record sample
 
 tab Controls id:nameField
 record controls-top
-# As in scripts/record-runner-trees.sh: two swipes put the Presented section where the end of the form puts it.
+# Two swipes put the Presented section where the end of the form puts it.
 ui swipe up > /dev/null
 ui swipe up > /dev/null
 ui wait id:lastAction > /dev/null
@@ -126,9 +99,9 @@ record photos-alert
 ui tap id:kTCCServicePhotos-deny-button > /dev/null
 
 ui button home > /dev/null
-record home --system
+record home
 
-# The keyboard, last, so that the screens above stay as the runner's walk leaves them: a new launch, the Controls tab
+# The keyboard, last, so that the screens above stay as the walk leaves them: a new launch, the Controls tab
 # at its top, and the name field tapped until the software keyboard's Q key is on screen (an empty name field starts
 # the keyboard shifted, so its letter keys are capitals).
 "$xcd" terminate > /dev/null

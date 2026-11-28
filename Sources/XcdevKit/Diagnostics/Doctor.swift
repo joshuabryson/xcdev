@@ -152,18 +152,15 @@ public struct DoctorEnvironment: Sendable {
     /// The companion supervisor the `idb` check looks through. Only `Services` (the CLI) sets a real one; without
     /// one the check looks at nothing, so a test can never reach this Mac's temp folder or PATH by accident.
     var companions: CompanionSupervisor?
-    /// How a UI runner is asked whether it still answers.
-    public var runnerClient: RunnerClient = RunnerClient(transport: URLSessionRunnerTransport())
     /// What answers whether the app that runs xcd holds the Mac grants, and which app that is (`mac-permissions`).
     public var accessibility: @Sendable () -> any AccessibilityAPI = { SystemAccessibility() }
     public var hostApp: @Sendable () -> String = { MacHostApp.live() }
     /// The xcd a fix starts a clone's idle watchdog as.
     public var xcdExecutable = Bundle.main.executablePath ?? CommandLine.arguments[0]
 
-    /// Sets how recorded processes and UI runners are inspected, stopped, and asked for health.
-    mutating func useProcesses(detached: any DetachedProcessLaunching, runnerClient: RunnerClient) {
+    /// Sets how recorded processes and UI runners are inspected and stopped.
+    mutating func useProcesses(detached: any DetachedProcessLaunching) {
         self.detached = detached
-        self.runnerClient = runnerClient
     }
 
     public var simctl: SimctlClient { SimctlClient(runner: runner, developerDir: nil, sleep: sleep) }

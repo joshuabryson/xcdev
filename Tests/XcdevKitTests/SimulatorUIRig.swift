@@ -98,6 +98,13 @@ final class SimulatorUIRig {
     /// SpringBoard's pid in the recordings, which a companion's start looks up.
     static let springBoard: Int32 = 70720
     static let executable = "/opt/test/bin/idb_companion"
+    static let yaml = """
+    version: 1
+    project: App.xcodeproj
+    defaultDevice: iphone
+    devices:
+      iphone: { type: "iPhone 18 Pro" }
+    """
     static let started = Date(timeIntervalSince1970: 1_791_100_000)
     static let options = UIOptions(device: nil, bundle: nil, system: false, role: nil, index: nil, timeout: .seconds(2))
 
@@ -139,7 +146,7 @@ final class SimulatorUIRig {
     /// fails that start. `yaml` and `catalog` give another worktree config and simulator catalog, such as one with the
     /// iPhone Duo.
     init(_ companions: [any CompanionCalls], executable: String = SimulatorUIRig.executable,
-         yaml: String = RunnerSupervisorTests.yaml, catalog: String? = nil,
+         yaml: String = SimulatorUIRig.yaml, catalog: String? = nil,
          onStart: @escaping @Sendable () throws -> Void = {}) throws {
         let worktree = FakeWorktree(prefix: "xcd ui idb")
         _ = try FakeSimulators(runner: worktree.runner, catalogJSON: catalog ?? Fixture.string("simctl-list.json"),
