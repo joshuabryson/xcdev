@@ -37,7 +37,8 @@ import XcdevTestSupport
         }
         let service = UIService(provisioner: worktree.provisioner, detached: FakeDetachedProcesses(),
                                 crashes: CrashReportLocator(directory: worktree.root + "/DiagnosticReports"),
-                                accessibility: { api }, hostApp: { "iTerm" }, running: { bundles[$0] ?? [] },
+                                sleep: Instant.sleep, accessibility: { api }, hostApp: { "iTerm" },
+                                running: { bundles[$0] ?? [] },
                                 screenLocked: { locked })
         return (service, ctx)
     }

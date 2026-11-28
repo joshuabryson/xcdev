@@ -56,7 +56,8 @@ import XcdevTestSupport
         try FileManager.default.createDirectory(atPath: reports, withIntermediateDirectories: true)
         let started = Date()
         let service = UIService(provisioner: rig.service.provisioner, detached: FakeDetachedProcesses(),
-                                crashes: CrashReportLocator(directory: reports), now: { started })
+                                crashes: CrashReportLocator(directory: reports), now: { started },
+                                sleep: Instant.sleep)
         let none = await service.crashed(during: "tap", since: started, options, in: rig.ctx)
         #expect(none.code == .appCrashed && none.code.exitCode == 1)
         #expect(none.message == "the app stopped running during the tap (no crash report found)")
