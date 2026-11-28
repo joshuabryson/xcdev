@@ -86,7 +86,7 @@ extension UIService {
     /// to look for. Only a report from this worktree's simulator counts: another worktree's clone can run the same
     /// app. On a Mac, only one from the Mac itself: a simulator's app can have the same name.
     func crashed(during what: String, since: Date, _ options: UIOptions, in ctx: WorktreeContext) async -> XcdError {
-        let device = try? supervisor.provisioner.deviceName(options.device, config: ctx.config)
+        let device = try? provisioner.deviceName(options.device, config: ctx.config)
         let product = device.flatMap { try? RunService.product(for: $0, requested: nil, in: ctx) }
         let isMac = device.flatMap { ctx.config.allDevices[$0]?.isMac } ?? false
         let udid = device.flatMap { ctx.state.devices[$0]?.udid }
@@ -95,7 +95,7 @@ extension UIService {
         if let product, options.bundle == nil || options.bundle == product.bundleId {
             for _ in 0..<6 where report == nil {
                 report = crashes.find(processName: product.executableName, since: since, from: origin)
-                if report == nil { try? await supervisor.sleep(.milliseconds(500)) }
+                if report == nil { try? await sleep(.milliseconds(500)) }
             }
         }
         guard let report else {

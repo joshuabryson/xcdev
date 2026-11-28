@@ -6,8 +6,8 @@ extension UIService {
     /// Reports the posture, or sets the hinge and waits up to 5 s for the simulator to show it. A device without a
     /// hinge is refused before its clone is booted or a companion is started.
     public func fold(_ options: FoldOptions, in ctx: inout WorktreeContext) async throws -> PostureReport {
-        let name = try supervisor.provisioner.deviceName(options.device, config: ctx.config)
-        let clone = try await supervisor.provisioner.ensure(name, in: &ctx)
+        let name = try provisioner.deviceName(options.device, config: ctx.config)
+        let clone = try await provisioner.ensure(name, in: &ctx)
         try Self.requireHinge(clone, name: name, devices: ctx.state.devices)
         let target = try await companionTarget(device: name, in: &ctx)
         let lock = DeviceFiles(udid: target.udid, globalPaths: companions.globalPaths).uiLock

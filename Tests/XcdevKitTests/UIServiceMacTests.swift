@@ -35,14 +35,7 @@ import XcdevTestSupport
         worktree.runner.stub(["ps"]) { _ in
             ProcessOutput(stdout: running.map { "  \($0) \(product.executablePath)\n" }.joined())
         }
-        let provisioner = worktree.provisioner
-        let supervisor = RunnerSupervisor(provisioner: provisioner,
-                                          builder: RunnerBuilder(runner: worktree.runner,
-                                                                 globalPaths: provisioner.globalPaths),
-                                          detached: FakeDetachedProcesses(),
-                                          client: RunnerClient(transport: FakeRunnerTransport()),
-                                          globalPaths: provisioner.globalPaths, sleep: Instant.sleep)
-        let service = UIService(supervisor: supervisor,
+        let service = UIService(provisioner: worktree.provisioner, detached: FakeDetachedProcesses(),
                                 crashes: CrashReportLocator(directory: worktree.root + "/DiagnosticReports"),
                                 accessibility: { api }, hostApp: { "iTerm" }, running: { bundles[$0] ?? [] },
                                 screenLocked: { locked })
@@ -198,11 +191,10 @@ import XcdevTestSupport
         defer { worktree.remove() }
         var (service, ctx) = try setup(FakeAccessibility(app: Self.app))
         _ = try await service.tree(all: false, options, in: &ctx)
-        let stopped = try await service.stop(device: nil, rebuild: true, in: &ctx)
-        #expect(stopped.text.contains("forgot the refs of mac") && stopped.text.contains("no runner to stop on a Mac"))
-        // The flag as given, in the JSON; the text says it did nothing and never that the runner will be rebuilt.
-        #expect(stopped.rebuild == true && stopped.text.contains("--rebuild does nothing on a Mac")
-                && !stopped.text.contains("will be rebuilt"))
+        let stopped = try await service.stop(device: "mac", in: &ctx)
+        #expect(stopped.stopped == ["forgot the refs of mac; there is no runner to stop on a Mac"])
+        let json = try String(decoding: JSONEncoder().encode(stopped), as: UTF8.self)
+        #expect(!json.contains("rebuild"))
         #expect(!FileManager.default.fileExists(atPath: MacRefStore.file(ctx.paths, device: "mac")))
     }
 

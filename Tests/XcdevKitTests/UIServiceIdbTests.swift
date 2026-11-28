@@ -50,7 +50,7 @@ import XcdevTestSupport
             if let path = lock.value { duringStart.change { $0.append(FileLock.isHeld(at: path)) } }
         })
         defer { rig.remove() }
-        _ = try await rig.service.supervisor.provisioner.ensure("iphone", in: &rig.ctx)
+        _ = try await rig.service.provisioner.ensure("iphone", in: &rig.ctx)
         lock.set(try rig.files().uiLock)
         _ = try await rig.service.tap("id:signInButton", options, in: &rig.ctx)
         #expect(duringStart.value == [true])

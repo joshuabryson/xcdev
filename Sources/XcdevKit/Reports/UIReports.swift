@@ -172,19 +172,9 @@ public struct UIWaitReport: Reportable {
 public struct UIStopReport: Reportable {
     public let device: String
     public let stopped: [String]
-    /// `--rebuild` as given; on a Mac, where it does nothing, `stopped` says so.
-    public let rebuild: Bool
     public let worktree: String
 
-    static let macRebuildNote = "--rebuild does nothing on a Mac"
-    /// What `--rebuild` did on a simulator: idb's companion is not built, so only a build an older xcd left goes.
-    static let rebuildNote = "discarded any old UI runner build; idb's companion needs none"
-
-    public var text: String {
-        var lines = stopped
-        if rebuild, !stopped.contains(Self.macRebuildNote) { lines.append(Self.rebuildNote) }
-        return lines.joined(separator: "\n")
-    }
+    public var text: String { stopped.joined(separator: "\n") }
 
     public var envelopeWorktree: String? { worktree }
 }

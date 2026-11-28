@@ -12,7 +12,7 @@ import XcdevTestSupport
 
     /// An action's report, from a result as the engine gives it.
     static func report(_ result: ActionResult, treeAsked: Bool, _ action: String, target: String) -> UIActionReport {
-        let session = RunnerSession(device: "iphone", udid: "U", port: 0, token: "", restarted: false)
+        let session = RunnerSession(device: "iphone", udid: "U", restarted: false)
         return ActionDone(result: result, session: session, worktree: "feat", treeAsked: treeAsked)
             .report(action, target: target)
     }
@@ -51,11 +51,11 @@ import XcdevTestSupport
     @Test func anActionThatEndsTheAppReportsItsCrash() async throws {
         let rig = try SimulatorUIRig([try ScriptedCompanion()])
         defer { rig.remove() }
-        let udid = try await rig.service.supervisor.provisioner.ensure("iphone", in: &rig.ctx).udid
+        let udid = try await rig.service.provisioner.ensure("iphone", in: &rig.ctx).udid
         let reports = rig.worktree.root + "/DiagnosticReports"
         try FileManager.default.createDirectory(atPath: reports, withIntermediateDirectories: true)
         let started = Date()
-        let service = UIService(supervisor: rig.service.supervisor,
+        let service = UIService(provisioner: rig.service.provisioner, detached: FakeDetachedProcesses(),
                                 crashes: CrashReportLocator(directory: reports), now: { started })
         let none = await service.crashed(during: "tap", since: started, options, in: rig.ctx)
         #expect(none.code == .appCrashed && none.code.exitCode == 1)

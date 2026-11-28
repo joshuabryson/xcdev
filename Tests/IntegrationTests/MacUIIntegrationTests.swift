@@ -284,7 +284,7 @@ struct MacUIIntegrationTests: HandsOffSuite {
         let tree = try await step("xcd ui tree") { try await svc.ui.tree(all: false, options, in: &ctx) }
         #expect(tree.tree.hidden == true && tree.tree.windows == 1
                 && tree.tree.elements.contains { $0.identifier == "increment" }, "\(tree.text.prefix(400))")
-        let stopped = try await step("xcd ui stop") { try await svc.ui.stop(device: "mac", rebuild: false, in: &ctx) }
+        let stopped = try await step("xcd ui stop") { try await svc.ui.stop(device: "mac", in: &ctx) }
         #expect(stopped.stopped == ["forgot the refs of mac; there is no runner to stop on a Mac"], "\(stopped.text)")
         #expect(!FileManager.default.fileExists(atPath: MacRefStore.file(ctx.paths, device: "mac")))
         let ended = try await step("xcd terminate") { try await svc.apps.terminate(device: "mac", in: &ctx) }

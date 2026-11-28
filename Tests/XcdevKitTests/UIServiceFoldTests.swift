@@ -114,7 +114,7 @@ import XcdevTestSupport
         #expect(alone?.next == "add a foldable under `devices:` in .xcdev.yml, "
             + "e.g. `duo: { type: \"iPhone Duo\", runtime: \"27.1\" }`")
         // Making the duo's clone boots nothing, and lets the hint name it.
-        _ = try await rig.service.supervisor.provisioner.ensure("duo", in: &rig.ctx)
+        _ = try await rig.service.provisioner.ensure("duo", in: &rig.ctx)
         let error = await Self.foldError(FoldOptions(device: "iphone"), rig)
         #expect(error?.code == .platformUnsupported && error?.next == "pass --device duo")
         #expect(!rig.worktree.runner.commandLines.contains { $0.contains("simctl boot") })
@@ -125,7 +125,7 @@ import XcdevTestSupport
         let companion = try Self.duo()
         let rig = try Self.rig([companion])
         defer { rig.remove() }
-        let clone = try await rig.service.supervisor.provisioner.ensure("duo", in: &rig.ctx)
+        let clone = try await rig.service.provisioner.ensure("duo", in: &rig.ctx)
         let lock = DeviceFiles(udid: clone.udid, globalPaths: rig.service.companions.globalPaths).uiLock
         let error = try await FileLock.withLock(at: lock) {
             await Self.foldError(FoldOptions(posture: .open), rig)

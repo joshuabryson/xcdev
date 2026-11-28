@@ -170,7 +170,7 @@ import XcdevTestSupport
         let runner = CompanionLeftoverRunnerTests.runner(udid: try rig.udid(), in: home)
         rig.detached.adopt(ProcessIdentity(pid: 11, startTime: 1, arguments: runner))
         let record = try CompanionLeftoverRunnerTests.record(in: rig.ctx.paths)
-        let report = try await rig.service.stop(device: nil, rebuild: false, in: &rig.ctx)
+        let report = try await rig.service.stop(device: nil, in: &rig.ctx)
         #expect(report.stopped == ["stopped idb's companion", "removed the leftover sim agent files",
                                    "stopped a leftover UI runner", "removed the leftover UI runner record",
                                    "forgot the refs of iphone",
@@ -180,10 +180,8 @@ import XcdevTestSupport
         #expect(rig.detached.stops.contains { $0.pid == pid })
         #expect(rig.detached.stops.contains(.init(pid: 11, signal: SIGTERM)))
         // Nothing is left to stop: one line says so, and the refs line stays.
-        let again = try await rig.service.stop(device: nil, rebuild: false, in: &rig.ctx)
+        let again = try await rig.service.stop(device: nil, in: &rig.ctx)
         #expect(again.stopped == ["nothing was running for iphone", "no refs to forget for iphone"])
-        let rebuilt = try await rig.service.stop(device: nil, rebuild: true, in: &rig.ctx)
-        #expect(rebuilt.text.hasSuffix(UIStopReport.rebuildNote))
     }
 
     /// A held `ui.lock` is a live command: stopping its companion under it would make it restart and maybe resend.
@@ -193,7 +191,7 @@ import XcdevTestSupport
         let (files, refs) = (try rig.files(), Self.refs(rig))
         let held: Void? = try await FileLock.withLockIfFree(at: files.uiLock) {
             let error = await #expect(throws: XcdError.self) {
-                _ = try await rig.service.stop(device: nil, rebuild: false, in: &rig.ctx)
+                _ = try await rig.service.stop(device: nil, in: &rig.ctx)
             }
             #expect(error == UIService.busy)
         }
@@ -205,7 +203,7 @@ import XcdevTestSupport
     @Test func uiStopWithNoCloneBootsNothing() async throws {
         let rig = try SimulatorUIRig([try ScriptedCompanion()])
         defer { rig.remove() }
-        let report = try await rig.service.stop(device: nil, rebuild: false, in: &rig.ctx)
+        let report = try await rig.service.stop(device: nil, in: &rig.ctx)
         #expect(report.stopped == ["nothing was running for iphone", "no refs to forget for iphone"])
         #expect(!rig.worktree.runner.commandLines.contains { $0.contains("simctl") })
         #expect(rig.detached.starts.isEmpty && rig.ctx.state.devices.isEmpty)

@@ -49,7 +49,7 @@ struct SimulatorSession {
 
     /// What the report says of the device; `restarted` when this command replaced a companion that stopped answering.
     func session(restarted: Bool) -> RunnerSession {
-        RunnerSession(device: device, udid: udid, port: 0, token: "", restarted: restarted)
+        RunnerSession(device: device, udid: udid, restarted: restarted)
     }
 
     /// The driver, the backend, and the engine are made on the engine's thread and die there; the client is closed

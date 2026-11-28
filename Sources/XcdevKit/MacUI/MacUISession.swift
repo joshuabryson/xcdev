@@ -8,7 +8,7 @@ struct MacUISession {
     let refFile: String
 
     var session: RunnerSession {
-        RunnerSession(device: device, udid: "pid \(pid)", port: 0, token: "", restarted: false)
+        RunnerSession(device: device, udid: "pid \(pid)", restarted: false)
     }
 
     /// The driver and the engine are made here and die here: the elements they hold never leave this call.

@@ -1,30 +1,16 @@
 import Darwin
 import Foundation
 
-/// What a `ui` command needs to talk to its clone's runner.
-public struct RunnerSession: Sendable, Equatable {
+/// What the supervisor hands back for the runner it attached to or started (Task 8 deletes it with the supervisor).
+public struct RunnerHandle: Sendable, Equatable {
     public let device: String
     public let udid: String
     public let port: Int
     public let token: String
-    /// True when this command had to replace a runner that had stopped working.
     public let restarted: Bool
 
     public var endpoint: RunnerEndpoint {
         RunnerEndpoint(port: port, token: token)
-    }
-}
-
-extension DeviceProvisioner {
-    /// The clone a `ui` command drives, booted and leased, and the worktree's Xcode. It is cloned first and its
-    /// platform checked, so a watch or TV device is rejected without being booted.
-    func uiClone(_ name: String,
-                 in ctx: inout WorktreeContext) async throws -> (device: ProvisionedDevice, xcode: XcodeInstall) {
-        let device = try await ensure(name, in: &ctx)
-        try UIPlatform.require(device, name: name)
-        _ = try await simctl(for: ctx).boot(udid: device.udid)
-        await leased(name, device, in: ctx)
-        return (device, try await ensureXcode(&ctx))
     }
 }
 
@@ -67,7 +53,7 @@ public struct RunnerSupervisor: Sendable {
 
     /// A healthy runner for the device: the one already running, or a new one. `restart` replaces it regardless.
     public func session(device requested: String?, in ctx: inout WorktreeContext,
-                        restart: Bool = false) async throws -> RunnerSession {
+                        restart: Bool = false) async throws -> RunnerHandle {
         let name = try provisioner.deviceName(requested, config: ctx.config)
         // The clone as it is before this command touches it decides how long the start may take.
         let catalog = try? await provisioner.simctl(for: ctx).catalog()
@@ -96,7 +82,7 @@ public struct RunnerSupervisor: Sendable {
     }
 
     /// Runs under the device's lock: attach to the recorded runner if it is usable, else replace it.
-    func attachOrStart(_ target: Target, xcode: XcodeInstall, restart: Bool) async throws -> RunnerSession {
+    func attachOrStart(_ target: Target, xcode: XcodeInstall, restart: Bool) async throws -> RunnerHandle {
         let file = target.paths.runnerFile(device: target.name)
         var restarts: [Date] = []
         var replacing = false
@@ -106,7 +92,7 @@ public struct RunnerSupervisor: Sendable {
                                   message: "the \(target.name) UI runner keeps stopping and was given up on")
             }
             if !restart, await healthy(record, udid: target.udid, key: target.key), let port = record.port {
-                return RunnerSession(device: target.name, udid: target.udid, port: port, token: record.token,
+                return RunnerHandle(device: target.name, udid: target.udid, port: port, token: record.token,
                                      restarted: false)
             }
             // A runner was here and can't be used: this start replaces it.
@@ -118,7 +104,7 @@ public struct RunnerSupervisor: Sendable {
         guard let port = record.port else {
             throw XcdError(.internalError, "the \(target.name) UI runner started without a port")
         }
-        return RunnerSession(device: target.name, udid: target.udid, port: port, token: record.token,
+        return RunnerHandle(device: target.name, udid: target.udid, port: port, token: record.token,
                              restarted: replacing)
     }
 

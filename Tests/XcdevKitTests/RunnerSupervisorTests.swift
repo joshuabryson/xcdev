@@ -229,7 +229,7 @@ import XcdevTestSupport
         var booted = ctx
         _ = try await worktree.provisioner.boot("iphone", in: &booted)             // both tasks see the same clone
         let state = booted
-        @Sendable func one() async throws -> RunnerSession {
+        @Sendable func one() async throws -> RunnerHandle {
             var copy = state
             return try await supervisor.session(device: nil, in: &copy)
         }

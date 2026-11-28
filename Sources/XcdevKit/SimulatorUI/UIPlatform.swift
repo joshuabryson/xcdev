@@ -24,3 +24,16 @@ enum UIPlatform {
         }
     }
 }
+
+extension DeviceProvisioner {
+    /// The clone a `ui` command drives, booted and leased, and the worktree's Xcode. It is cloned first and its
+    /// platform checked, so a watch or TV device is rejected without being booted.
+    func uiClone(_ name: String,
+                 in ctx: inout WorktreeContext) async throws -> (device: ProvisionedDevice, xcode: XcodeInstall) {
+        let device = try await ensure(name, in: &ctx)
+        try UIPlatform.require(device, name: name)
+        _ = try await simctl(for: ctx).boot(udid: device.udid)
+        await leased(name, device, in: ctx)
+        return (device, try await ensureXcode(&ctx))
+    }
+}

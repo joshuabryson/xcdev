@@ -28,6 +28,14 @@ public struct UIOptions: Sendable {
     var effectiveTimeout: Duration { min(max(timeout, .zero), .seconds(120)) }
 }
 
+/// What a `ui` command reports of the device it drove.
+public struct RunnerSession: Sendable, Equatable {
+    public let device: String
+    public let udid: String
+    /// True when this command had to replace a driver that had stopped working.
+    public let restarted: Bool
+}
+
 /// One request to the engine: where it goes, what it says, and whether a lost answer allows sending it again.
 struct RunnerExchange<Request: Encodable> {
     let path: String
@@ -41,7 +49,9 @@ struct RunnerExchange<Request: Encodable> {
 
 /// `xcd ui tree`, `tap`, `wait`, and `stop`. The other actions are in UIActions.swift.
 public struct UIService: Sendable {
-    public let supervisor: RunnerSupervisor
+    public let provisioner: DeviceProvisioner
+    /// The pause between a failed read and the next; the tests make it instant.
+    let sleep: @Sendable (Duration) async throws -> Void
     /// Finds the crash report of an app that an action ended.
     public let crashes: CrashReportLocator
     let now: @Sendable () -> Date
@@ -54,7 +64,7 @@ public struct UIService: Sendable {
     /// Whether the Mac's screen is locked, which makes every window read meaningless.
     let screenLocked: @Sendable () -> Bool
     /// Starts, finds, and restarts the clones' idb companions. `Services` gives its own; without it, one over the
-    /// supervisor's launcher, runner, and folders.
+    /// launcher, runner, and folders.
     var companions: CompanionSupervisor
     /// Makes the client one simulator request speaks to its companion through.
     var makeCalls: @Sendable (CompanionRecord) -> any CompanionCalls = { CompanionConnection(socket: $0.socket) }
@@ -64,23 +74,25 @@ public struct UIService: Sendable {
     /// companion's record names still runs.
     var driverSystem = DriverSystem()
 
-    public init(supervisor: RunnerSupervisor,
+    public init(provisioner: DeviceProvisioner, detached: any DetachedProcessLaunching,
                 crashes: CrashReportLocator = CrashReportLocator(), now: @escaping @Sendable () -> Date = { Date() },
+                sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
                 accessibility: @escaping @Sendable () -> any AccessibilityAPI = { SystemAccessibility() },
                 hostApp: @escaping @Sendable () -> String = { MacHostApp.live() },
                 running: @escaping @Sendable (String) -> [Int32] = {
                     NSRunningApplication.runningApplications(withBundleIdentifier: $0).map(\.processIdentifier)
                 },
                 screenLocked: @escaping @Sendable () -> Bool = { MacScreenLock.isLocked() }) {
-        self.supervisor = supervisor
+        self.provisioner = provisioner
+        self.sleep = sleep
         self.crashes = crashes
         self.now = now
         self.accessibility = accessibility
         self.hostApp = hostApp
         self.running = running
         self.screenLocked = screenLocked
-        companions = CompanionSupervisor(detached: supervisor.detached, runner: supervisor.provisioner.runner,
-                                         globalPaths: supervisor.globalPaths,
+        companions = CompanionSupervisor(detached: detached, runner: provisioner.runner,
+                                         globalPaths: provisioner.globalPaths,
                                          environment: ProcessInfo.processInfo.environment)
     }
 
@@ -120,18 +132,16 @@ public struct UIService: Sendable {
     }
 
     /// Stops what drives the device's clone: its idb companion, any sim agent or UI runner an earlier xcd left, and
-    /// forgets the refs. It never makes or boots a clone: with none, only the refs are forgotten. With `rebuild`, also
-    /// discards any UI runner build an earlier xcd left for this Xcode; idb's companion needs none.
-    public func stop(device: String?, rebuild: Bool, in ctx: inout WorktreeContext) async throws -> UIStopReport {
-        let name = try supervisor.provisioner.deviceName(device, config: ctx.config)
+    /// forgets the refs. It never makes or boots a clone: with none, only the refs are forgotten.
+    public func stop(device: String?, in ctx: inout WorktreeContext) async throws -> UIStopReport {
+        let name = try provisioner.deviceName(device, config: ctx.config)
         if ctx.config.allDevices[name]?.isMac == true {
             let file = MacRefStore.file(ctx.paths, device: name)
             let had = Disk.exists(file)
             MacRefStore.forget(file)
             let refs = had ? "forgot the refs of \(name)" : "no refs to forget for \(name)"
-            let lines = [refs + "; there is no runner to stop on a Mac"]
-                + (rebuild ? [UIStopReport.macRebuildNote] : [])
-            return UIStopReport(device: name, stopped: lines, rebuild: rebuild, worktree: ctx.state.name)
+            return UIStopReport(device: name, stopped: [refs + "; there is no runner to stop on a Mac"],
+                                worktree: ctx.state.name)
         }
         let refFile = SimulatorRefStore.file(ctx.paths, device: name)
         var stopped: [String] = []
@@ -148,8 +158,7 @@ public struct UIService: Sendable {
         } else {
             stopped = ["nothing was running for \(name)", forgetRefs(refFile, of: name)]
         }
-        if rebuild { try await supervisor.builder.discard(xcode: try await supervisor.provisioner.ensureXcode(&ctx)) }
-        return UIStopReport(device: name, stopped: stopped, rebuild: rebuild, worktree: ctx.state.name)
+        return UIStopReport(device: name, stopped: stopped, worktree: ctx.state.name)
     }
 
     /// What stopping the clone's companion, and the sim agents and UI runners an older xcd left, did; one line when
@@ -193,7 +202,7 @@ public struct UIService: Sendable {
     func bundleId(_ options: UIOptions, in ctx: WorktreeContext) throws -> String? {
         if options.system { return nil }
         if let bundle = options.bundle { return bundle }
-        let name = try supervisor.provisioner.deviceName(options.device, config: ctx.config)
+        let name = try provisioner.deviceName(options.device, config: ctx.config)
         guard let id = try RunService.productIfBuilt(for: name, in: ctx)?.bundleId else {
             // A Mac has no Home Screen to fall back on.
             if ctx.config.allDevices[name]?.isMac == true { throw MacAppLookup.notBuilt(name) }
@@ -224,7 +233,7 @@ extension UIService {
     /// windows read as garbage, granted or not), then a missing grant; only then is the app's process looked for.
     func macSession(_ options: UIOptions, screenRecording: Bool = false,
                     in ctx: WorktreeContext) async throws -> MacUISession? {
-        let name = try supervisor.provisioner.deviceName(options.device, config: ctx.config)
+        let name = try provisioner.deviceName(options.device, config: ctx.config)
         guard ctx.config.allDevices[name]?.isMac == true else { return nil }
         if options.system {
             throw XcdError(.platformUnsupported, "a Mac has no Home Screen to drive: --system is for Springboard, and "
@@ -242,7 +251,7 @@ extension UIService {
     /// path.
     func macPid(_ options: UIOptions, device: String, in ctx: WorktreeContext) async throws -> Int32 {
         guard let bundle = options.bundle else {
-            return try await MacAppLookup.runningPid(device: device, runner: supervisor.provisioner.runner, in: ctx)
+            return try await MacAppLookup.runningPid(device: device, runner: provisioner.runner, in: ctx)
         }
         let running = self.running(bundle)
         guard running.count == 1, let pid = running.first else {
@@ -265,7 +274,7 @@ extension UIService {
 
     /// Whether `device` (or the default device) is a Mac; false for a name .xcdev.yml does not have.
     func isMac(_ device: String?, in ctx: WorktreeContext) -> Bool {
-        guard let name = try? supervisor.provisioner.deviceName(device, config: ctx.config) else { return false }
+        guard let name = try? provisioner.deviceName(device, config: ctx.config) else { return false }
         return ctx.config.allDevices[name]?.isMac == true
     }
 }

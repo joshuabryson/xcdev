@@ -98,7 +98,7 @@ public struct Services: Sendable {
         CompanionSupervisor(detached: detached, runner: runner, globalPaths: globalPaths, environment: environment)
     }
     public var ui: UIService {
-        var service = UIService(supervisor: runners)
+        var service = UIService(provisioner: provisioner, detached: detached)
         service.companions = companions
         return service
     }

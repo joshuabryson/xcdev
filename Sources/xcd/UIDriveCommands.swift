@@ -129,14 +129,13 @@ extension UICommand {
         static let configuration = CommandConfiguration(
             abstract: "Stop this clone's idb companion, which starts again on the next ui command, and forget the "
                 + "refs; on a Mac, forget the refs.")
-        @Flag(help: "Also discard any old UI runner build; idb's companion needs none.") var rebuild = false
         @OptionGroup var target: SimCommand.DeviceOption
         @OptionGroup var options: GlobalOptions
 
         func run() async throws {
             try await Emit.run("ui stop", options) { services in
                 var ctx = try await services.open(worktree: options.worktree)
-                return try await services.ui.stop(device: target.device, rebuild: rebuild, in: &ctx)
+                return try await services.ui.stop(device: target.device, in: &ctx)
             }
         }
     }

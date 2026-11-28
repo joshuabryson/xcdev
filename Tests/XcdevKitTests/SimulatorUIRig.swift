@@ -154,11 +154,7 @@ final class SimulatorUIRig {
         })
         let paths = GlobalPaths(base: worktree.root + "/home")
         let provisioner = DeviceProvisioner(runner: worktree.runner, globalPaths: paths)
-        let supervisor = RunnerSupervisor(provisioner: provisioner,
-                                          builder: RunnerBuilder(runner: worktree.runner, globalPaths: paths),
-                                          detached: detached, client: RunnerClient(transport: FakeRunnerTransport()),
-                                          globalPaths: paths, sleep: Instant.sleep)
-        var service = UIService(supervisor: supervisor)
+        var service = UIService(provisioner: provisioner, detached: detached, sleep: Instant.sleep)
         let socketFolder = "/tmp/xcu-\(UUID().uuidString.prefix(8))/"   // short: a socket path has 103 bytes
         service.companions = CompanionSupervisor(
             detached: detached, runner: worktree.runner, globalPaths: paths,

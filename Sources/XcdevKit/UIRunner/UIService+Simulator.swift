@@ -31,11 +31,11 @@ extension UIService {
     /// The clone the device names. A recorded companion still running for it proves the clone is booted, so simctl
     /// is not asked; otherwise the clone is made, booted, and leased.
     func companionTarget(device: String?, in ctx: inout WorktreeContext) async throws -> CompanionTarget {
-        let name = try supervisor.provisioner.deviceName(device, config: ctx.config)
+        let name = try provisioner.deviceName(device, config: ctx.config)
         if let udid = ctx.state.devices[name]?.udid, companions.live(udid: udid) != nil {
             return CompanionTarget(udid: udid, device: name, paths: ctx.paths, developerDir: ctx.xcode?.developerDir)
         }
-        let (device, xcode) = try await supervisor.provisioner.uiClone(name, in: &ctx)
+        let (device, xcode) = try await provisioner.uiClone(name, in: &ctx)
         return CompanionTarget(udid: device.udid, device: name, paths: ctx.paths, developerDir: xcode.developerDir)
     }
 

@@ -196,24 +196,4 @@ import XcdevTestSupport
         #expect(error?.message == "could not read the screen: read: the accessibility service is busy")
         #expect(error?.message.contains("RunnerFailure(") == false)
     }
-
-    /// `ui stop` still stops a UI runner an earlier xcd left, found by the arguments it was started with, and
-    /// `--rebuild` discards its build.
-    @Test func stopWithRebuildDiscardsTheBuildAfterStopping() async throws {
-        let runners = RunnerSupervisorTests()
-        defer { runners.worktree.remove() }
-        let detached = FakeDetachedProcesses(onStart: RunnerSupervisorTests.writesReady)
-        let (supervisor, opened) = try runners.setup(detached: detached)
-        var ctx = opened
-        let service = UIService(supervisor: supervisor)
-        _ = try await supervisor.session(device: nil, in: &ctx)
-        let pid = try #require(detached.starts.first?.identity.pid)
-        runners.worktree.runner.stub(["ps"], stdout: CompanionLeftoverRunnerTests.listing(pid))
-        let report = try await service.stop(device: nil, rebuild: true, in: &ctx)
-        #expect(report.text == "stopped a leftover UI runner\nremoved the leftover UI runner record\n"
-                + "no refs to forget for iphone\ndiscarded any old UI runner build; idb's companion needs none")
-        #expect(detached.stops == [.init(pid: pid, signal: SIGTERM)])
-        let xcode = try await service.supervisor.provisioner.ensureXcode(&ctx)
-        #expect(!FileManager.default.fileExists(atPath: service.supervisor.builder.directory(for: xcode)))
-    }
 }

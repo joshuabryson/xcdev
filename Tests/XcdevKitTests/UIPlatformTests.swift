@@ -74,4 +74,11 @@ import XcdevTestSupport
                     "\(arguments): \(output)")
         }
     }
+
+    @Test func uiStopTakesNoRebuild() throws {
+        let run = try Self.start(["ui", "stop", "--rebuild"])
+        let output = String(decoding: run.output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        run.process.waitUntilExit()
+        #expect(run.process.terminationStatus != 0 && output.contains("Unknown option '--rebuild'"), "\(output)")
+    }
 }

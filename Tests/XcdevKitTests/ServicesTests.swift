@@ -70,7 +70,7 @@ import XcdevTestSupport
                                 runnerTransport: transport)
         #expect(services.runners.detached as? FakeDetachedProcesses === detached)
         #expect(services.runners.client.transport as? FakeRunnerTransport === transport)
-        #expect(services.ui.supervisor.client.transport as? FakeRunnerTransport === transport)
+        #expect(services.ui.provisioner.globalPaths == GlobalPaths(base: "/h"))
         #expect(services.runnerBuilder.globalPaths == GlobalPaths(base: "/h"))
         // The companions are started as this xcd's other detached processes are, and found on its PATH.
         let companions = services.ui.companions

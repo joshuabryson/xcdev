@@ -78,7 +78,7 @@ import XcdevTestSupport
         defer { ui.remove() }
         ui.worktree.runner.stub(["ps"], stdout: Self.listing(905))
         ui.detached.adopt(ProcessIdentity(pid: 905, startTime: 5, arguments: own(try ui.udid())))
-        let report = try await ui.service.stop(device: nil, rebuild: false, in: &ui.ctx)
+        let report = try await ui.service.stop(device: nil, in: &ui.ctx)
         #expect(report.stopped == ["stopped idb's companion", "forgot the refs of iphone"])
         #expect(!ui.detached.stops.contains { $0.pid == 905 } && ui.detached.inspector.identity(of: 905) != nil)
     }
