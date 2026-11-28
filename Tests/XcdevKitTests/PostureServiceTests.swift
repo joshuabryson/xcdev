@@ -17,28 +17,8 @@ import XcdevTestSupport
     """
     let uiOptions = UIOptions(device: nil, bundle: nil, system: false, role: nil, index: nil, timeout: .seconds(2))
 
-    /// A catalog with the Duo and a phone on one runtime the fake Xcode's SDK supports (iOS 27.0).
-    static let catalogJSON = """
-    {
-      "devicetypes" : [
-        { "name" : "iPhone 18 Pro", \
-    "identifier" : "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro", "productFamily" : "iPhone" },
-        { "name" : "iPhone Duo", \
-    "identifier" : "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo", "productFamily" : "iPhone" }
-      ],
-      "runtimes" : [
-        { "name" : "iOS 27.0", "identifier" : "com.apple.CoreSimulator.SimRuntime.iOS-27-0", \
-    "version" : "27.0", "platform" : "iOS",
-          "isAvailable" : true, "buildversion" : "25A5295e",
-          "supportedDeviceTypes" : [
-            { "identifier" : "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro", \
-    "name" : "iPhone 18 Pro", "productFamily" : "iPhone" },
-            { "identifier" : "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo", \
-    "name" : "iPhone Duo", "productFamily" : "iPhone" } ] }
-      ],
-      "devices" : { "com.apple.CoreSimulator.SimRuntime.iOS-27-0" : [] }
-    }
-    """
+    /// The rig's catalog with the Duo and a phone.
+    static let catalogJSON = SimulatorUIRig.duoCatalog
 
     /// An override whose constraints the fake Xcode (27.0) and runtime (27.0) meet, so a recipe is found.
     static let overrideJSON = """

@@ -66,6 +66,9 @@ public struct FoldOptions: Sendable, Equatable {
         self.device = device
     }
 
+    /// The hinge angle asked for: `--angle`, else the posture's; nil when the command only reports.
+    public var requestedDegrees: Double? { degrees ?? posture?.degrees }
+
     /// Nil when the command only reports.
     public var request: PostureRequest? {
         if let degrees { return .hinge(degrees: degrees) }

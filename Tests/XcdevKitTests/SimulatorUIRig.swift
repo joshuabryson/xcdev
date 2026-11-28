@@ -101,6 +101,29 @@ final class SimulatorUIRig {
     static let started = Date(timeIntervalSince1970: 1_791_100_000)
     static let options = UIOptions(device: nil, bundle: nil, system: false, role: nil, index: nil, timeout: .seconds(2))
 
+    /// A catalog with the Duo and a phone on one runtime the fake Xcode's SDK supports (iOS 27.0).
+    static let duoCatalog = """
+    {
+      "devicetypes" : [
+        { "name" : "iPhone 18 Pro", \
+    "identifier" : "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro", "productFamily" : "iPhone" },
+        { "name" : "iPhone Duo", \
+    "identifier" : "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo", "productFamily" : "iPhone" }
+      ],
+      "runtimes" : [
+        { "name" : "iOS 27.0", "identifier" : "com.apple.CoreSimulator.SimRuntime.iOS-27-0", \
+    "version" : "27.0", "platform" : "iOS",
+          "isAvailable" : true, "buildversion" : "25A5295e",
+          "supportedDeviceTypes" : [
+            { "identifier" : "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro", \
+    "name" : "iPhone 18 Pro", "productFamily" : "iPhone" },
+            { "identifier" : "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo", \
+    "name" : "iPhone Duo", "productFamily" : "iPhone" } ] }
+      ],
+      "devices" : { "com.apple.CoreSimulator.SimRuntime.iOS-27-0" : [] }
+    }
+    """
+
     let worktree: FakeWorktree
     let detached: FakeDetachedProcesses
     /// The record each request's client was made for, in order.

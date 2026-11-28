@@ -17,7 +17,7 @@ struct UICommand: AsyncParsableCommand {
         which run hidden; there, a point target, a long-press, a drag, a hardware button, rotation, and --system are \
         refused, and shortcuts go through ui menu. \
         No `ui` command takes focus on the Mac or opens a window; on a foldable, `xcd sim fold` goes \
-        through the simulator's pose pipeline and opens nothing. `xcd sim open` shows the simulator when a person \
+        through idb's companion too and opens nothing. `xcd sim open` shows the simulator when a person \
         wants to watch. `xcd guide ui` has the whole loop.
 
         Captures go to ui.media.dir (default .xcdev-media/<worktree>/<branch> in the main checkout); each prints its \

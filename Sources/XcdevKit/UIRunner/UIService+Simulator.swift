@@ -24,10 +24,14 @@ extension UIService {
         return answer
     }
 
+    func companionTarget(_ options: UIOptions, in ctx: inout WorktreeContext) async throws -> CompanionTarget {
+        try await companionTarget(device: options.device, in: &ctx)
+    }
+
     /// The clone the device names. A recorded companion still running for it proves the clone is booted, so simctl
     /// is not asked; otherwise the clone is made, booted, and leased.
-    func companionTarget(_ options: UIOptions, in ctx: inout WorktreeContext) async throws -> CompanionTarget {
-        let name = try supervisor.provisioner.deviceName(options.device, config: ctx.config)
+    func companionTarget(device: String?, in ctx: inout WorktreeContext) async throws -> CompanionTarget {
+        let name = try supervisor.provisioner.deviceName(device, config: ctx.config)
         if let udid = ctx.state.devices[name]?.udid, companions.live(udid: udid) != nil {
             return CompanionTarget(udid: udid, device: name, paths: ctx.paths, developerDir: ctx.xcode?.developerDir)
         }
@@ -124,7 +128,8 @@ extension UIService {
         }
     }
 
-    private func companionLog(_ target: CompanionTarget) -> String {
+    /// The details line that names the clone's companion log.
+    func companionLog(_ target: CompanionTarget) -> String {
         "log: " + DeviceFiles(udid: target.udid, globalPaths: companions.globalPaths).companionLog
     }
 }
