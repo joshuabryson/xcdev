@@ -30,9 +30,9 @@ extension DeviceProvisioner {
     /// platform checked, so a watch or TV device is rejected without being booted.
     func uiClone(_ name: String,
                  in ctx: inout WorktreeContext) async throws -> (device: ProvisionedDevice, xcode: XcodeInstall) {
-        let device = try await ensure(name, in: &ctx)
+        let (device, shutDown) = try await provision(name, in: &ctx)
         try UIPlatform.require(device, name: name)
-        _ = try await simctl(for: ctx).boot(udid: device.udid)
+        _ = try await bootClone(device, shutDown: shutDown, in: ctx)
         await leased(name, device, in: ctx)
         return (device, try await ensureXcode(&ctx))
     }

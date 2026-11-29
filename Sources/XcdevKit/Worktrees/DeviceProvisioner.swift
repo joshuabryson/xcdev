@@ -5,14 +5,17 @@ public struct DeviceProvisioner: Sendable {
     public let sdks: SDKStore
     /// Begins the idle session of each clone this provisioner boots. Nil leases nothing.
     public let sessions: IdleSessions?
+    /// The device set's folder, where a clone's settings are written before xcd boots it.
+    public let devicesDirectory: String
 
     public init(runner: any ProcessRunning, globalPaths: GlobalPaths, discovery: XcodeDiscovery? = nil,
-                sessions: IdleSessions? = nil) {
+                sessions: IdleSessions? = nil, devicesDirectory: String = SimctlClient.defaultDevicesDirectory) {
         self.runner = runner
         self.globalPaths = globalPaths
         self.discovery = discovery ?? XcodeDiscovery(runner: runner)
         self.sdks = SDKStore(runner: runner, cacheDirectory: globalPaths.cacheDirectory)
         self.sessions = sessions
+        self.devicesDirectory = devicesDirectory
     }
 
     /// `--device` value, else `defaultDevice`, else the only configured device.
@@ -53,7 +56,7 @@ public struct DeviceProvisioner: Sendable {
     }
 
     public func simctl(for ctx: WorktreeContext) -> SimctlClient {
-        SimctlClient(runner: runner, developerDir: ctx.xcode?.developerDir)
+        SimctlClient(runner: runner, developerDir: ctx.xcode?.developerDir, devicesDirectory: devicesDirectory)
     }
 
     /// The simulator device `name`, or `device_unknown`, or `platform_unsupported` for a Mac.
@@ -70,17 +73,23 @@ public struct DeviceProvisioner: Sendable {
 
     /// This worktree's clone for `name`, cloning (and pairing) it on first use or if it was deleted.
     public func ensure(_ name: String, in ctx: inout WorktreeContext) async throws -> ProvisionedDevice {
+        try await provision(name, in: &ctx).device
+    }
+
+    /// `ensure`, and whether the clone was shut down when the catalog was read; a clone just made always is.
+    func provision(_ name: String,
+                   in ctx: inout WorktreeContext) async throws -> (device: ProvisionedDevice, shutDown: Bool) {
         let spec = try simulatorSpec(name, config: ctx.config)
         let xcode = try await ensureXcode(&ctx)
         let simctl = simctl(for: ctx)
         let catalog = try await simctl.catalog()
         let compatibility = RuntimeCompatibility(xcode: xcode, sdks: try await sdks.sdks(for: xcode))
-        if let existing = ctx.state.devices[name], catalog.device(udid: existing.udid)?.isAvailable == true {
+        if let existing = ctx.state.devices[name], let found = catalog.device(udid: existing.udid), found.isAvailable {
             if let runtime = catalog.runtimes.first(where: { $0.identifier == existing.runtimeIdentifier }) {
                 let deviceType = catalog.deviceTypes.first { $0.identifier == existing.deviceTypeIdentifier }
                 try compatibility.check(runtime, device: name, installed: catalog.runtimes, deviceType: deviceType)
             }
-            return try await pairIfNeeded(name, spec: spec, in: &ctx)
+            return (try await pairIfNeeded(name, spec: spec, in: &ctx), found.state == "Shutdown")
         }
 
         var effective = spec
@@ -89,7 +98,7 @@ public struct DeviceProvisioner: Sendable {
                                                   compatibility: compatibility)
         try await clone(resolved, as: name, simctl: simctl, in: &ctx)
 
-        return try await pairIfNeeded(name, spec: spec, in: &ctx)
+        return (try await pairIfNeeded(name, spec: spec, in: &ctx), true)
     }
 
     /// Clones the template for `resolved` as this worktree's `name`, and records the clone in worktree.json.
@@ -131,10 +140,31 @@ public struct DeviceProvisioner: Sendable {
 
     public func boot(_ name: String,
                      in ctx: inout WorktreeContext) async throws -> (device: ProvisionedDevice, retries: Int) {
-        let device = try await ensure(name, in: &ctx)
-        let retries = try await simctl(for: ctx).boot(udid: device.udid)
+        let (device, shutDown) = try await provision(name, in: &ctx)
+        let retries = try await bootClone(device, shutDown: shutDown, in: ctx)
         await leased(name, device, in: ctx)
         return (device, retries)
+    }
+
+    /// Boots one of this worktree's clones as `provision` found it. One that is shut down first has its typing
+    /// corrections turned off (R15), so `ui type` enters exactly its text; a booted one reads its settings at its next
+    /// boot. A failed write never stops the boot; it becomes a note, since the clone then types with corrections.
+    func bootClone(_ device: ProvisionedDevice, shutDown: Bool, in ctx: WorktreeContext) async throws -> Int {
+        let simctl = simctl(for: ctx)
+        if shutDown {
+            do {
+                try await simctl.turnOffTypingCorrections(udid: device.udid)
+            } catch {
+                Notes.current?.add(Self.typingCorrectionsLeftOn(error))
+            }
+        }
+        return try await simctl.boot(udid: device.udid)
+    }
+
+    /// The note for a clone whose typing corrections could not be turned off.
+    static func typingCorrectionsLeftOn(_ error: any Error) -> String {
+        "typing corrections left on: \((error as? XcdError)?.message ?? "\(error)"); "
+            + "`ui type` text may be autocorrected or capitalized on this clone"
     }
 
     /// After a boot, or before `xcd test`'s xcodebuild boots the clone: begins or keeps the clone's idle session. A

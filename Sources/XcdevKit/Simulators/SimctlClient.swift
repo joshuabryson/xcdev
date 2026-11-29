@@ -3,12 +3,18 @@ import Foundation
 public struct SimctlClient: Sendable {
     public let runner: any ProcessRunning
     public let developerDir: String?
+    /// The device set's folder, which holds each device's folder by its udid.
+    public let devicesDirectory: String
     let sleep: @Sendable (Duration) async throws -> Void
 
-    public init(runner: any ProcessRunning, developerDir: String?,
+    /// Where simctl keeps its devices when no other set is named, as xcd never does.
+    public static let defaultDevicesDirectory = NSHomeDirectory() + "/Library/Developer/CoreSimulator/Devices"
+
+    public init(runner: any ProcessRunning, developerDir: String?, devicesDirectory: String = defaultDevicesDirectory,
                 sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.runner = runner
         self.developerDir = developerDir
+        self.devicesDirectory = devicesDirectory
         self.sleep = sleep
     }
 

@@ -120,6 +120,88 @@ import XcdevTestSupport
         #expect(fake.commandLines == [Self.accessibilityRead] + Self.accessibilityWrites)
     }
 
+    // MARK: Typing corrections (R15)
+
+    static let typingKeys = ["KeyboardAutocorrection", "KeyboardAutocapitalization"]
+
+    /// The keyboard's settings file in the folder of device `udid` under `devices`, written from `settings` when
+    /// given; a clone that has never booted has the folder and no file.
+    static func keyboardFile(_ devices: String, udid: String = "U1", settings: [String: Any]? = nil) throws -> URL {
+        let folder = devices + "/" + udid + "/data/Library/Preferences"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let file = URL(fileURLWithPath: folder + "/com.apple.keyboard.preferences.plist")
+        if let settings {
+            try PropertyListSerialization.data(fromPropertyList: settings, format: .binary, options: 0).write(to: file)
+        }
+        return file
+    }
+
+    static func settings(in file: URL) throws -> [String: Any] {
+        try PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: nil) as? [String: Any] ?? [:]
+    }
+
+    static func temporaryDevices() -> String {
+        FileManager.default.temporaryDirectory.appendingPathComponent("xcd-devices-\(UUID().uuidString)").path
+    }
+
+    /// Both switches are written off in the keyboard's own domain, where Settings keeps them on iOS 27.2, whatever the
+    /// file held before. It is written in the device's folder before a boot, so no process runs.
+    @Test(arguments: [
+        nil, ["KeyboardAutocorrection": true, "KeyboardAutocapitalization": true], ["KeyboardAutocorrection": false],
+    ] as [[String: Bool]?])
+    func turningOffTypingCorrectionsWritesBothSwitchesOff(before: [String: Bool]?) async throws {
+        let devices = Self.temporaryDevices()
+        defer { try? FileManager.default.removeItem(atPath: devices) }
+        let file = try Self.keyboardFile(devices, settings: before)
+        let client = SimctlClient(runner: fake, developerDir: nil, devicesDirectory: devices, sleep: noSleep)
+        try await client.turnOffTypingCorrections(udid: "U1")
+        let after = try Self.settings(in: file)
+        #expect(Self.typingKeys.allSatisfy { after[$0] as? Bool == false }, "the keyboard's settings read \(after)")
+        #expect(fake.calls.isEmpty, "a process ran: \(fake.commandLines)")
+    }
+
+    @Test func turningOffTypingCorrectionsKeepsTheDomainsOtherKeys() async throws {
+        let devices = Self.temporaryDevices()
+        defer { try? FileManager.default.removeItem(atPath: devices) }
+        let others: [String: Any] = [
+            "KeyboardsCurrentAndNext": ["en_US@sw=QWERTY;hw=Automatic", "emoji@sw=Emoji"],
+            "DictationLanguagesEnabled": ["en_US": true], "IsMixmojiSuggestionsEnabled": false,
+            "KeyboardPrediction": true, "KeyboardAutocorrection_changedAt": Date(timeIntervalSince1970: 1_800_000_000),
+        ]
+        let file = try Self.keyboardFile(devices, settings: others.merging(["KeyboardAutocorrection": true]) { $1 })
+        let client = SimctlClient(runner: fake, developerDir: nil, devicesDirectory: devices, sleep: noSleep)
+        try await client.turnOffTypingCorrections(udid: "U1")
+        let after = try Self.settings(in: file)
+        let kept = after.filter { !Self.typingKeys.contains($0.key) }
+        #expect(NSDictionary(dictionary: kept).isEqual(to: others), "the other keys were \(others), now \(kept)")
+        #expect(Self.typingKeys.allSatisfy { after[$0] as? Bool == false }, "the keyboard's settings read \(after)")
+    }
+
+    /// The file is read first: once both switches are off, a call leaves it as it is (a write would replace it).
+    @Test func aSecondTurnOffWritesNothing() async throws {
+        let devices = Self.temporaryDevices()
+        defer { try? FileManager.default.removeItem(atPath: devices) }
+        let file = try Self.keyboardFile(devices)
+        let client = SimctlClient(runner: fake, developerDir: nil, devicesDirectory: devices, sleep: noSleep)
+        try await client.turnOffTypingCorrections(udid: "U1")
+        let first = try FileManager.default.attributesOfItem(atPath: file.path)
+        try await client.turnOffTypingCorrections(udid: "U1")
+        let second = try FileManager.default.attributesOfItem(atPath: file.path)
+        #expect(first[.systemFileNumber] as? Int == second[.systemFileNumber] as? Int
+                    && first[.modificationDate] as? Date == second[.modificationDate] as? Date,
+                "the second call replaced the file")
+        #expect(fake.calls.isEmpty, "a process ran: \(fake.commandLines)")
+    }
+
+    /// A device with no folder in the device set is not one this Mac's simulators have: nothing is made for it.
+    @Test func aDeviceWithoutAFolderIsLeftAlone() async throws {
+        let devices = Self.temporaryDevices()
+        defer { try? FileManager.default.removeItem(atPath: devices) }
+        let client = SimctlClient(runner: fake, developerDir: nil, devicesDirectory: devices, sleep: noSleep)
+        try await client.turnOffTypingCorrections(udid: "U1")
+        #expect(!FileManager.default.fileExists(atPath: devices), "a folder was made for a device that has none")
+    }
+
     @Test func cloneFailureIsCloneFailed() async throws {
         fake.stub(["xcrun", "simctl", "clone"], exitCode: 1, stderr: "Failed to clone")
         let client = SimctlClient(runner: fake, developerDir: nil, sleep: noSleep)

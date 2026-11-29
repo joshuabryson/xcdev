@@ -26,7 +26,7 @@ import XcdevTestSupport
     }
 
     var provisioner: DeviceProvisioner {
-        DeviceProvisioner(runner: fake, globalPaths: GlobalPaths(base: dir + "/home"))
+        DeviceProvisioner(runner: fake, globalPaths: GlobalPaths(base: dir + "/home"), devicesDirectory: dir + "/sims")
     }
 
     @Test func deviceNameDefaultsAndValidates() throws {

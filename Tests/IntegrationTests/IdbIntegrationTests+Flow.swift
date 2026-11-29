@@ -22,8 +22,8 @@ extension IdbIntegrationTests {
 
             try await showTab("Controls", waitFor: "id:nameField", project)
             try await xcdOK(["ui", "tap", "id:nameField"], project)
-            // An empty field starts the keyboard shifted, so its letter keys are capitals.
-            let keyboard = try await xcd(["ui", "wait", "label:Q", "--timeout", "10s"], project)
+            // xcd's clones type without auto-capitalization (R15), so an empty field's letter keys are lower case.
+            let keyboard = try await xcd(["ui", "wait", "label:q", "--timeout", "10s"], project)
             try #require(keyboard.ok, "no software keyboard came up for the name field: \(keyboard.said)")
             let text = "Hello, World! 123"
             let typed = try await xcdOK(["ui", "type", "--tree", text], project).report()
