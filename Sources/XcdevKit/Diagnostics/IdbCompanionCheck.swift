@@ -65,9 +65,11 @@ public struct IdbCompanionCheck: DoctorCheck {
     /// records belong to companions that have exited. Nil when `idb_companion` is not installed, which `detect`
     /// reports.
     public func summary(_ env: DoctorEnvironment) -> String? {
-        guard let companions = env.companions,
-              let path = CompanionRecord.executable(environment: companions.environment,
-                                                    exists: companions.isExecutable) else { return nil }
+        guard let companions = env.companions else { return nil }
+        guard let path = CompanionRecord.executable(environment: companions.environment,
+                                                    exists: companions.isExecutable) else {
+            return Self.needsIdb(env) ? nil : Self.notNeededNote
+        }
         let found = records(companions, env)
         let exited = found.filter { !companions.isCompanion($0.record, udid: $0.udid) }.count
         return Self.summaryLine(path: path,
@@ -81,7 +83,7 @@ public struct IdbCompanionCheck: DoctorCheck {
 
     public func detect(_ env: DoctorEnvironment) async -> [DoctorProblem] {
         guard let companions = env.companions else { return [] }
-        var problems = missing(companions)
+        var problems = missing(companions, env)
         let found = records(companions, env)
         for (udid, record) in found {
             if !companions.isCompanion(record, udid: udid) {
@@ -113,9 +115,30 @@ public struct IdbCompanionCheck: DoctorCheck {
         return problems
     }
 
-    private func missing(_ companions: CompanionSupervisor) -> [DoctorProblem] {
+    /// What the row says when the companion is not installed and nothing here needs it.
+    static let notNeededNote = "idb_companion is not installed; only `xcd ui` on iPhone and iPad simulators needs it"
+
+    /// Whether the project doctor runs in has an iPhone or iPad simulator device, the only devices `xcd ui` drives
+    /// through the companion. A device's type is looked up in the catalog the way `DeviceResolver` does, and its
+    /// product family decides; a type the catalog does not list (or no catalog) counts when its name begins
+    /// "iPhone" or "iPad". A device whose `platform` is not iOS is never one. No project, no `.xcdev.yml`, or no
+    /// devices: false.
+    static func needsIdb(_ env: DoctorEnvironment) -> Bool {
+        guard let devices = env.project?.config?.devices else { return false }
+        return devices.values.contains { spec in
+            if let platform = spec.platform, platform.caseInsensitiveCompare("iOS") != .orderedSame { return false }
+            guard let type = spec.type else { return false }
+            let known = env.catalog?.deviceTypes.first {
+                $0.name.caseInsensitiveCompare(type) == .orderedSame || $0.identifier == type
+            }
+            if let family = known?.productFamily { return family == "iPhone" || family == "iPad" }
+            return type.hasPrefix("iPhone") || type.hasPrefix("iPad")
+        }
+    }
+
+    private func missing(_ companions: CompanionSupervisor, _ env: DoctorEnvironment) -> [DoctorProblem] {
         guard CompanionRecord.executable(environment: companions.environment,
-                                         exists: companions.isExecutable) == nil else { return [] }
+                                         exists: companions.isExecutable) == nil, Self.needsIdb(env) else { return [] }
         let install = CompanionSupervisor.installLines.joined(separator: "; ")
         let problem = DoctorProblem(
             check: id, message: "idb's companion (idb_companion) is not installed",

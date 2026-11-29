@@ -21,6 +21,7 @@ import XcdevTestSupport
         static let cloneName = "xcd · App · feat · iphone"
 
         func env() async -> DoctorEnvironment { await service.environment(from: nil, fixing: true) }
+
         var check: IdbCompanionCheck { IdbCompanionCheck() }
     }
 
@@ -80,13 +81,14 @@ import XcdevTestSupport
     @Test func aMissingCompanionIsAProblemWithTheInstallLines() async throws {
         let scene = try scene(installed: false)
         defer { rig.remove(scene.fake) }
-        let problems = await scene.check.detect(await scene.env())
+        let env = await scene.env(devices: ["phone": DeviceSpec(type: "iPhone 18 Pro")])
+        let problems = await scene.check.detect(env)
         let problem = try #require(problems.first)
         #expect(problems.count == 1 && problem.action == nil && problem.fix == nil)
         #expect(problem.message == "idb's companion (idb_companion) is not installed")
         #expect(problem.next == "ask the user to install idb's companion (brew tap meta/fb; brew trust meta/fb; "
                 + "brew install meta/fb/idb-companion), then run `xcd doctor` again")
-        #expect(scene.check.summary(await scene.env()) == nil)
+        #expect(scene.check.summary(env) == nil)
         #expect(scene.fake.detached.starts.isEmpty && scene.fake.detached.stops.isEmpty)
     }
 

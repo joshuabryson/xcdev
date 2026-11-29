@@ -107,7 +107,8 @@ extension IdbCompanionCheckTests {
         scene.fake.detached.adopt(ProcessIdentity(pid: 901, startTime: 5,
                                                   arguments: runnerArguments(scene, udid: Self.udid)))
         let cache = try runnerCache(scene)
-        let problems = await scene.check.detect(await scene.env())
+        let env = await scene.env(devices: ["phone": DeviceSpec(type: "iPhone 18 Pro")])
+        let problems = await scene.check.detect(env)
         #expect(problems.map(\.action) == [nil, .stopRunner, .deleteRunnerCache])
         #expect(problems.first?.message == "idb's companion (idb_companion) is not installed")
         // The clone is not in the catalog, so the runner's own `id=` names it; `du` could not measure the cache.
