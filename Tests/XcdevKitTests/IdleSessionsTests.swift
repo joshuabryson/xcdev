@@ -25,7 +25,8 @@ import XcdevTestSupport
     var simctl: SimctlClient { SimctlClient(runner: worktree.runner, developerDir: ctx.xcode?.developerDir) }
     var sessions: IdleSessions { sessions(detached) }
     var provisioner: DeviceProvisioner {
-        DeviceProvisioner(runner: worktree.runner, globalPaths: GlobalPaths(base: home), sessions: sessions)
+        DeviceProvisioner(runner: worktree.runner, globalPaths: GlobalPaths(base: home), sessions: sessions,
+                          devicesDirectory: worktree.root + "/sims")
     }
 
     init() throws {
@@ -226,7 +227,8 @@ import XcdevTestSupport
         let failing = DeviceProvisioner(runner: worktree.runner, globalPaths: GlobalPaths(base: home),
                                         sessions: sessions(FakeDetachedProcesses(onStart: { _, _ in
                                             throw XcdError(.subprocessFailed, "xcd exited as soon as it started")
-                                        })))
+                                        })),
+                                        devicesDirectory: worktree.root + "/sims")
         var fresh = try worktree.context(Self.yaml)
         let booted = try await Notes.$current.withValue(notes) { try await failing.boot("iphone", in: &fresh) }.device
         #expect(notes.all == [

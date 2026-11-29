@@ -39,7 +39,8 @@ public struct FakeWorktree: Sendable {
 
     /// A provisioner on `runner` whose global state (registry, caches, locks) lives under `root`.
     public var provisioner: DeviceProvisioner {
-        DeviceProvisioner(runner: runner, globalPaths: GlobalPaths(base: root + "/home"))
+        DeviceProvisioner(runner: runner, globalPaths: GlobalPaths(base: root + "/home"),
+                          devicesDirectory: root + "/sims")
     }
 
     public func remove() { try? FileManager.default.removeItem(atPath: root) }

@@ -160,7 +160,8 @@ final class SimulatorUIRig {
             listening.change { $0.insert(invocation.arguments[flag + 1]) }
         })
         let paths = GlobalPaths(base: worktree.root + "/home")
-        let provisioner = DeviceProvisioner(runner: worktree.runner, globalPaths: paths)
+        let provisioner = DeviceProvisioner(runner: worktree.runner, globalPaths: paths,
+                                        devicesDirectory: worktree.root + "/sims")
         var service = UIService(provisioner: provisioner, detached: detached, sleep: Instant.sleep)
         let socketFolder = "/tmp/xcu-\(UUID().uuidString.prefix(8))/"   // short: a socket path has 103 bytes
         service.companions = CompanionSupervisor(

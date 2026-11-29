@@ -162,7 +162,8 @@ import XcdevTestSupport
         let apps = dir + "/Apps"
         try XcodeTests.makeFakeXcode(at: apps + "/Xcode.app", version: "27.0", build: "27A266a")
         let discovering = DeviceProvisioner(runner: fake, globalPaths: GlobalPaths(base: dir + "/home"),
-                                            discovery: XcodeDiscovery(runner: fake, applicationsDirectories: [apps]))
+                                            discovery: XcodeDiscovery(runner: fake, applicationsDirectories: [apps]),
+                                            devicesDirectory: dir + "/sims")
         let xcode = try await discovering.ensureXcode(&ctx)
         #expect(xcode.build == "27A266a")
         #expect(try WorktreeStateStore.load(ctx.paths)?.xcode == xcode)

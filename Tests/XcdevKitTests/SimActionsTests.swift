@@ -20,7 +20,8 @@ import XcdevTestSupport
     }
 
     var provisioner: DeviceProvisioner {
-        DeviceProvisioner(runner: fake, globalPaths: GlobalPaths(base: dir + "/home"))
+        DeviceProvisioner(runner: fake, globalPaths: GlobalPaths(base: dir + "/home"),
+                          devicesDirectory: dir + "/sims")
     }
 
     @Test func shutdownAndEraseOnNeverClonedDeviceAreNoOps() async throws {
@@ -195,7 +196,8 @@ import XcdevTestSupport
         let home = GlobalPaths(base: dir + "/home")
         let sessions = IdleSessions(leases: DeviceLeases(globalPaths: home, holds: holds),
                                     detached: FakeDetachedProcesses(), executable: "/xcd", now: { Date() })
-        let provisioner = DeviceProvisioner(runner: fake, globalPaths: home, sessions: sessions)
+        let provisioner = DeviceProvisioner(runner: fake, globalPaths: home, sessions: sessions,
+                                        devicesDirectory: dir + "/sims")
         var ctx = try context()
         let first = try await provisioner.bootReport(nil, in: &ctx)
         defer { if let udid = first.udid { holds.release(udid) } }

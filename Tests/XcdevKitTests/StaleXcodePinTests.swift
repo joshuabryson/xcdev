@@ -42,7 +42,8 @@ import XcdevTestSupport
     }
 
     var provisioner: DeviceProvisioner {
-        DeviceProvisioner(runner: fake, globalPaths: GlobalPaths(base: apps + "/home"), discovery: discovery)
+        DeviceProvisioner(runner: fake, globalPaths: GlobalPaths(base: apps + "/home"), discovery: discovery,
+                          devicesDirectory: apps + "/sims")
     }
 
     var plutilCalls: Int { fake.calls.filter { $0.argv.first == "plutil" }.count }

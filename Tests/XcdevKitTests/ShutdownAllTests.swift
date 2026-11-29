@@ -24,7 +24,8 @@ import XcdevTestSupport
     var home: String { worktree.root + "/home" }
     var leases: DeviceLeases { DeviceLeases(globalPaths: GlobalPaths(base: home), holds: holds) }
     var provisioner: DeviceProvisioner {
-        DeviceProvisioner(runner: worktree.runner, globalPaths: GlobalPaths(base: home))
+        DeviceProvisioner(runner: worktree.runner, globalPaths: GlobalPaths(base: home),
+                          devicesDirectory: worktree.root + "/sims")
     }
 
     init() throws {

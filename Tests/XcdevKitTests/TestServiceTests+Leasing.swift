@@ -35,7 +35,8 @@ extension TestServiceTests {
             return ProcessOutput(stdout: "** TEST SUCCEEDED **\n")
         }
         let idle = sessions ? IdleSessions(leases: leases, detached: detached, executable: "/xcd") : nil
-        let provisioner = DeviceProvisioner(runner: fake, globalPaths: leases.globalPaths, sessions: idle)
+        let provisioner = DeviceProvisioner(runner: fake, globalPaths: leases.globalPaths, sessions: idle,
+                                        devicesDirectory: worktree.root + "/sims")
         var ctx = try worktree.context(BuildServiceTests.config, container: "App.xcodeproj")
         let builds = BuildService(runner: fake, provisioner: provisioner,
                                   now: { Date(timeIntervalSince1970: 1_790_040_000) })
