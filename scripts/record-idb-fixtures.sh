@@ -102,12 +102,12 @@ ui button home > /dev/null
 record home
 
 # The keyboard, last, so that the screens above stay as the walk leaves them: a new launch, the Controls tab
-# at its top, and the name field tapped until the software keyboard's Q key is on screen (an empty name field starts
-# the keyboard shifted, so its letter keys are capitals).
+# at its top, and the name field tapped until the software keyboard's q key is on screen (xcd's clones type without
+# auto-capitalization, so an empty name field starts the keyboard unshifted and its letter keys are lowercase).
 "$xcd" terminate > /dev/null
 "$xcd" launch -- -probeScreens > /dev/null
 ui wait id:gearButton > /dev/null
 tab Controls id:nameField
 ui tap id:nameField > /dev/null
-ui wait label:Q > /dev/null
+ui wait label:q > /dev/null
 record keyboard
