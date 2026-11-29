@@ -1,6 +1,6 @@
 import Foundation
 
-/// The runner's failure codes as xcd errors that say what to do next. Every code the runner can send has
+/// The UI driver's failure codes as xcd errors that say what to do next. Every code the driver can send has
 /// an entry; one xcd doesn't know is reported as `runner_failed` with the code in the message.
 enum UIRunnerErrors {
     typealias Mapper = @Sendable (_ failure: RunnerFailure, _ target: String, _ timeout: Duration) -> XcdError
@@ -135,8 +135,7 @@ enum UIRunnerErrors {
                  next: "this is likely an xcd bug; run `xcd ui stop`, then retry", details: failure.issues)
     }
 
-    /// Text was typed with no field focused. With no keyboard up the runner says so itself; with one up XCTest
-    /// does.
+    /// Text was typed with no field focused.
     static func nothingFocused(_ failure: RunnerFailure, target _: String, _: Duration) -> XcdError {
         XcdError(.elementNotFound, "nothing has keyboard focus, so there was nowhere to type",
                  next: "focus a field first: pass `--into <target>`, or tap it", details: failure.issues)

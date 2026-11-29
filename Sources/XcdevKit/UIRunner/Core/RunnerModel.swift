@@ -1,6 +1,6 @@
 import Foundation
 
-// RunnerCore: these files are compiled into xcd AND into the UI runner (Swift 5, iOS 17). Foundation only.
+// RunnerCore: these files hold the UI driver's request model and engine.
 
 /// A rectangle in screen points, in the current interface orientation.
 public struct ScreenRect: Codable, Sendable, Equatable {
@@ -33,7 +33,7 @@ public struct ScreenRect: Codable, Sendable, Equatable {
     }
 }
 
-/// One element of an XCUITest snapshot, as the runner reads it.
+/// One element of an XCUITest snapshot, as the UI driver reads it.
 public struct SnapshotNode: Codable, Sendable, Equatable {
     public var elementType: Int
     public var identifier: String
@@ -46,7 +46,7 @@ public struct SnapshotNode: Codable, Sendable, Equatable {
     /// Whether it has keyboard focus; nil when the device can't say.
     public var focused: Bool?
     public var children: [SnapshotNode]
-    /// The driver's own name for the element, so it can act on it; nil from the simulator runner.
+    /// The driver's own name for the element, so it can act on it; nil from the simulator driver.
     public var handle: String?
 
     public init(elementType: Int, identifier: String, label: String, value: String?, placeholder: String?,

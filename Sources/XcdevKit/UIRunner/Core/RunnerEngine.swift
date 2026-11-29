@@ -5,7 +5,7 @@ public enum AppRunState: String, Codable, Sendable {
     case notRunning = "not_running"
 }
 
-/// What the engine needs from the device. The runner implements it with XCUITest; unit tests with a fake.
+/// What the engine needs from the device. The UI driver implements it (idb's companion on a simulator); tests fake it.
 public protocol DeviceDriving: AnyObject {
     func appState(_ bundleId: String) -> AppRunState
     func appSnapshot(_ bundleId: String) throws -> SnapshotNode
@@ -77,7 +77,7 @@ public extension DeviceDriving {
     func appRunning(_ bundleId: String) -> Bool { appState(bundleId) != .notRunning }
 }
 
-/// Handles the runner's requests. One instance lives for the runner's life and holds the ref table.
+/// Handles the UI driver's requests. One instance lives for one command and holds the ref table.
 public final class RunnerEngine {
     let device: DeviceDriving
     /// Refs of the last tree returned, and of the candidates an ambiguous target listed since.
@@ -186,7 +186,7 @@ public final class RunnerEngine {
         return coveredBy(index, in: scene)
     }
 
-    /// Seconds to keep looking: at most two minutes, so a runner can't be held for hours.
+    /// Seconds to keep looking: at most two minutes, so a command can't be held for hours.
     static func clamped(_ timeout: Double) -> Double {
         timeout.isNaN ? 0 : min(max(timeout, 0), 120)
     }

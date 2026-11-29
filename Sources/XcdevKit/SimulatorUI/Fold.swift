@@ -34,7 +34,7 @@ public enum Posture: String, Codable, Sendable, CaseIterable {
     }
 }
 
-/// The ways of delivering a request.
+/// The `--route` value of `xcd sim fold`, kept accepted for compatibility: `direct` is the only route left.
 public enum PostureRouteID: String, Codable, Sendable, CaseIterable {
     case direct
 }

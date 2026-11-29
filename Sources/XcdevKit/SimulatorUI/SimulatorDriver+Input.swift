@@ -88,10 +88,10 @@ extension SimulatorDriver {
     }
 
     /// Turns the device, waits for it to report the turn, then waits `interfaceTurnTime` for the interface, so the
-    /// command returns once a touch would land, as the runner's turn did. A device already in that orientation is
-    /// not turned and nothing is waited for; a read of it that fails leaves it unknown, and the turn is sent. A turn
-    /// that never shows is noted, not failed, and not waited for further: the interface of an app that supports only
-    /// portrait stays portrait, and the tree's orientation is the interface's.
+    /// command returns once a touch would land, as the old UI runner's turn did. A device already in that
+    /// orientation is not turned and nothing is waited for; a read of it that fails leaves it unknown, and the turn
+    /// is sent. A turn that never shows is noted, not failed, and not waited for further: the interface of an app
+    /// that supports only portrait stays portrait, and the tree's orientation is the interface's.
     func rotate(to orientation: DeviceOrientation) throws {
         guard backend.capabilities.rotates else {
             throw RunnerFailure(code: RunnerFailure.Code.unsupported, message: "the UI driver cannot turn this device")
