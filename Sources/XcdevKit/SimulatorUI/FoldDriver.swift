@@ -77,7 +77,7 @@ struct FoldDriver {
         guard Self.displayAgrees(seen.display, requested: degrees) else {
             throw FoldNotShown(requested: degrees, seen: seen)
         }
-        return FoldVerdict(state: seen, verified: false, already: false)
+        return FoldVerdict(state: seen, verified: seen.satisfies(degrees), already: false)
     }
 
     /// A request of 0 needs the cover; 90 and up needs the inner display; between, either.

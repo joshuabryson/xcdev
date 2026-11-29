@@ -63,6 +63,16 @@ import XcdevTestSupport
         #expect(clock.moved >= 5)
     }
 
+    @Test func anAngleThatArrivesOnlyOnTheReadAfterTheDeadlineIsVerified() throws {
+        // Reads: the state, then two polls (the clock jumps past the deadline at the first pause), then the final one.
+        let fake = FakeFoldable(angles: [0, 0, 0, 180], displays: [.inner])
+        let clock = Clock()
+        let late = FoldDriver(backend: fake, now: { clock.time }, pause: { _ in clock.time += FoldDriver.timeout })
+        let verdict = try late.fold(to: 180)
+        #expect(verdict.verified && !verdict.already)
+        #expect(verdict.state.degrees == 180)
+    }
+
     @Test func aDisplayThatNeverAgreesIsFoldNotShown() {
         let fake = FakeFoldable(angles: [0], displays: [.cover])
         let clock = Clock()
