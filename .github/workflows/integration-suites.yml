@@ -22,15 +22,14 @@ jobs:
           - DeepLinksIntegrationTests
           - DeviceStateIntegrationTests
           - FormatIntegrationTests
+          - IdbIntegrationTests
           - IdleShutdownIntegrationTests
           - LintIntegrationTests
           - MacIsolationIntegrationTests
           - MacUIIntegrationTests
-          - PostureIntegrationTests
           - ProjectFilesParityTests
           - SetupDoctorIntegrationTests
           - TerminalTests                       # the unit tests that wait out xcd's real interrupt timings
-          - UIRunnerIntegrationTests
           - WarningsIntegrationTests
           - WorktreeSimulatorIntegrationTests
     name: ${{ matrix.suite }}
