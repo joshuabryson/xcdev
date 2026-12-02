@@ -321,8 +321,9 @@ extension IdbBackendTests {
         #expect(requests[2].point == .with { $0.x = 201; $0.y = 426.5 })
     }
 
+    /// The Duo's Home Screens make a live read too (`IdbBackendFoldableTests`).
     @Test func aScreenWithoutAWebViewMakesOneRead() async throws {
-        for screen in IdbRecording.screens where screen != "web" {
+        for screen in IdbRecording.screens where screen != "web" && !screen.hasPrefix("duo-home") {
             let calls = try IdbRecording.calls(screen)
             _ = try await IdbRecording.run(calls, springBoardPid: IdbRecording.springBoardPid(screen)) {
                 try $0.readScreen(lookup: false)

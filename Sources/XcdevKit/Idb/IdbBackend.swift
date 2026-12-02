@@ -5,6 +5,7 @@ import Foundation
 ///
 /// Every accessibility read is a COMPLETE read of the XCUITest tree: it costs no more than the other formats, and its
 /// reply names the backend and client that served it, which is checked on every reply, and the screen's scale and turn.
+/// SpringBoard on a foldable is also read for no client (see `springBoardOnFoldable`).
 /// Input is never sent twice: a touch, key, button, or turn whose call failed may still have happened.
 final class IdbBackend: SimulatorBackend {
     let capabilities = BackendCapabilities(buttons: [.home], rotates: true, readsAppBehindAlerts: false,
@@ -54,8 +55,21 @@ final class IdbBackend: SimulatorBackend {
         return header.elements.first?.pid.map { FrontApp(pid: $0, isSystem: isSpringBoard($0)) }
     }
 
-    /// The whole read; a lookup asks for the same, since it needs every field the read gives.
+    /// The whole read; a lookup asks for the same, since it needs every field the read gives. It is made again when
+    /// the screen changed between SpringBoard's two reads on a foldable, up to `readsWhileChanging` times in all.
     func readScreen(lookup _: Bool) throws -> ScreenRead {
+        for _ in 1...Self.readsWhileChanging {
+            if let read = try readScreenOnce() { return read }
+        }
+        throw BackendError(kind: .failed, step: "read", message: "the screen changed between idb's two reads of "
+            + "SpringBoard \(Self.readsWhileChanging) times running")
+    }
+
+    /// How many times the whole read is made while the screen keeps changing between SpringBoard's two reads.
+    static let readsWhileChanging = 3
+
+    /// One whole read; nil when the screen changed between SpringBoard's two reads on a foldable.
+    private func readScreenOnce() throws -> ScreenRead? {
         let (json, header) = try read(Self.request(), step: "read")
         guard !header.elements.isEmpty else {
             throw BackendError(kind: .nothingInFront, step: "read",
@@ -66,10 +80,37 @@ final class IdbBackend: SimulatorBackend {
             throw BackendError(kind: .failed, step: "read", message: "idb's reply does not give the screen's scale "
                 + "and rotation")
         }
-        let root = try mergingWebPages(into: IdbTranslation.root(fromJSON: json))
         let orientation = try interfaceOrientation(rotation: rotation, display: display?.uniqueID)
+        let front = header.elements.first?.pid
+        let root: ScreenElement
+        if front.map(isSpringBoard) == true, let display, let id = display.uniqueID, try isOnFoldable(id) {
+            guard let shown = try springBoardOnFoldable(stored: json, display: display) else { return nil }
+            root = shown
+        } else {
+            root = try mergingWebPages(into: IdbTranslation.root(fromJSON: json))
+        }
         return ScreenRead(root: root, frontIsSystem: isSpringBoard(root.pid), scale: scale,
                           interfaceOrientation: orientation)
+    }
+
+    /// SpringBoard on a foldable (seen on the iPhone Duo, iOS 27.2). Its XCUITest tree, `stored`, is the one it
+    /// stored: both displays' windows, and Home Screen icons whose frames may come from either display's layout. The
+    /// tree it builds for no client is live and holds only the shown display, with frames on that display's upright
+    /// panel, but no alert's own element, which the engine needs to see an alert. The stored tree holds an alert as
+    /// SpringBoard just made it, also on the upright panel. So the read is the stored tree's alert alone when there
+    /// is one, and otherwise the live tree, each turned onto the screen. Nil when the live read is not SpringBoard's
+    /// on `display` at the same turn: the screen changed between the two reads.
+    private func springBoardOnFoldable(stored: String, display: IdbReplyDisplay) throws -> ScreenElement? {
+        var root = try IdbTranslation.panelRoot(fromJSON: stored)
+        if let alert = SimulatorDriver.alert(in: root) {
+            root.children = [alert]
+            return root
+        }
+        let (live, header) = try read(Self.request(client: .unspecified), step: "read", client: "")
+        let shown = header.screen?.display
+        guard header.elements.first?.pid.map(isSpringBoard) == true, shown?.uniqueID == display.uniqueID,
+              shown?.rotation == display.rotation else { return nil }
+        return try IdbTranslation.panelRoot(fromJSON: live)
     }
 
     /// The element at `point`, which may belong to another process than the front application's (WebKit's in a web
@@ -116,10 +157,11 @@ final class IdbBackend: SimulatorBackend {
         return left > 0 ? .milliseconds(Int((left * 1000).rounded())) : .zero
     }
 
-    /// One accessibility read, whose reply's provenance is checked.
-    func read(_ request: Idb_AccessibilityInfoRequest, step: String) throws -> (json: String, header: IdbReplyHeader) {
+    /// One accessibility read, whose reply's provenance is checked: served for `client`, or for none when it is empty.
+    func read(_ request: Idb_AccessibilityInfoRequest, step: String,
+              client: String = IdbReplyCheck.client) throws -> (json: String, header: IdbReplyHeader) {
         let json = try call(step, deadline: Self.callDeadline) { try await $0.accessibilityInfo(request, deadline: $1) }
-        let header = try IdbReplyCheck.checked(json)
+        let header = try IdbReplyCheck.checked(json, client: client)
         replyCheckPassed = true
         return (json, header)
     }
@@ -136,14 +178,16 @@ final class IdbBackend: SimulatorBackend {
     /// How the companion answers a point read where no element is.
     static let nothingThere = "No accessibility element at"
 
-    /// A COMPLETE read of the XCUITest tree, of the screen or of the element at `point`.
-    static func request(point: ScreenPoint? = nil, keys: [String] = keys) -> Idb_AccessibilityInfoRequest {
+    /// A COMPLETE read of the XCUITest tree, of the screen or of the element at `point`; with `client` unspecified,
+    /// the tree an application builds for no client.
+    static func request(point: ScreenPoint? = nil, keys: [String] = keys,
+                        client: Idb_AccessibilityInfoRequest.ClientType = .xctest) -> Idb_AccessibilityInfoRequest {
         Idb_AccessibilityInfoRequest.with {
             if let point { $0.point = .with { $0.x = point.x; $0.y = point.y } }
             $0.format = .complete
             $0.keys = keys
             $0.backend = .axCoresimulator
-            $0.clientType = .xctest
+            $0.clientType = client
         }
     }
 
@@ -166,11 +210,22 @@ final class IdbBackend: SimulatorBackend {
 
     /// Whether the display with this id is the iPhone Duo's inner display, which `describe` names LCD-1.
     private func isInnerDisplay(_ id: String) throws -> Bool {
-        if displays == nil {
-            displays = try call("describe", deadline: Self.callDeadline) {
-                try await $0.describe(deadline: $1).displays
-            }
+        try describedDisplays().contains { $0.name == FoldDisplay.inner.screenName && $0.uniqueID == id }
+    }
+
+    /// Whether the display with this id is a foldable's: one of a device whose displays include an inner one.
+    private func isOnFoldable(_ id: String) throws -> Bool {
+        let displays = try describedDisplays()
+        return displays.contains { $0.uniqueID == id } && displays.contains { $0.name == FoldDisplay.inner.screenName }
+    }
+
+    /// The simulator's displays, from `describe`, asked for at most once.
+    private func describedDisplays() throws -> [Idb_Display] {
+        if let displays { return displays }
+        let described = try call("describe", deadline: Self.callDeadline) {
+            try await $0.describe(deadline: $1).displays
         }
-        return displays?.contains { $0.name == "LCD-1" && $0.uniqueID == id } ?? false
+        displays = described
+        return described
     }
 }

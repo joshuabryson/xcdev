@@ -72,24 +72,26 @@ enum IdbReplyCheck {
     static let client = "xctest"
 
     static func verdict(completeJSON json: String) -> Verdict {
-        IdbReplyHeader(json: json).map(verdict(of:)) ?? .legacyShape
+        IdbReplyHeader(json: json).map { verdict(of: $0) } ?? .legacyShape
     }
 
-    static func verdict(of header: IdbReplyHeader) -> Verdict {
+    /// `client` is the one asked for; empty is none, as a read that claims no client is answered.
+    static func verdict(of header: IdbReplyHeader, client wanted: String = client) -> Verdict {
         let backend = header.backend ?? ""
         let client = header.client?.type ?? ""
-        return backend == Self.backend && client == Self.client
+        return backend == Self.backend && client == wanted
             ? .passed : .otherProvenance(backend: backend, client: client)
     }
 
-    /// The header of a reply that passed. One that did not shows idb's companion is too old for xcd.
-    static func checked(_ json: String) throws -> IdbReplyHeader {
+    /// The header of a reply that passed, for `client` (empty: none). One that did not shows idb's companion is too
+    /// old for xcd.
+    static func checked(_ json: String, client wanted: String = client) throws -> IdbReplyHeader {
         guard let header = IdbReplyHeader(json: json) else {
             throw tooOld("idb's companion answered in the legacy shape, which names no provenance")
         }
-        if case .otherProvenance(let backend, let client) = verdict(of: header) {
+        if case .otherProvenance(let backend, let client) = verdict(of: header, client: wanted) {
             throw tooOld("idb's companion served backend \"\(backend)\" for client \"\(client)\", not \(Self.backend) "
-                + "for \(Self.client)")
+                + (wanted.isEmpty ? "for no client" : "for \(wanted)"))
         }
         return header
     }

@@ -25,6 +25,8 @@ extension IdbIntegrationTests {
                 #expect(folded.data["display"] as? String == display, "\(folded.said)")
                 try await xcdOK(["ui", "wait", "id:gearButton", "--timeout", "30s"], project)
                 try await duoScreen(display, project)
+                if display == "inner" { try await duoPhotosAlert(project) }
+                try await duoHomeScreen(display, project)
             }
             // Half open (spec §15 folds closed, half, and open). Only the fold's report is
             // checked here: the hinge near 90°, within the fold's tolerance, and verified.
@@ -52,7 +54,62 @@ extension IdbIntegrationTests {
             try await foldOpenAndHalf(project)
             try await foldToAnAngleAndTurn(project)
             try await foldClosedAndRefuseAPhone(project)
+            // The hinge is open: SpringBoard's alert and Home Screen on the inner display, the Home Screen turned to
+            // landscape-left (rotation 0, where upright is 90); then the Home Screen on the cover.
+            try await duoPhotosAlert(project)
+            try await duoHomeScreen("inner", turned: "landscape-left", project)
+            _ = try await fold(["closed"], "closed for the Home Screen", project)
+            try await duoHomeScreen("cover", project)
         }
+    }
+
+    /// SpringBoard's Home Screen on the display the hinge shows. SpringBoard's XCUITest tree on the Duo is the one it
+    /// stored, with both displays' icons at frames from either layout (2026-12-01 findings), so xcd reads the tree it
+    /// builds live: the Settings icon is listed once, and a tap on it opens Settings. With `turned`, the Home Screen is
+    /// turned first, and back to portrait after. The app is launched again after.
+    func duoHomeScreen(_ display: String, turned: String? = nil, _ project: TempProject) async throws {
+        // A press on the Home Screen shows its first page, where Settings is.
+        try await xcdOK(["ui", "button", "home"], project)
+        try await xcdOK(["ui", "button", "home"], project)
+        try await xcdOK(["ui", "wait", "--system", "id:Settings", "--timeout", "15s"], project)
+        if let turned { try await xcdOK(["ui", "rotate", turned, "--system"], project) }
+        let home = try await tree(project, system: true).tree
+        let settings = home.elements.filter { $0.identifier == "Settings" }
+        seen("Duo \(display) Home Screen: \(home.screen.w)x\(home.screen.h) \(home.orientation), Settings at "
+            + "\(settings.map(\.frame.text))")
+        #expect(turned.map { home.orientation == $0 } != false, "the Home Screen is \(home.orientation)")
+        #expect(settings.count == 1, "the \(display) Home Screen lists Settings \(settings.count) times: \(home.names)")
+        try await xcdOK(["ui", "tap", "--system", "id:Settings"], project)
+        let settingsShown = ["ui", "wait", "--bundle", "com.apple.Preferences", "label:General", "--timeout", "20s"]
+        let opened = try await xcd(settingsShown, project)
+        #expect(opened.ok, "the tap on the \(display) Settings icon did not open Settings: \(opened.said)")
+        try await xcdOK(["ui", "button", "home"], project)
+        if turned != nil { try await xcdOK(["ui", "rotate", "portrait", "--system"], project) }
+        try await xcdOK(["launch"], project, launchArguments: ["-probeScreens"])
+        try await xcdOK(["ui", "wait", "id:gearButton", "--timeout", "60s"], project)
+    }
+
+    /// The Photos alert on the open Duo: SpringBoard's XCUITest tree gives its frames on the inner display's upright
+    /// panel (iOS 27.2), so before 2026-12-01 a tap on Don't Allow landed on Select Photos. Frames left on the panel
+    /// make the buttons taller than wide. The alert is read with `--system`,
+    /// answered with `tap --system`, and the app's button can be tapped after.
+    func duoPhotosAlert(_ project: TempProject) async throws {
+        try await xcdOK(["ui", "wait", "id:askPhotos", "--timeout", "30s"], project)
+        try await xcdOK(["ui", "tap", "id:askPhotos"], project)
+        try await xcdOK(["ui", "wait", "--system", "id:kTCCServicePhotos-deny-button", "--timeout", "30s"], project)
+        let system = try await tree(project, system: true).tree
+        let deny = system.element(id: "kTCCServicePhotos-deny-button")
+        seen("Duo inner Photos alert: Don't Allow at \(deny?.frame.text ?? "nil")")
+        #expect(system.elements.contains { $0.role == "alert" && $0.source == .system }, "\(system.names)")
+        #expect(deny.map { $0.frame.w > $0.frame.h } == true, "Don't Allow is not a wide button: \(system.names)")
+        try await xcdOK(["ui", "tap", "--system", "id:kTCCServicePhotos-deny-button"], project)
+        let answered = ["ui", "wait", "--system", "--gone", "id:kTCCServicePhotos-deny-button", "--timeout", "20s"]
+        let gone = try await xcd(answered, project)
+        #expect(gone.ok, "the alert is still up: \(gone.said)")
+        // Don't Allow answers without a photo picker, which Select Photos would show over the app.
+        try await xcdOK(["ui", "tap", "id:signInButton"], project)
+        let welcome = try await xcd(["ui", "wait", "id:welcome", "--timeout", "5s"], project)
+        #expect(welcome.ok, "the tap after the alert did not land: \(welcome.said)")
     }
 
     func foldOpenAndHalf(_ project: TempProject) async throws {

@@ -20,6 +20,10 @@ The reads (backend AX_CORESIMULATOR and client CLIENT_TYPE_XCTEST unless named):
     point-<n>        COMPLETE, the lookup keys, at the centre of each of up to 12 named elements of `complete`
     web-bridge       (web only) COMPLETE, the lookup keys, backend AXBRIDGE_PERSISTENT with no client: the page
     web-point-<n>    (web only) as point-<n>, at the centre of each element of the page
+    live             (the Duo's SpringBoard screens only) COMPLETE, the lookup keys, with no client: the tree
+                     SpringBoard builds live, which xcd reads on a foldable in place of the one it stored
+The Duo's SpringBoard screens (duo-home-*, duo-photos-alert-*) have no point reads: xcd never makes one of SpringBoard,
+and on the open Duo they miss.
 """
 
 import asyncio
@@ -47,6 +51,8 @@ FULL_KEYS = DEFAULT_KEYS + ["placeholder"]
 # Everything xcd's tree takes from an element, the placeholder among them.
 LOOKUP_KEYS = ["AXLabel", "AXUniqueId", "AXValue", "placeholder", "frame", "type", "subrole", "enabled", "traits", "pid"]
 FRONT_KEYS = ["pid"]
+# The Duo's screens with SpringBoard in front.
+DUO_SPRINGBOARD = ("duo-home", "duo-photos-alert")
 MAX_POINTS = 12
 
 
@@ -183,7 +189,10 @@ async def record(screen, socket, out):
         await recorder.call("list_apps", "list-apps", ListAppsRequest())
         await recorder.call("get_orientation", "orientation", GetOrientationRequest())
         screen_size = complete["screen"]
-        await recorder.points("point", named_points(complete, screen_size))
+        if screen.startswith(DUO_SPRINGBOARD):
+            await recorder.read("live", read_request(R.COMPLETE, LOOKUP_KEYS, client=R.CLIENT_TYPE_UNSPECIFIED))
+        else:
+            await recorder.points("point", named_points(complete, screen_size))
         if screen == "web":
             bridge = await recorder.read("web-bridge", read_request(
                 R.COMPLETE, LOOKUP_KEYS, backend=R.AXBRIDGE_PERSISTENT, client=R.CLIENT_TYPE_UNSPECIFIED))

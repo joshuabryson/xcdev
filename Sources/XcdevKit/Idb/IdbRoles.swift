@@ -88,8 +88,10 @@ enum IdbRoles {
     }
 
     /// What an element is because of its parent. Parents come first in the tree's order, so `parentType` is final.
+    /// A window is a group right under the application; SpringBoard's live tree on a foldable has no windows, and its
+    /// icons sit there instead.
     private static func placedType(_ element: IdbElement, parent: IdbElement, parentType: Int) -> Int? {
-        if parent.type == "Application" { return window }
+        if parent.type == "Application" { return element.type == "Group" ? window : nil }
         // A widget in a stack on the Home Screen: a labelled group inside a launch icon.
         if element.type == "Group", !(element.label ?? "").isEmpty, (parent.traits ?? []).contains("LaunchIcon") {
             return icon

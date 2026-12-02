@@ -56,12 +56,17 @@ enum IdbRecording {
     /// Every recorded screen.
     static let screens = [
         "sample", "controls-top", "controls-presented", "touch", "touch-landscape-left", "lists", "web", "home",
-        "photos-alert", "keyboard", "duo-closed", "duo-open",
+        "photos-alert", "keyboard", "duo-closed", "duo-open", "duo-home-closed", "duo-home-open",
+        "duo-photos-alert-open",
     ]
 
     /// SpringBoard's pid in the iPhone recordings: the front application's on the Home Screen and under the Photos
-    /// alert, which were read in the same boot as the app's screens. The Duo's recordings hold no SpringBoard screen.
-    static func springBoardPid(_ screen: String) -> Int32? { screen.hasPrefix("duo-") ? nil : 70720 }
+    /// alert, which were read in the same boot as the app's screens. The Duo's Home Screens and Photos alert were read
+    /// in a boot of their own, and its app screens' recordings name no SpringBoard.
+    static func springBoardPid(_ screen: String) -> Int32? {
+        if screen.hasPrefix("duo-home") || screen.hasPrefix("duo-photos-alert") { return 35198 }
+        return screen.hasPrefix("duo-") ? nil : 70720
+    }
 
     static func calls(_ screen: String) throws -> FakeCompanionCalls {
         try FakeCompanionCalls(recording: Fixture.url("Idb/\(screen)"))

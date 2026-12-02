@@ -63,6 +63,7 @@ private struct IdbReply: Decodable {
     struct Screen: Decodable {
         var width: Double
         var height: Double
+        var display: IdbReplyDisplay?
     }
 
     var elements: [IdbElement]
@@ -85,6 +86,40 @@ enum IdbTranslation {
             root.node.frame.h = screen.height
         }
         return root
+    }
+
+    /// The read's root, from a read whose frames are on the display's upright panel, as SpringBoard's live tree on a
+    /// foldable gives them: the screen is the panel turned by the reply's rotation, and the root takes its size.
+    static func panelRoot(fromJSON json: String) throws -> ScreenElement {
+        let reply = try decode(json, step: "read")
+        guard let first = reply.elements.first, let screen = reply.screen, let rotation = screen.display?.rotation
+        else {
+            throw BackendError(kind: .failed, step: "read", message: "idb's reply does not give the screen's size "
+                + "and rotation")
+        }
+        guard [0, 90, 180, 270].contains(rotation) else {
+            throw BackendError(kind: .failed, step: "read", message: "idb's reply gives the screen a rotation of "
+                + "\(rotation)°, which is no orientation")
+        }
+        var root = turned(translate(first), rotation: rotation, screen: screen)
+        root.node.frame = ScreenRect(x: 0, y: 0, w: screen.width, h: screen.height)
+        return root
+    }
+
+    /// `element` and everything under it, with each frame moved from the upright panel onto the screen.
+    private static func turned(_ element: ScreenElement, rotation: Double, screen: IdbReply.Screen) -> ScreenElement {
+        var element = element
+        let frame = element.node.frame
+        let (width, height) = (screen.width, screen.height)
+        switch rotation {
+        case 90: element.node.frame = ScreenRect(x: width - frame.y - frame.h, y: frame.x, w: frame.h, h: frame.w)
+        case 180: element.node.frame = ScreenRect(x: width - frame.x - frame.w, y: height - frame.y - frame.h,
+                                                  w: frame.w, h: frame.h)
+        case 270: element.node.frame = ScreenRect(x: frame.y, y: height - frame.x - frame.w, w: frame.h, h: frame.w)
+        default: break
+        }
+        element.children = element.children.map { turned($0, rotation: rotation, screen: screen) }
+        return element
     }
 
     /// One element of a point read, translated the same way; nil for an empty answer.

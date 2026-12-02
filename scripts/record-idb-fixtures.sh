@@ -8,7 +8,9 @@
 # copy, or run `xcd sim erase` in it first. Run it again whenever the probe screens change.
 # The walk drives the probe screens in a fixed order through `${XCD:-xcd} ui ...`, and a keyboard screen comes last.
 # With DUO=1 the copy's default device must be an iPhone Duo (iOS 27.1 or later), and the walk records the sample screen
-# with the hinge closed (duo-closed) and open (duo-open), turned with `xcd sim fold` of the same build.
+# with the hinge closed (duo-closed) and open (duo-open), turned with `xcd sim fold` of the same build, then the Photos
+# alert open (duo-photos-alert-open, so Photos must never have been answered on the Duo's clone either), and the Home
+# Screen open (duo-home-open) and closed (duo-home-closed).
 # The recordings are made through xcd's own companion for the copy's clone, which the walk's first `ui wait` starts, on
 # its known socket in the per-user temporary folder: the script starts and stops no companion of its own, since two
 # companions driving one simulator was never tried. IDB_PYTHON names idb-cli's interpreter when it is not where
@@ -64,7 +66,16 @@ if [ -n "${DUO:-}" ]; then
     "$xcd" sim fold open > /dev/null
     ui wait id:gearButton > /dev/null
     record duo-open
+    ui tap id:askPhotos > /dev/null
+    ui wait --system id:kTCCServicePhotos-deny-button > /dev/null
+    record duo-photos-alert-open
+    ui tap --system id:kTCCServicePhotos-deny-button > /dev/null
+    ui button home > /dev/null
+    ui wait --system id:Settings > /dev/null
+    record duo-home-open
     "$xcd" sim fold closed > /dev/null
+    ui wait --system id:Settings > /dev/null
+    record duo-home-closed
     exit 0
 fi
 

@@ -1,0 +1,67 @@
+{
+ "targetDescription": {
+  "udid": "<udid>",
+  "name": "xcd \u00b7 Duo Probe \u00b7 main \u00b7 duo",
+  "screenDimensions": {
+   "width": "1398",
+   "height": "2034",
+   "density": 3.0,
+   "widthPoints": "466",
+   "heightPoints": "678"
+  },
+  "state": "Booted",
+  "targetType": "simulator",
+  "osVersion": "iOS 27.2",
+  "extended": "e30=",
+  "displays": [
+   {
+    "uniqueId": "1B765892-EB0E-48B1-B5B6-9670B25C6EA7",
+    "name": "TVOut",
+    "density": 1.0
+   },
+   {
+    "uniqueId": "3803726A-1926-4F9D-A95E-BD86CB0E274D",
+    "name": "LCD-1",
+    "active": true,
+    "integrated": true,
+    "width": "2853",
+    "height": "2007",
+    "density": 3.0
+   },
+   {
+    "uniqueId": "3FB7572D-9E08-4C84-B063-414DDE1C1700",
+    "name": "Resizable",
+    "density": 3.0
+   },
+   {
+    "uniqueId": "522BAC36-A1C9-4C81-8BC4-7A52D79BF3DD",
+    "name": "Wireless",
+    "density": 1.0
+   },
+   {
+    "uniqueId": "79845BDF-058F-4984-876E-8A7B39E0E95F",
+    "name": "LCD",
+    "integrated": true,
+    "width": "1398",
+    "height": "2034",
+    "density": 3.0
+   }
+  ]
+ },
+ "companion": {
+  "udid": "<udid>",
+  "metadata": "e30=",
+  "supportedCompressions": [
+   "GZIP",
+   "ZSTD"
+  ],
+  "zstdZipStreams": true,
+  "zipStreamDestinations": [
+   "APP",
+   "XCTEST",
+   "DSYM",
+   "FRAMEWORK"
+  ],
+  "installConnectTo": true
+ }
+}

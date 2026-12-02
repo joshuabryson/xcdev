@@ -1,0 +1,316 @@
+{
+ "apps": [
+  {
+   "bundleId": "com.apple.EmojiPoster",
+   "name": "EmojiPoster",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.news",
+   "name": "News",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.Preview",
+   "name": "Preview",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.Maps",
+   "name": "Maps",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.reminders",
+   "name": "Reminders",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.mobileslideshow",
+   "name": "Photos",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.Passwords",
+   "name": "Passwords",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.livetranscriptionui",
+   "name": "LiveTranscriptionUI",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.fullkeyboardaccess",
+   "name": "FullKeyboardAccess",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.CarPlayApp",
+   "name": "CarPlay",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.Health",
+   "name": "Health",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.Fitness",
+   "name": "Fitness",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.SiriApp",
+   "name": "SiriApp",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.ShortcutsActions",
+   "name": "ShortcutsActions",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.mobilesafari",
+   "name": "MobileSafari",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.springboard",
+   "name": "SpringBoard",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.Bridge",
+   "name": "Bridge",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.MobileSMS",
+   "name": "MobileSMS",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.VoiceOverTouch",
+   "name": "VoiceOverTouch",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.Posters.KaleidoscopePosterApp",
+   "name": "KaleidoscopePosterApp",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.PreviewShell",
+   "name": "Xcode Previews",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.Posters.WeatherPosterApp",
+   "name": "WeatherPosterApp",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.Posters.UnityPosterApp",
+   "name": "UnityPosterApp",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.TVRemoteApp",
+   "name": "TVRemote",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.webapp",
+   "name": "Web",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.PridePoster",
+   "name": "PridePosterApp",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.SystemIntents",
+   "name": "SystemIntents",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.mobilecal",
+   "name": "MobileCal",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.NanoUniverse.AegirProxyApp",
+   "name": "AegirProxyApp",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.Passbook",
+   "name": "Wallet",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.assistivetouchd",
+   "name": "AssistiveTouch",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.shortcuts",
+   "name": "Shortcuts",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.MobileAddressBook",
+   "name": "Contacts",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.Posters.ImagePlaygroundPosterApp",
+   "name": "ImagePlaygroundPosterApp",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.GradientPoster",
+   "name": "GradientPoster",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.commandandcontrol",
+   "name": "CommandAndControl",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.DocumentsApp",
+   "name": "Files",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.EscrowSecurityAlert",
+   "name": "EscrowSecurityAlert",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  },
+  {
+   "bundleId": "com.apple.Preferences",
+   "name": "Preferences",
+   "architectures": [
+    "arm64"
+   ],
+   "installType": "system"
+  }
+ ]
+}
