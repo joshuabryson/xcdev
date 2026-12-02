@@ -208,14 +208,18 @@ extension SimctlClient {
                                     next: "add photos (png, jpg, heic) or videos (mov, mp4) that exist")
     }
 
-    /// Writes a PNG of the main display to `path`, whose folder must exist.
-    public func screenshot(udid: String, path: String) async throws {
-        try await runner.runChecked(simctl(["io", udid, "screenshot", path]), code: .simulatorFailed,
-                                    next: "run `xcd doctor`")
+    /// Writes a PNG of a display to `path`, whose folder must exist: the one `display` names, else the device's only
+    /// one. A foldable has two, and simctl captures neither unless one is named.
+    public func screenshot(udid: String, path: String, display: String? = nil) async throws {
+        try await runner.runChecked(simctl(["io", udid, "screenshot"] + Self.naming(display) + [path]),
+                                    code: .simulatorFailed, next: "run `xcd doctor`")
     }
 
-    /// Records the main display until SIGINT, then finishes the file (SIGTERM leaves it empty).
-    public func recordVideoInvocation(udid: String, path: String) -> Invocation {
-        simctl(["io", udid, "recordVideo", "--codec=h264", path])
+    /// Records a display, as `screenshot` picks it, until SIGINT, then finishes the file (SIGTERM leaves it empty).
+    public func recordVideoInvocation(udid: String, path: String, display: String? = nil) -> Invocation {
+        simctl(["io", udid, "recordVideo", "--codec=h264"] + Self.naming(display) + [path])
     }
+
+    /// simctl's option naming a display, when there is one to name.
+    private static func naming(_ display: String?) -> [String] { display.map { ["--display=\($0)"] } ?? [] }
 }

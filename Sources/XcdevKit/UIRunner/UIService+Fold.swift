@@ -1,24 +1,43 @@
 import Foundation
 
 /// `xcd sim fold`: a foldable's hinge through the clone's idb companion, under the clone's lock, with the restart rule
-/// of the `ui` commands.
-extension UIService {
+/// of the `ui` commands. The display a foldable shows is read the same way for its screenshots and recordings.
+extension UIService: FoldDisplayReading {
     /// Reports the posture, or sets the hinge and waits up to 5 s for the simulator to show it. A device without a
     /// hinge is refused before its clone is booted or a companion is started.
     public func fold(_ options: FoldOptions, in ctx: inout WorktreeContext) async throws -> PostureReport {
-        let name = try provisioner.deviceName(options.device, config: ctx.config)
-        let clone = try await provisioner.ensure(name, in: &ctx)
-        try Self.requireHinge(clone, name: name, devices: ctx.state.devices)
-        let target = try await companionTarget(device: name, in: &ctx)
-        let lock = DeviceFiles(udid: target.udid, globalPaths: companions.globalPaths).uiLock
+        let (name, target) = try await hingeTarget(options.device, in: &ctx)
         let requested = options.requestedDegrees
-        let folded = try await FileLock.withLockIfFree(at: lock) { try await foldLocked(requested, target) }
-        guard let verdict = folded else { throw Self.busy }
+        let verdict = try await foldUnderLock(requested, target)
         let (state, sent) = (verdict.state, requested != nil && !verdict.already)
         return PostureReport(device: name, udid: target.udid, posture: state.posture.rawValue, angle: state.degrees,
                              display: state.display.rawValue, orientation: state.orientation?.rawValue,
                              route: sent ? PostureRouteID.direct.rawValue : nil, verified: verdict.verified,
                              already: verdict.already, worktree: ctx.state.name)
+    }
+
+    /// The display a foldable shows, read as `fold` with no argument reads it: nothing is sent.
+    func foldDisplay(device: String?, in ctx: inout WorktreeContext) async throws -> FoldDisplay {
+        let (_, target) = try await hingeTarget(device, in: &ctx)
+        return try await foldUnderLock(nil, target).state.display
+    }
+
+    /// The device's name and its clone's companion. A device without a hinge is refused before its clone is booted
+    /// or a companion is started.
+    private func hingeTarget(_ device: String?,
+                             in ctx: inout WorktreeContext) async throws -> (name: String, target: CompanionTarget) {
+        let name = try provisioner.deviceName(device, config: ctx.config)
+        let clone = try await provisioner.ensure(name, in: &ctx)
+        try Self.requireHinge(clone, name: name, devices: ctx.state.devices)
+        return (name, try await companionTarget(device: name, in: &ctx))
+    }
+
+    /// A fold under the clone's lock, which a second command finds held and is refused at once.
+    private func foldUnderLock(_ degrees: Double?, _ target: CompanionTarget) async throws -> FoldVerdict {
+        let lock = DeviceFiles(udid: target.udid, globalPaths: companions.globalPaths).uiLock
+        guard let verdict = try await FileLock.withLockIfFree(at: lock, { try await foldLocked(degrees, target) })
+        else { throw Self.busy }
+        return verdict
     }
 
     /// `platform_unsupported` for a clone without a hinge; the hint names this worktree's foldable devices.

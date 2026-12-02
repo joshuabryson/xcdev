@@ -47,6 +47,15 @@ import XcdevTestSupport
                 == "xcrun simctl io U recordVideo --codec=h264 /m/r.mp4")
     }
 
+    /// A foldable has two displays and simctl captures neither unless one is named.
+    @Test func aCaptureCanNameItsDisplay() async throws {
+        fake.stub(["xcrun", "simctl"])
+        try await client.screenshot(udid: "U", path: "/m/s.png", display: "LCD-1")
+        #expect(fake.commandLines == ["xcrun simctl io U screenshot --display=LCD-1 /m/s.png"])
+        #expect(client.recordVideoInvocation(udid: "U", path: "/m/r.mp4", display: "LCD").commandLine
+                == "xcrun simctl io U recordVideo --codec=h264 --display=LCD /m/r.mp4")
+    }
+
     @Test func textSizeAndTheAppContainerPassTheExactArguments() async throws {
         fake.stub(["xcrun", "simctl", "ui", "U", "content_size"], stdout: "large\n")
         fake.stub(["xcrun", "simctl", "get_app_container"], stdout: "/Sims/U/data/Containers/Data/Application/A1\n")

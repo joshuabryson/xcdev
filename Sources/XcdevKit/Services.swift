@@ -78,9 +78,12 @@ public struct Services: Sendable {
                                                  executable: xcdExecutable))
     }
     public var xcodeOpener: XcodeOpener { XcodeOpener(runner: runner, provisioner: provisioner) }
+    /// A foldable's captures name the display it shows, which the UI service reads through the clone's companion.
     public var media: MediaService {
-        MediaService(provisioner: provisioner, detached: detached, currentDirectory: currentDirectory,
-                     xcdExecutable: xcdExecutable)
+        var service = MediaService(provisioner: provisioner, detached: detached, currentDirectory: currentDirectory,
+                                   xcdExecutable: xcdExecutable)
+        service.folds = ui
+        return service
     }
     /// Starts, finds, and stops the clones' idb companions, as this xcd.
     var companions: CompanionSupervisor {

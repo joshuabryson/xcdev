@@ -14,16 +14,13 @@ extension IdbBackend: FoldableBackend {
         try call("hinge", deadline: Self.foldDeadline) { try await $0.hid([event], deadline: $1) }
     }
 
-    /// The display `describe` marks active: `LCD` is the cover, `LCD-1` the inner one. Asked every time, since the
-    /// display changes with the hinge, and apart from the cache `isInnerDisplay` keeps.
+    /// The display `describe` marks active, by its `FoldDisplay.screenName`. Asked every time, since the display
+    /// changes with the hinge, and apart from the cache `isInnerDisplay` keeps.
     func activeDisplay() throws -> FoldDisplay? {
         let displays = try call("describe", deadline: Self.foldDeadline) {
             try await $0.describe(deadline: $1).displays
         }
-        switch displays.first(where: \.active)?.name {
-        case "LCD": return .cover
-        case "LCD-1": return .inner
-        default: return nil
-        }
+        let active = displays.first(where: \.active)?.name
+        return FoldDisplay.allCases.first { $0.screenName == active }
     }
 }

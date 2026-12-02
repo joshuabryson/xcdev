@@ -105,6 +105,32 @@ import XcdevTestSupport
         #expect(report.orientation == nil && report.text == "posture: closed (0°)  display: cover")
     }
 
+    /// What a screenshot or recording of a foldable captures: the display it shows, read as a fold with no argument
+    /// reads it, with nothing sent.
+    @Test func theShownDisplayIsReadWithNothingSent() async throws {
+        let companion = try Self.duo()
+        let rig = try Self.rig([companion])
+        defer { rig.remove() }
+        #expect(try await rig.service.foldDisplay(device: nil, in: &rig.ctx) == .cover)
+        #expect(companion.hidStreams.isEmpty)
+        _ = try await rig.service.fold(FoldOptions(posture: .open), in: &rig.ctx)
+        #expect(try await rig.service.foldDisplay(device: "duo", in: &rig.ctx) == .inner)
+        #expect(companion.hidStreams.count == 1 && rig.detached.starts.count == 1)
+    }
+
+    @Test func theShownDisplayIsNotReadWhileAUICommandRuns() async throws {
+        let companion = try Self.duo()
+        let rig = try Self.rig([companion])
+        defer { rig.remove() }
+        let clone = try await rig.service.provisioner.ensure("duo", in: &rig.ctx)
+        let lock = DeviceFiles(udid: clone.udid, globalPaths: rig.service.companions.globalPaths).uiLock
+        let error = try await FileLock.withLock(at: lock) {
+            await #expect(throws: XcdError.self) { _ = try await rig.service.foldDisplay(device: nil, in: &rig.ctx) }
+        }
+        #expect(error?.code == UIService.busy.code && error?.message == UIService.busy.message)
+        #expect(companion.calls.isEmpty)
+    }
+
     @Test func aDeviceWithoutAHingeIsRefusedBeforeAnythingStarts() async throws {
         let companion = try Self.duo()
         let rig = try Self.rig([companion])

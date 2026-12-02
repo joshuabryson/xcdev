@@ -29,6 +29,9 @@ public struct MediaService: Sendable {
     let screenLocked: @Sendable () -> Bool
     /// The xcd that runs `_record-window` for a Mac recording: this binary, unless a test names the built one.
     let xcdExecutable: String
+    /// The display a foldable shows, which its screenshots and recordings capture. `Services` gives its UI service;
+    /// without it, a foldable's capture names no display.
+    var folds: (any FoldDisplayReading)?
 
     /// How long a stop waits for simctl to exit after SIGINT before killing it. On a freshly booted simulator simctl
     /// sometimes takes well over 10 s to exit even though the video is already complete (measured: exits after 1 to
@@ -63,10 +66,11 @@ public struct MediaService: Sendable {
         let name = try provisioner.deviceName(requested, config: ctx.config)
         if ctx.config.allDevices[name]?.isMac == true { return try await macScreenshot(name, out: out, in: ctx) }
         let (device, _) = try await provisioner.boot(name, in: &ctx)
+        let display = try await shownDisplay(device, name, in: &ctx)
         let target = try destination(out, device: name, kind: .screenshot, in: ctx)
         let path = target.path
         let simctl = provisioner.simctl(for: ctx)
-        try await simctl.screenshot(udid: device.udid, path: path)
+        try await simctl.screenshot(udid: device.udid, path: path, display: display)
         let size = PNGInfo.size(of: path)
         let types = (try? await simctl.catalog())?.deviceTypes ?? []
         let bundle = types.first { $0.identifier == device.deviceTypeIdentifier }?.bundlePath
@@ -91,15 +95,25 @@ public struct MediaService: Sendable {
             return try await macRecording(name, file: file, out: out, in: ctx)
         }
         let (device, _) = try await provisioner.boot(name, in: &ctx)
+        let display = try await shownDisplay(device, name, in: &ctx)
         let target = try destination(out, device: name, kind: .recording, in: ctx)
         let log = ctx.paths.recordingLog(device: name)
         let offset = (try? Data(contentsOf: URL(fileURLWithPath: log)))?.count ?? 0
-        let invocation = provisioner.simctl(for: ctx).recordVideoInvocation(udid: device.udid, path: target.path)
+        let invocation = provisioner.simctl(for: ctx).recordVideoInvocation(udid: device.udid, path: target.path,
+                                                                            display: display)
         let process = try detached.start(invocation, log: log)
         try await confirm(RecordingRecord(device: name, udid: device.udid, path: target.path, log: log,
                                           process: process, startedAt: now()),
                           file: file, logOffset: offset)
         return started(name, udid: device.udid, at: target, in: ctx)
+    }
+
+    /// The display a capture names: on a foldable, the one it shows, read through its companion; nil for any other
+    /// device, which has one.
+    func shownDisplay(_ device: ProvisionedDevice, _ name: String,
+                      in ctx: inout WorktreeContext) async throws -> String? {
+        guard Foldables.isFoldable(deviceTypeIdentifier: device.deviceTypeIdentifier), let folds else { return nil }
+        return try await folds.foldDisplay(device: name, in: &ctx).screenName
     }
 
     /// Saves a recorder's record, then waits until it prints "Recording started" past `logOffset`. The record is saved

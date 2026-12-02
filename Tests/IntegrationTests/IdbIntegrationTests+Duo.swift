@@ -112,6 +112,12 @@ extension IdbIntegrationTests {
         let size = root.map { "\($0.frame.w)x\($0.frame.h)" } ?? "missing"
         let fills = root.map { abs($0.frame.w - all.screen.w) < 0.5 && abs($0.frame.h - all.screen.h) < 0.5 } == true
         #expect(fills, "the \(display) root is \(size), the screen \(all.screen.w)x\(all.screen.h)")
+        // A screenshot captures the display the hinge shows: simctl captures neither of the Duo's two unless one is
+        // named, and on Xcode 27.2 refuses to choose.
+        let shot = try await xcdOK(["ui", "screenshot"], project)
+        let (width, height) = (shot.data["width"] as? Double, shot.data["height"] as? Double)
+        seen("Duo \(display): ui screenshot \(width.map(number) ?? "nil")x\(height.map(number) ?? "nil") px")
+        #expect(width == all.screen.w * all.scale && height == all.screen.h * all.scale, "\(shot.said)")
         // Ruling T5-C: R-T5-9 says the Duo's screen-wide Toolbar group stays a toolbar, so the Duo has no tabBar.
         let toolbar = all.elements.first { $0.identifier == "Toolbar" }
         let tabBars = all.elements.filter { $0.role == "tabBar" }
