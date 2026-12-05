@@ -4,6 +4,7 @@ public enum RunnerProtocol {
     public static let treePath = "/tree"
     public static let tapPath = "/tap"
     public static let waitPath = "/wait"
+    public static let expectPath = "/expect"
     public static let longPressPath = "/longpress"
     public static let swipePath = "/swipe"
     public static let typePath = "/type"
@@ -54,6 +55,17 @@ public struct TargetRequest: Codable, Sendable, Equatable {
     }
 }
 
+/// A check: the target, and the condition its element must meet within the target's timeout.
+public struct ExpectRequest: Codable, Sendable, Equatable {
+    public var target: TargetRequest
+    public var condition: ExpectCondition
+
+    public init(target: TargetRequest, condition: ExpectCondition) {
+        self.target = target
+        self.condition = condition
+    }
+}
+
 public struct TreeResult: Codable, Sendable, Equatable {
     public var bundleId: String?
     /// "foreground", "background", "not_running", or "system" (Springboard was asked for).
@@ -97,6 +109,8 @@ public struct RunnerFailure: Codable, Sendable, Equatable, Error {
         public static let ambiguous = "element_ambiguous"
         public static let staleRef = "stale_ref"
         public static let waitTimeout = "wait_timeout"
+        /// The element is on screen but did not hold what an expect asked of it.
+        public static let checkFailed = "check_failed"
         public static let appNotForeground = "app_not_foreground"
         public static let appCrashed = "app_crashed"
         /// The device can't do what was asked: it has no such hardware button.

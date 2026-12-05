@@ -21,23 +21,42 @@ extension RunnerEngine {
         case stop(RunnerFailure)
     }
 
-    func lookup(_ query: ElementQuery, in scene: Scene) -> Lookup {
-        if scene.appAway { return .retry(appAwayFailure(scene)) }
+    /// What the first look at a query settles before its one element is known.
+    enum Resolved {
+        case one(Int)
+        case unresolved(Lookup)
+    }
+
+    /// Matches `query` in `scene` as every action and check does. An app that is away, or behind an alert that the
+    /// match is not part of, retries (with `behindAlert` for the alert); a stale ref or several matches stop; no match
+    /// retries as not found.
+    func resolve(_ query: ElementQuery, in scene: Scene,
+                 behindAlert: @autoclosure () -> RunnerFailure) -> Resolved {
+        if scene.appAway { return .unresolved(.retry(appAwayFailure(scene))) }
+        let matched = TargetMatcher.match(query, in: scene.nodes, refs: refs)
         if appIsBehindAlert(scene) {
             // Only an element of the alert itself can be acted on while it is up; anything else waits for it.
-            guard case .one(let index) = TargetMatcher.match(query, in: scene.nodes, refs: refs),
-                  scene.nodes[index].source == .system else {
-                return .retry(RunnerFailure(code: RunnerFailure.Code.notHittable, message: RunnerEngine.behindAlert))
+            guard case .one(let index) = matched, scene.nodes[index].source == .system else {
+                return .unresolved(.retry(behindAlert()))
             }
         }
-        switch TargetMatcher.match(query, in: scene.nodes, refs: refs) {
-        case .staleRef:
-            return .stop(staleRef(query.target))
-        case .ambiguous(let found):
-            return .stop(ambiguous(found, in: scene))
-        case .none:
-            return .retry(RunnerFailure(code: RunnerFailure.Code.notFound, message: "no element matches",
-                                        seen: seen(scene)))
+        switch matched {
+        case .staleRef: return .unresolved(.stop(staleRef(query.target)))
+        case .ambiguous(let found): return .unresolved(.stop(ambiguous(found, in: scene)))
+        case .none: return .unresolved(.retry(notOnScreen(scene)))
+        case .one(let index): return .one(index)
+        }
+    }
+
+    func notOnScreen(_ scene: Scene) -> RunnerFailure {
+        RunnerFailure(code: RunnerFailure.Code.notFound, message: "no element matches", seen: seen(scene))
+    }
+
+    func lookup(_ query: ElementQuery, in scene: Scene) -> Lookup {
+        let blocked = RunnerFailure(code: RunnerFailure.Code.notHittable, message: RunnerEngine.behindAlert)
+        switch resolve(query, in: scene, behindAlert: blocked) {
+        case .unresolved(let lookup):
+            return lookup
         case .one(let index):
             let node = scene.nodes[index]
             if let problem = unhittable(index, in: scene) {

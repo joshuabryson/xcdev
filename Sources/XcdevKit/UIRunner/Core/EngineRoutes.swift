@@ -53,6 +53,7 @@ extension RunnerEngine {
         switch path {
         case RunnerProtocol.tapPath: return answering(TargetRequest.self, tap)
         case RunnerProtocol.waitPath: return answering(TargetRequest.self, wait)
+        case RunnerProtocol.expectPath: return answering(ExpectRequest.self, expect)
         case RunnerProtocol.longPressPath: return answering(TargetRequest.self, longPress)
         default: return nil
         }
