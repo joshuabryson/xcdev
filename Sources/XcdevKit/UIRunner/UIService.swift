@@ -73,6 +73,8 @@ public struct UIService: Sendable {
     /// The simulator driver's clock, pause, and process check; the check also tells whether the SpringBoard the
     /// companion's record names still runs.
     var driverSystem = DriverSystem()
+    /// Set inside `batched`: the simulator requests share its lock, refs, and client.
+    var batch: SimulatorBatch?
 
     public init(provisioner: DeviceProvisioner, detached: any DetachedProcessLaunching,
                 crashes: CrashReportLocator = CrashReportLocator(), now: @escaping @Sendable () -> Date = { Date() },

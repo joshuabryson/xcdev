@@ -32,9 +32,15 @@ enum SimulatorRefStore {
     /// A file that is missing, unreadable, or saved under another boot is an empty table: every old ref is then
     /// unknown, which is the safe answer.
     static func load(_ file: String, bootedAt: Double) -> SimulatorRefs {
+        let refs = load(file)
+        return refs.bootedAt == bootedAt ? refs : .empty
+    }
+
+    /// The table under whatever boot it was saved; an empty one for a file that is missing or unreadable. A batch
+    /// loads it before it knows the companion, and each of its requests checks the boot.
+    static func load(_ file: String) -> SimulatorRefs {
         guard let data = try? Data(contentsOf: URL(fileURLWithPath: file)),
-              let refs = try? JSONCoding.decoder.decode(SimulatorRefs.self, from: data),
-              refs.bootedAt == bootedAt else {
+              let refs = try? JSONCoding.decoder.decode(SimulatorRefs.self, from: data) else {
             return .empty
         }
         return refs

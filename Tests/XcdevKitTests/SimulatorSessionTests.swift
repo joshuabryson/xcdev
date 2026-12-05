@@ -233,6 +233,56 @@ extension DriverSystem {
         #expect(read.connectionLost && !read.inputSent && lostOnRead.hidStreams.isEmpty)
     }
 
+    /// 40 characters typed into the focused field of the keyboard recording: a second of key strokes.
+    static let typing = TypeRequest(scope: ActionScope(bundleId: bundle, system: false, timeout: 2, tree: false),
+                                    text: String(repeating: "a", count: 40), into: nil, clear: false, submit: false)
+
+    /// The deadline the first accessibility read of `companion` was given.
+    static func firstReadDeadline(_ companion: FakeCompanionCalls) throws -> Duration {
+        let read = zip(companion.calls, companion.deadlines).first { call, _ in
+            if case .accessibilityInfo = call { return true }
+            return false
+        }
+        return try #require(read?.1)
+    }
+
+    /// In a batch, the keys sent by one request still take time in the next: its first read is given what is left of
+    /// them on top of the usual deadline.
+    @Test func theKeysClockCarriesToTheNextRequest() async throws {
+        defer { remove() }
+        let clock = Shared(1_000.0)
+        let session = session(try ScriptedCompanion("keyboard"), clock: clock)
+        let start = SimulatorCarry(refs: .empty, calls: try ScriptedCompanion("keyboard"),
+                                   socket: Self.record().socket, keysTakenBy: nil)
+        let (typed, afterTyping): (SimulatorOutcome<ActionResult>, SimulatorCarry) = try await session
+            .perform(RunnerProtocol.typePath, Self.typing, carried: start)
+        #expect(try typed.result.get().method == "keyboard")
+        let keysTakenBy = try #require(afterTyping.keysTakenBy)
+        #expect(keysTakenBy > clock.value)
+
+        let reading = try FakeCompanionCalls(recording: Fixture.url("Idb/keyboard"))
+        var carry = afterTyping
+        carry.calls = reading
+        let (read, _): (SimulatorOutcome<TreeResult>, SimulatorCarry) = try await session
+            .perform(RunnerProtocol.treePath, Self.appTree, carried: carry)
+        _ = try read.result.get()
+        #expect(try Self.firstReadDeadline(reading) > IdbBackend.callDeadline)
+    }
+
+    /// A request on its own loads the refs, makes its client, closes it, and saves the refs, as before batches: the
+    /// keys typed by one command are not carried into the next, whose first read gets the usual deadline.
+    @Test func theOneShotPerformIsUnchanged() async throws {
+        defer { remove() }
+        let typed: SimulatorOutcome<ActionResult> = try await session(try ScriptedCompanion("keyboard"))
+            .perform(RunnerProtocol.typePath, Self.typing)
+        #expect(try typed.result.get().method == "keyboard" && Disk.exists(refFile))
+        let reading = try FakeCompanionCalls(recording: Fixture.url("Idb/keyboard"))
+        let read: SimulatorOutcome<TreeResult> = try await session(reading).perform(RunnerProtocol.treePath,
+                                                                                    Self.appTree)
+        _ = try read.result.get()
+        #expect(try Self.firstReadDeadline(reading) == IdbBackend.callDeadline)
+    }
+
     @Test func aReplyTheEngineCannotGiveIsRunnerFailed() async throws {
         defer { remove() }
         // A tree asked for as an action's result: the engine's reply is not one.

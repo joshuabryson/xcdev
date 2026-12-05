@@ -1,9 +1,9 @@
 import GRPCCore
 import GRPCNIOTransportHTTP2
 
-/// idb's companion over its Unix socket, for one request: one gRPC client, whose connections run in a task until
-/// `close`. A call to a socket that is missing, or that nobody listens on, ends at once as `unavailable`, which reads
-/// as a lost companion, so it is restarted rather than waited for.
+/// idb's companion over its Unix socket, for one request or for the requests of one batch: one gRPC client, whose
+/// connections run in a task until `close`. A call to a socket that is missing, or that nobody listens on, ends at
+/// once as `unavailable`, which reads as a lost companion, so it is restarted rather than waited for.
 final class CompanionConnection: CompanionCalls {
     /// The largest reply taken: far above the largest read recorded (about 100 KB), so a read of a crowded screen never
     /// fails on its size.

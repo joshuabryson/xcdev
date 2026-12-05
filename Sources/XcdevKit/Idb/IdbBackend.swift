@@ -19,8 +19,9 @@ final class IdbBackend: SimulatorBackend {
     let waitMargin: Duration
     /// Seconds on a steady clock, for how long the keys sent so far still take.
     let clock: () -> Double
-    /// When, on `clock`, the app should have taken every key stroke sent so far; nil before any.
-    private var keysTakenBy: Double?
+    /// When, on `clock`, the app should have taken every key stroke sent so far; nil before any. A batch hands it from
+    /// one request's backend to the next.
+    private(set) var keysTakenBy: Double?
     /// The simulator's displays, from `describe`, asked for at most once.
     private var displays: [Idb_Display]?
 
@@ -33,12 +34,13 @@ final class IdbBackend: SimulatorBackend {
     static let callDeadline: Duration = .seconds(5)
 
     init(calls: any CompanionCalls, replyChecked: Bool, springBoardPid: Int32?, waitMargin: Duration = .seconds(1),
-         now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
+         now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }, keysTakenBy: Double? = nil) {
         self.calls = calls
         replyCheckPassed = replyChecked
         self.springBoardPid = springBoardPid
         self.waitMargin = waitMargin
         clock = now
+        self.keysTakenBy = keysTakenBy
     }
 
     /// The front application's process, from a read of every element's process alone: about half a whole read.

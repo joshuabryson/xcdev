@@ -1,17 +1,24 @@
 import Foundation
 
 /// A simulator device runs the engine in this process over idb's companion. One command at a time uses a clone: each
-/// request holds the clone's lock from starting or finding the companion to saving the refs.
+/// request holds the clone's lock from starting or finding the companion to saving the refs, and a batch holds it for
+/// all of its requests (UIService+Batch.swift).
 extension UIService {
     static let busy = XcdError(.runnerFailed, "another ui command is running in this worktree",
                                next: "wait for it to finish, then retry")
 
     /// Sends one request to the device's clone, under the clone's lock, which a second command finds held and is
-    /// refused at once.
+    /// refused at once. In a batch, the batch holds the lock and has found the clone; once it has ended, nothing is
+    /// started or sent.
     func simulatorSend<Request: Encodable, Payload: Codable>(
         _ exchange: RunnerExchange<Request>, as payload: Payload.Type, _ options: UIOptions,
         in ctx: inout WorktreeContext
     ) async throws -> (RunnerSession, Result<Payload, RunnerFailure>) {
+        if let batch {
+            try batch.checkOpen()
+            let refFile = SimulatorRefStore.file(ctx.paths, device: batch.target.device)
+            return try await locked(exchange, as: payload, batch.target, refFile: refFile)
+        }
         let target = try await companionTarget(options, in: &ctx)
         let refFile = SimulatorRefStore.file(ctx.paths, device: target.device)
         let lock = DeviceFiles(udid: target.udid, globalPaths: companions.globalPaths).uiLock
@@ -83,7 +90,8 @@ extension UIService {
     }
 
     /// One request on `record`'s companion. SpringBoard's pid is the record's while that process runs; otherwise it
-    /// is looked up again, and the record keeps the new one.
+    /// is looked up again, and the record keeps the new one. In a batch, the request starts from what the one before
+    /// it left, over the batch's client while the companion is the one it was made for.
     private func perform<Request: Encodable, Payload: Codable>(
         _ exchange: RunnerExchange<Request>, as payload: Payload.Type, on record: CompanionRecord,
         _ target: CompanionTarget, _ refFile: String
@@ -94,7 +102,13 @@ extension UIService {
         }
         let session = SimulatorSession(device: target.device, udid: target.udid, refFile: refFile, companion: record,
                                        makeCalls: makeCalls, waitMargin: waitMargin, system: driverSystem)
-        let outcome: SimulatorOutcome<Payload> = try await session.perform(exchange.path, exchange.request)
+        guard let batch else {
+            let outcome: SimulatorOutcome<Payload> = try await session.perform(exchange.path, exchange.request)
+            return (session, outcome)
+        }
+        let (outcome, left): (SimulatorOutcome<Payload>, SimulatorCarry) = try await session.perform(
+            exchange.path, exchange.request, carried: try batch.carry(for: record, makeCalls: makeCalls))
+        batch.keep(left, connectionLost: outcome.connectionLost)
         return (session, outcome)
     }
 
