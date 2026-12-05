@@ -39,6 +39,7 @@ public enum ErrorCode: String, Codable, Sendable, CaseIterable {
     case simulatorFailed = "simulator_failed"
     case subprocessFailed = "subprocess_failed"
     case gitFailed = "git_failed"
+    case stepsInvalid = "steps_invalid"
     case timeout
     case doctorProblems = "doctor_problems"
     case internalError = "internal"
@@ -52,7 +53,7 @@ public enum ErrorCode: String, Codable, Sendable, CaseIterable {
             return 1
         case .usage, .notInProject, .configMissing, .configInvalid, .deviceUnknown,
              .deviceTypeUnknown, .worktreeNotFound, .worktreeDirty, .appNotBuilt, .elementAmbiguous, .staleRef,
-             .platformUnsupported, .notConfigured, .arrivalUnproven:
+             .platformUnsupported, .notConfigured, .arrivalUnproven, .stepsInvalid:
             return 2
         case .xcodeMissing, .xcodeRuntimeMismatch, .runtimeMissing, .cloneFailed, .simulatorFailed,
              .subprocessFailed, .gitFailed, .timeout, .doctorProblems, .internalError, .runnerFailed, .toolMissing,
@@ -121,6 +122,8 @@ public enum ErrorCode: String, Codable, Sendable, CaseIterable {
         case .subprocessFailed: return "An external tool failed in a way xcd doesn't recognize; details carry its "
             + "command, exit code, and stderr."
         case .gitFailed: return "git itself failed, rather than answering \"no\"; git's message follows."
+        case .stepsInvalid: return "A step file (a journey, a path, or xcd ui steps input) has a line xcd refuses; "
+            + "each problem is listed with its file and line."
         case .timeout: return "An external command ran past its deadline and was stopped."
         case .doctorProblems: return "`xcd doctor` or `xcd prune` found problems that remain; "
             + "each one says how to fix it."
