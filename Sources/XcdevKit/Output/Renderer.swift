@@ -80,7 +80,8 @@ private struct Envelope<Payload: Encodable>: Encodable {
     let notes: [String]?
 }
 
-private struct ErrorBody: Encodable {
+/// An error as JSON writes it: the envelope's `error`, and a step failure's.
+struct ErrorBody: Codable {
     let code: String
     let message: String
     let next: String?
@@ -91,6 +92,11 @@ private struct ErrorBody: Encodable {
         message = error.message
         next = error.next
         details = error.details.isEmpty ? nil : error.details
+    }
+
+    /// The error again; nil for a code this xcd does not know.
+    var error: XcdError? {
+        ErrorCode(rawValue: code).map { XcdError($0, message, next: next, details: details ?? []) }
     }
 }
 

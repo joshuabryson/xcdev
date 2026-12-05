@@ -1,0 +1,215 @@
+import Foundation
+
+/// Runs a resolved plan on one simulator. The start comes first, outside the batch: the relaunch, or a leading `open`
+/// that restarts the app, whose look for the route's `expect` takes the UI lock on its own. Every other step then runs
+/// inside one UI batch, until the first failure. A failure's tree is read before the batch ends; its screenshot is
+/// taken once the batch has let go of the lock, which a foldable's capture takes. An error thrown before any step runs,
+/// such as a busy clone or a missing build, is thrown.
+public struct StepRunner: Sendable {
+    /// How long a relaunch watches the app for a crash before the steps start.
+    public static let crashWindow: Duration = .seconds(1)
+
+    let ui: UIService
+    let apps: RunService
+    let routes: @Sendable (any ArrivalLooking) -> RouteService
+    let media: MediaService
+    let now: @Sendable () -> Date
+
+    public init(ui: UIService, apps: RunService, routes: @escaping @Sendable (any ArrivalLooking) -> RouteService,
+                media: MediaService, now: @escaping @Sendable () -> Date = { Date() }) {
+        self.ui = ui
+        self.apps = apps
+        self.routes = routes
+        self.media = media
+        self.now = now
+    }
+
+    public func run(_ plan: StepPlan, device: String?, relaunch: Bool,
+                    in ctx: inout WorktreeContext) async throws -> StepRunOutcome {
+        let began = now()
+        let opening = Self.leadingOpen(plan)
+        var outcome = try await start(plan, opening: opening, device: device, relaunch: relaunch, in: &ctx)
+        let rest = opening == nil ? plan.steps : Array(plan.steps.dropFirst())
+        if outcome.failure == nil, !rest.isEmpty {
+            let ran = try await ui.batched(device: device, in: &ctx) { batchedUI, ctx in
+                try await steps(rest, on: batchedUI, device: device, in: &ctx)
+            }
+            outcome.done += ran.done
+            outcome.failure = ran.failure
+        }
+        if var failure = outcome.failure {
+            failure.screenshot = await screenshot(device: device, notes: &failure.notes, in: &ctx)
+            outcome.failure = failure
+        }
+        outcome.ms = ms(since: began)
+        return outcome
+    }
+
+    /// The first step and its words, when the plan restarts the app with it.
+    private static func leadingOpen(_ plan: StepPlan) -> (step: PlannedStep, words: [String])? {
+        guard plan.restartsAtStart, let first = plan.steps.first, case .open(_, let words) = first.line.step else {
+            return nil
+        }
+        return (first, words)
+    }
+
+    /// The leading `open`, or else the relaunch when one is asked for. What either throws is thrown; a report's
+    /// failure is the run's, with the tree as it is then.
+    private func start(_ plan: StepPlan, opening: (step: PlannedStep, words: [String])?, device: String?,
+                       relaunch: Bool, in ctx: inout WorktreeContext) async throws -> StepRunOutcome {
+        var outcome = StepRunOutcome(done: [], failure: nil, ms: 0)
+        var failure: StepFailure?
+        if let opening {
+            let began = now()
+            let report = try await routes(ui).open(try OpenRequest.parse(opening.words), Self.openOptions(device),
+                                                   in: &ctx)
+            guard let error = report.failure else {
+                outcome.done.append(StepDone(opening.step, ms: ms(since: began)))
+                return outcome
+            }
+            failure = StepFailure(report.appEnded ? .startFailed : .unreachable, at: opening.step,
+                                  error: Self.openError(report, error))
+        } else if relaunch {
+            let options = LaunchOptions(preset: plan.preset, crashWindow: Self.crashWindow)
+            let report = try await apps.launch(device: device, options: options, in: &ctx)
+            guard let error = report.failure else { return outcome }
+            failure = StepFailure(.startFailed, at: nil, error: Self.ended(error, crash: report.crash,
+                                                                          log: report.appLog,
+                                                                          output: report.appOutput))
+        }
+        if var failure {
+            failure.tree = await tree(on: ui, for: nil, device: device, notes: &failure.notes, in: &ctx)
+            outcome.failure = failure
+        }
+        return outcome
+    }
+
+    /// Runs `steps` in order on the batch's service until one fails, whose tree is read there.
+    private func steps(_ steps: [PlannedStep], on batchedUI: UIService, device: String?,
+                       in ctx: inout WorktreeContext) async throws -> StepRunOutcome {
+        var ran = StepRunOutcome(done: [], failure: nil, ms: 0)
+        for step in steps {
+            let began = now()
+            do {
+                try await perform(step.line.step, on: batchedUI, device: device, in: &ctx)
+            } catch let error as XcdError {
+                var failure = StepFailure(Self.kind(of: step), at: step, error: error)
+                failure.tree = await tree(on: batchedUI, for: step, device: device, notes: &failure.notes, in: &ctx)
+                ran.failure = failure
+                return ran
+            }
+            ran.done.append(StepDone(step, ms: ms(since: began)))
+        }
+        return ran
+    }
+
+    /// In a path or an `open`: the way in moved. Else a check, or an action.
+    private static func kind(of step: PlannedStep) -> StepFailureKind {
+        if step.inPath { return .unreachable }
+        switch step.line.step {
+        case .open: return .unreachable
+        case .action(let action) where action.isCheck: return .checkFailed
+        default: return .stepFailed
+        }
+    }
+
+    /// One step; an `open` whose report has a failure throws it.
+    private func perform(_ step: Step, on batchedUI: UIService, device: String?,
+                         in ctx: inout WorktreeContext) async throws {
+        switch step {
+        case .preset, .from:
+            return      // a plan's steps hold neither
+        case .open(_, let words):
+            let report = try await routes(batchedUI).open(try OpenRequest.parse(words), Self.openOptions(device),
+                                                          in: &ctx)
+            if let failure = report.failure { throw Self.openError(report, failure) }
+        case .action(let action):
+            try await act(action.with(device: device), on: batchedUI, in: &ctx)
+        }
+    }
+
+    private func act(_ action: StepAction, on ui: UIService, in ctx: inout WorktreeContext) async throws {
+        switch action {
+        case .tap(let target, let options): _ = try await ui.tap(target, options, in: &ctx)
+        case .longPress(let target, let duration, let options):
+            _ = try await ui.longPress(target, duration: duration, options, in: &ctx)
+        case .type(let text, let typing, let options): _ = try await ui.type(text, typing, options, in: &ctx)
+        case .swipe(let swipe, let options): _ = try await ui.swipe(swipe, options, in: &ctx)
+        case .button(let name, let options): _ = try await ui.button(name, options, in: &ctx)
+        case .rotate(let name, let options): _ = try await ui.rotate(name, options, in: &ctx)
+        case .wait(let target, let gone, let options): _ = try await ui.wait(target, gone: gone, options, in: &ctx)
+        case .expect(let target, let condition, let options):
+            _ = try await ui.expect(target, condition, options, in: &ctx)
+        }
+    }
+
+    private static func openOptions(_ device: String?) -> OpenOptions {
+        OpenOptions(device: device, preset: nil, cold: false, dryRun: false)
+    }
+
+    /// The tree the failing action searched (the Home Screen's for a `--system` step), as `ui tree` prints it, or nil
+    /// with a note. A relaunch or an `open` shows the app's.
+    private func tree(on ui: UIService, for step: PlannedStep?, device: String?, notes: inout [String],
+                      in ctx: inout WorktreeContext) async -> String? {
+        var options = UIOptions(device: device, bundle: nil, system: false, role: nil, index: nil, timeout: .seconds(2))
+        if case .action(let action)? = step?.line.step {
+            options.bundle = action.options.bundle
+            options.system = action.options.system
+        }
+        do {
+            return try await ui.tree(all: false, options, in: &ctx).text
+        } catch {
+            notes.append("the tree could not be read: " + Self.words(error))
+            return nil
+        }
+    }
+
+    /// A screenshot where `ui screenshot` saves one, or nil with a note.
+    private func screenshot(device: String?, notes: inout [String], in ctx: inout WorktreeContext) async -> String? {
+        do {
+            return try await media.screenshot(device: device, out: nil, in: &ctx).path
+        } catch {
+            notes.append("no screenshot: " + Self.words(error))
+            return nil
+        }
+    }
+
+    private static func words(_ error: any Error) -> String { (error as? XcdError)?.message ?? "\(error)" }
+
+    private func ms(since began: Date) -> Int { Int((now().timeIntervalSince(began) * 1000).rounded()) }
+}
+
+/// An app that ended while xcd watched it, said for a step run: the reports keep its crash, last output, and log in
+/// their own text, which a step run does not print, and their `next:` names their own command.
+extension StepRunner {
+    /// An `open`'s failure: when the app ended, with what the report knew of it.
+    private static func openError(_ report: OpenReport, _ error: XcdError) -> XcdError {
+        guard report.appEnded else { return error }
+        return ended(error, crash: report.crash, log: report.app?.log, output: report.appOutput)
+    }
+
+    /// The error's message and code, then the crash and its frames, the report's path, the app's last output, and
+    /// its log, with a `next:` that says where to look and to run the steps again.
+    private static func ended(_ error: XcdError, crash: CrashReport?, log: String?, output: [String]?) -> XcdError {
+        var details = error.details
+        if let crash {
+            details.append("crash: " + [crash.exception, crash.termination].compactMap { $0 }.joined(separator: ", "))
+            details += crash.frames.map { "  " + $0 }
+            details.append("report: \(crash.path)")
+        }
+        if let output, !output.isEmpty {
+            details.append("app output (last lines):")
+            details += output.map { "  " + $0 }
+        }
+        if let log { details.append("app log: \(log)") }
+        let next: String
+        if let crash {
+            next = "fix the crash (its report: \(crash.path)), then run the steps again"
+        } else if let log {
+            next = "check the app's output in \(log) and its logs with `xcd logs`, then run the steps again"
+        } else {
+            next = "check the app's logs with `xcd logs`, then run the steps again"
+        }
+        return XcdError(error.code, error.message, next: next, details: details)
+    }
+}

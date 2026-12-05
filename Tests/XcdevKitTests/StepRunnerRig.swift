@@ -1,0 +1,135 @@
+import Foundation
+import Testing
+import XcdevTestSupport
+@testable import XcdevKit
+
+/// A step runner over `SimulatorUIRig`: its UI service drives the `iphone` clone through one scripted companion on the
+/// sample screen, and its launches, links, and screenshots go through stubbed simctl calls. The config adds the step
+/// library tests' presets and routes, each route expecting an element of the sample screen, and `lost`, a route that
+/// restarts the app and expects an element that is not there. A class, so a test can pass `&rig.ctx` while it calls
+/// `rig.runner`.
+final class StepRunnerRig {
+    static let yaml = SimulatorUIRig.yaml + "\n" + """
+    presets:
+      seeded: { args: [-seed] }
+      empty: { env: { EMPTY: "1" } }
+    deeplinks:
+      routes:
+        item: { description: Item, url: "app://item/{id}", params: { id: {} }, expect: "id:tapCount" }
+        fresh: { description: Fresh, url: "app://home", preset: seeded, expect: "id:tapCount" }
+        login: { description: Login, launch: { args: [-login] }, expect: "id:tapCount" }
+        reset: { description: Reset, run: ./reset.sh }
+        lost: { description: Lost, url: "app://lost", preset: seeded, expect: "id:missing" }
+    """
+    /// The launches' clock: every launch is at this time, so a crash report dated then is the launch's.
+    static let launchedAt = Date(timeIntervalSince1970: 1_791_100_000)
+    /// The pid `simctl launch` gives the app.
+    static let pid: Int32 = 4242
+
+    let base: SimulatorUIRig
+    let companion: ScriptedCompanion
+    let runner: StepRunner
+
+    var ctx: WorktreeContext {
+        get { base.ctx }
+        set { base.ctx = newValue }
+    }
+
+    /// Where the launches' crash watch looks for crash reports.
+    let crashDir: String
+
+    /// The record each request's client was made for, in order.
+    var made: Shared<[CompanionRecord]> { base.made }
+    var worktree: FakeWorktree { base.worktree }
+    /// The companions started, in order.
+    var detached: FakeDetachedProcesses { base.detached }
+
+    /// The `simctl launch` command lines, in order.
+    var launches: [String] { worktree.runner.commandLines.filter { $0.contains("simctl launch ") } }
+
+    /// `probe` answers each launch's crash watch: by default the app keeps running. `yaml` replaces the config, and
+    /// `companion` the sample screen's.
+    init(yaml: String = StepRunnerRig.yaml, probe: FakeProbe = FakeProbe(),
+         companion: ScriptedCompanion? = nil) throws {
+        let companion = try companion ?? ScriptedCompanion()
+        let base = try SimulatorUIRig([companion], yaml: yaml)
+        let worktree = base.worktree
+        // A launch finds the project before it starts the app.
+        try FileManager.default.createDirectory(atPath: worktree.root + "/App.xcodeproj",
+                                                withIntermediateDirectories: true)
+        Self.stubSimctl(worktree.runner)
+        let provisioner = base.service.provisioner
+        let builds = BuildService(runner: worktree.runner, provisioner: provisioner, now: { Self.launchedAt })
+        let crashDir = worktree.root + "/DiagnosticReports"
+        let watcher = CrashWatcher(probe: probe, locator: CrashReportLocator(directory: crashDir), sleep: Instant.sleep)
+        let apps = RunService(builds: builds, watcher: watcher, sleep: Instant.sleep)
+        let media = MediaService(provisioner: provisioner, detached: base.detached, currentDirectory: worktree.root,
+                                 sleep: Instant.sleep)
+        self.base = base
+        self.companion = companion
+        self.crashDir = crashDir
+        runner = StepRunner(ui: base.service, apps: apps, routes: { RouteService(apps: apps, arrival: $0) },
+                            media: media)
+    }
+
+    /// The app's container, where `ps` would list its process; the rig's `ps` lists none, so the app is never
+    /// running before a launch.
+    static let container = "/sims/U1/data/Containers/Bundle/Application/AB12/SampleApp.app"
+
+    private static func stubSimctl(_ fake: FakeProcessRunner) {
+        fake.stub(["xcrun", "simctl", "get_app_container"], stdout: container + "\n")
+        fake.stub(["xcrun", "simctl", "openurl"])
+        fake.stub(["xcrun", "simctl", "terminate"])
+        fake.stub(["xcrun", "simctl", "launch"]) { inv in
+            try "SampleApp launched\n".write(toFile: String(inv.arguments[3].dropFirst("--stdout=".count)),
+                                             atomically: true, encoding: .utf8)
+            return ProcessOutput(stdout: "dev.xcdev.SampleApp: \(pid)\n")
+        }
+        fake.stub(["xcrun", "simctl", "io"]) { inv in
+            let png: [UInt8] = [
+                0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+                0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0x04, 0xB6, 0, 0, 0x0A, 0x3E,
+            ]
+            FileManager.default.createFile(atPath: inv.arguments.last!, contents: Data(png))
+            return ProcessOutput(stderr: "Wrote screenshot to: \(inv.arguments.last!)\n")
+        }
+    }
+
+    /// Every screenshot fails, as `simctl io` does on a simulator that went away.
+    func failScreenshots() {
+        worktree.runner.stub(["xcrun", "simctl", "io"], exitCode: 1, stderr: "Invalid device: shut down\n")
+    }
+
+    /// Writes the recorded crash report of SampleApp as the launched process's, dated at the launches' clock, and
+    /// returns its path.
+    @discardableResult
+    func writeCrashReport() throws -> String {
+        try FileManager.default.createDirectory(atPath: crashDir, withIntermediateDirectories: true)
+        let ips = crashDir + "/SampleApp-2026-09-30-195619.ips"
+        let text = Fixture.string("crash-sim.ips").replacingOccurrences(of: "\"pid\" : 46606,",
+                                                                        with: "\"pid\" : \(Self.pid),")
+        try text.write(toFile: ips, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: Self.launchedAt], ofItemAtPath: ips)
+        return ips
+    }
+
+    /// The app log of the last launch, as the launch recorded it.
+    func lastAppLog() throws -> String { try #require(try AppStateStore.load(ctx.paths).lastLaunch?.appLog) }
+
+    /// Writes `files` (paths under the worktree) and resolves `text` as a step file of `kind` through the library.
+    func plan(_ text: String, kind: StepFileKind = .scratch, files: [String: String] = [:]) throws -> StepPlan {
+        let root = ctx.location.worktreeRoot
+        for (path, content) in files {
+            let full = root + "/" + path
+            try FileManager.default.createDirectory(atPath: (full as NSString).deletingLastPathComponent,
+                                                    withIntermediateDirectories: true)
+            try content.write(toFile: full, atomically: true, encoding: .utf8)
+        }
+        let file = kind == .scratch ? "<stdin>" : "xcdev/journeys/j.steps"
+        let (read, issues) = StepFileReader.read(text, file: file, name: "j", kind: kind, parse: StepTestParser.parse)
+        #expect(issues.isEmpty)
+        return try StepLibrary(worktreeRoot: root, parse: StepTestParser.parse).plan(read, config: ctx.config).get()
+    }
+
+    func remove() { base.remove() }
+}
