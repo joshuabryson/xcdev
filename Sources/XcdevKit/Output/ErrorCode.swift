@@ -40,6 +40,7 @@ public enum ErrorCode: String, Codable, Sendable, CaseIterable {
     case subprocessFailed = "subprocess_failed"
     case gitFailed = "git_failed"
     case stepsInvalid = "steps_invalid"
+    case checkFailed = "check_failed"
     case timeout
     case doctorProblems = "doctor_problems"
     case internalError = "internal"
@@ -49,7 +50,7 @@ public enum ErrorCode: String, Codable, Sendable, CaseIterable {
     public var exitCode: Int32 {
         switch self {
         case .buildFailed, .testFailed, .appCrashed, .elementNotFound, .elementNotHittable, .waitTimeout, .hookFailed,
-             .routeFailed, .lintFailed, .formatFailed:
+             .routeFailed, .lintFailed, .formatFailed, .checkFailed:
             return 1
         case .usage, .notInProject, .configMissing, .configInvalid, .deviceUnknown,
              .deviceTypeUnknown, .worktreeNotFound, .worktreeDirty, .appNotBuilt, .elementAmbiguous, .staleRef,
@@ -124,6 +125,8 @@ public enum ErrorCode: String, Codable, Sendable, CaseIterable {
         case .gitFailed: return "git itself failed, rather than answering \"no\"; git's message follows."
         case .stepsInvalid: return "A step file (a journey, a path, or xcd ui steps input) has a line xcd refuses; "
             + "each problem is listed with its file and line."
+        case .checkFailed: return "An expect in a step file did not hold within its timeout; the failure shows what "
+            + "the element held, the tree, and a screenshot."
         case .timeout: return "An external command ran past its deadline and was stopped."
         case .doctorProblems: return "`xcd doctor` or `xcd prune` found problems that remain; "
             + "each one says how to fix it."

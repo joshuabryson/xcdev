@@ -104,9 +104,14 @@ enum UIRunnerErrors {
         }
         let appeared = failure.message.contains("did not appear")
         let what = appeared ? "did not appear within" : "is still on screen after"
-        let seen = failure.seen.prefix(8).joined(separator: ", ")
         return XcdError(.waitTimeout, "\(target) \(what) \(DurationText.format(timeout))",
-                        next: failure.seen.isEmpty ? "run `xcd ui tree`" : "on screen now: \(seen); run `xcd ui tree`")
+                        next: failure.seen.isEmpty ? "run `xcd ui tree`"
+                                                   : "on screen now: \(seenNames(failure.seen)); run `xcd ui tree`")
+    }
+
+    /// The names on screen as an error lists them: the first eight.
+    static func seenNames(_ seen: [String]) -> String {
+        seen.prefix(8).joined(separator: ", ")
     }
 
     static func appNotForeground(_ failure: RunnerFailure, target: String, _: Duration) -> XcdError {
