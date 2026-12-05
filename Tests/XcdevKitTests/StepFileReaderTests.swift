@@ -2,36 +2,9 @@ import Testing
 @testable import XcdevKit
 
 @Suite struct StepFileReaderTests {
-    /// Stands in for the xcd target's parser: knows `tap <target> [--index N]` and `wait <target> [--gone]`.
-    static let parse: StepCommandParser = { words in
-        let options = UIOptions(device: nil, bundle: nil, system: words.contains("--system"), role: nil,
-                                index: words.firstIndex(of: "--index").map { Int(words[$0 + 1])! },
-                                timeout: .seconds(2))
-        switch words.first {
-        case "tap": return .tap(target: words[1], options: options)
-        case "wait": return .wait(target: words[1], gone: words.contains("--gone"), options: options)
-        default: throw XcdError(.usage, "unknown subcommand")
-        }
-    }
-
-    /// Also knows `type "x" --into T` and `swipe up --on T`.
-    static let parseWithTargets: StepCommandParser = { words in
-        let options = UIOptions(device: nil, bundle: nil, system: false, role: nil, index: nil, timeout: .seconds(2))
-        func value(after flag: String) -> String? { words.firstIndex(of: flag).map { words[$0 + 1] } }
-        switch words.first {
-        case "type":
-            return .type(text: words[1], typing: TypeOptions(into: value(after: "--into"), clear: false, submit: false),
-                         options: options)
-        case "swipe":
-            return .swipe(SwipeOptions(direction: words[1], on: value(after: "--on"), from: nil, to: nil),
-                          options: options)
-        default: return try parse(words)
-        }
-    }
-
     func read(_ text: String, kind: StepFileKind = .journey) -> (StepFile, [String]) {
         let (file, issues) = StepFileReader.read(text, file: "xcdev/journeys/x.steps", name: "x", kind: kind,
-                                                 parse: Self.parse)
+                                                 parse: StepTestParser.parse)
         return (file, issues.map(\.text))
     }
 
@@ -159,7 +132,7 @@ import Testing
 
     @Test func refusesPointsAndRefsNamedByIntoAndOn() {
         let (_, issues) = StepFileReader.read("type \"x\" --into @1,2\nswipe up --on e4\nexpect id:x", file: prefix,
-                                              name: "x", kind: .journey, parse: Self.parseWithTargets)
+                                              name: "x", kind: .journey, parse: StepTestParser.withTargets)
         #expect(issues.map(\.text) == [
             "\(prefix):1: '@1,2' is a point, which taps whatever is there: "
                 + "name an element with id:, label:, or label~",
