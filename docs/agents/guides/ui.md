@@ -92,6 +92,7 @@ A step file holds several `xcd ui` steps, and `xcd ui steps` runs them in one go
 | `enabled`, `disabled` | The element is enabled, or not. |
 | `selected`, `unselected` | The element is selected, or not. |
 
+- A text's words are its label. `value` is what a field, a switch, or a slider holds.
 - `expect` takes `--role`, `--index`, `--timeout`, and `--system`.
 - The default timeout is 5s (2s for an action, 10s for `wait`). Any timeout is cut to 120s.
 - A state check needs exactly one match. Two matches fail as ambiguous, even when one is off screen.
@@ -105,6 +106,8 @@ A step file holds several `xcd ui` steps, and `xcd ui steps` runs them in one go
 - With `preset` or `from`, `xcd ui steps` relaunches the app first, with the preset.
 - `open <route> [name=value ...]` goes to a route from `.xcdev.yml`. It takes a route name, never a URL.
 - A route that restarts the app (one with a preset, or a launch route) may only be the first step.
+- A first-step `open` runs before the other steps. One that restarts the app takes the place of the relaunch, and starts the app with the file's preset.
+- An `open` after the first step sends to the running app. When the app is not running, that step fails (`app_crashed`), and the app is not started.
 - A route that runs a project script is refused.
 
 ### Running
@@ -125,7 +128,7 @@ type "me@example.com" --into id:email
 type "hunter2" --into id:password --submit
 tap "label:Sign In"
 expect id:welcome
-expect id:welcome value~"welcome back"
+expect id:welcome label "Welcome back"
 ```
 
 ## On a Mac

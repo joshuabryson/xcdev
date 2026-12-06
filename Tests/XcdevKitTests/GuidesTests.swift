@@ -80,6 +80,17 @@ import Testing
         }
     }
 
+    /// A text's words are its label, so the example checks the label; and where a leading `open` and a later one run.
+    @Test func theUIGuidesStepExampleChecksALabel() throws {
+        let guide = try Guides.guide("ui").markdown
+        #expect(guide.contains("expect id:welcome label \"Welcome back\"") && !guide.contains("value~\"welcome back\""))
+        #expect(guide.contains("A text's words are its label. `value` is what a field, a switch, or a slider holds."))
+        #expect(guide.contains("A first-step `open` runs before the other steps. One that restarts the app takes the "
+                                   + "place of the relaunch, and starts the app with the file's preset."))
+        #expect(guide.contains("An `open` after the first step sends to the running app. When the app is not "
+                                   + "running, that step fails (`app_crashed`), and the app is not started."))
+    }
+
     /// What idb's companion cannot do on a simulator: type outside a US keyboard (and the way round it), press the
     /// action and camera buttons, or paste; and installing it is the user's call, with all three lines.
     @Test func uiGuideSaysWhatTheSimulatorDriverCannotDo() throws {
