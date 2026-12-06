@@ -1,20 +1,20 @@
 import Foundation
 
 /// Where a path, journey, preset, route or hook stands against `xcdev/journeys.lock` (spec §9.3).
-public enum JourneyStatus: String, Codable, Sendable {
+enum JourneyStatus: String, Codable, Sendable {
     case approved, unreviewed, new, changed, deleted, blocked, overridden, unused
 
     /// Approved, unreviewed and new files run. The rest wait for the user's approval or for a fix.
-    public var runs: Bool { self == .approved || self == .unreviewed || self == .new }
+    var runs: Bool { self == .approved || self == .unreviewed || self == .new }
 }
 
 /// A path or journey file, or a preset, route or hook that one uses, with its status.
-public struct ReviewedFile: Codable, Sendable, Equatable {
-    public let kind: LockEntry.Kind
-    public let name: String
-    public var status: JourneyStatus
+struct ReviewedFile: Codable, Sendable, Equatable {
+    let kind: LockEntry.Kind
+    let name: String
+    var status: JourneyStatus
     /// What blocks or overrides it, as `<kind> <name> (<status>)`.
-    public var because: [String]
+    var because: [String]
 
     /// `"<kind>:<name>"`, as `LockEntry.key` spells it.
     var key: String { "\(kind.rawValue):\(name)" }
@@ -25,12 +25,12 @@ public struct ReviewedFile: Codable, Sendable, Equatable {
 
 /// What the lock review found: each path and journey, and each preset, route and hook they use, with a status; the
 /// lock's entries that xcd did not write; and the `unreviewed` entries the review added.
-public struct LockReview: Sendable {
+struct LockReview: Sendable {
     /// Sorted by kind, then name.
-    public var files: [ReviewedFile]
-    public var subjects: [ReviewedFile]
-    public var flagged: [String]
-    public var added: [LockEntry]
+    var files: [ReviewedFile]
+    var subjects: [ReviewedFile]
+    var flagged: [String]
+    var added: [LockEntry]
     /// For each journey, the keys (`<kind>:<name>`) of the paths, presets, routes and hook it uses, through its
     /// `from` chain too.
     var uses: [String: Set<String>] = [:]
@@ -40,7 +40,7 @@ public struct LockReview: Sendable {
     /// use is overridden.
     var trackedMissing = false
 
-    public func status(_ kind: LockEntry.Kind, _ name: String) -> ReviewedFile? {
+    func status(_ kind: LockEntry.Kind, _ name: String) -> ReviewedFile? {
         (files + subjects).first { $0.kind == kind && $0.name == name }
     }
 
@@ -51,7 +51,7 @@ public struct LockReview: Sendable {
 
     /// Everything changed or deleted, which only the user's approval lets run again. With names, only those
     /// journeys and what they use.
-    public func waiting(for journeys: [String]?) -> [ReviewedFile] {
+    func waiting(for journeys: [String]?) -> [ReviewedFile] {
         let waiting = (files + subjects).filter { $0.status == .changed || $0.status == .deleted }
         guard let journeys else { return waiting }
         let covered = journeys.reduce(into: Set<String>()) { keys, name in

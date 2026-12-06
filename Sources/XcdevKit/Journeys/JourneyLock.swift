@@ -1,21 +1,21 @@
 import Foundation
 
 /// One line of `xcdev/journeys.lock`: what the user approved, or xcd recorded as waiting, for one definition.
-public struct LockEntry: Sendable, Hashable, Codable {
+struct LockEntry: Sendable, Hashable, Codable {
     /// The kinds, in the order the file lists them.
-    public enum Kind: String, Sendable, Codable, CaseIterable { case path, journey, preset, route, hook }
+    enum Kind: String, Sendable, Codable, CaseIterable { case path, journey, preset, route, hook }
 
-    public enum State: String, Sendable, Codable { case approved, unreviewed }
+    enum State: String, Sendable, Codable { case approved, unreviewed }
 
-    public var fingerprint: String
-    public var state: State
-    public let kind: Kind
-    public let name: String
+    var fingerprint: String
+    var state: State
+    let kind: Kind
+    let name: String
 
     /// `"<kind>:<name>"`, worked out from the kind and name so it can never drift from them.
-    public var key: String { "\(kind.rawValue):\(name)" }
+    var key: String { "\(kind.rawValue):\(name)" }
 
-    public init(fingerprint: String, state: State, kind: Kind, name: String) {
+    init(fingerprint: String, state: State, kind: Kind, name: String) {
         self.fingerprint = fingerprint
         self.state = state
         self.kind = kind
@@ -26,23 +26,23 @@ public struct LockEntry: Sendable, Hashable, Codable {
 }
 
 /// `xcdev/journeys.lock`: the fingerprint and approval state of every journey, path, preset, route and hook.
-public struct JourneyLock: Sendable, Equatable {
-    public static let file = "xcdev/journeys.lock"
+struct JourneyLock: Sendable, Equatable {
+    static let file = "xcdev/journeys.lock"
     static let header = "# Written by xcd. Never edit it: changes need the user's approval (xcd journey approve)."
 
     /// The entries in the file's order.
-    public var entries: [LockEntry]
+    var entries: [LockEntry]
     /// The 1-based numbers of the lines that are not lines xcd writes.
-    public var unreadable: [Int]
+    var unreadable: [Int]
 
-    public init(entries: [LockEntry], unreadable: [Int] = []) {
+    init(entries: [LockEntry], unreadable: [Int] = []) {
         self.entries = entries
         self.unreadable = unreadable
     }
 
     /// Reads a lock file. A line that is not one xcd writes (a conflict marker, a wrong field count, a bad
     /// fingerprint, state or kind, a second entry for a key already seen) is listed in `unreadable` and skipped.
-    public static func parse(_ text: String) -> JourneyLock {
+    static func parse(_ text: String) -> JourneyLock {
         parse(lines: text.split(separator: "\n", omittingEmptySubsequences: false).map { (String($0), true) })
     }
 
@@ -90,7 +90,7 @@ public struct JourneyLock: Sendable, Equatable {
 
     /// The file's text: the header, then the entries sorted by kind and name; the header alone when there are none
     /// (`save` removes the file then instead of writing it).
-    public var text: String {
+    var text: String {
         let lines = Self.sorted(entries).map { entry in
             let state = entry.state.rawValue.padding(toLength: 10, withPad: " ", startingAt: 0)
             return "\(entry.fingerprint)  \(state)  \(entry.kind.rawValue) \(entry.name)"
@@ -107,7 +107,7 @@ public struct JourneyLock: Sendable, Equatable {
     }
 
     /// Setting keeps `entries` in the sorted order `text` writes.
-    public subscript(kind: LockEntry.Kind, name: String) -> LockEntry? {
+    subscript(kind: LockEntry.Kind, name: String) -> LockEntry? {
         get { entries.first { $0.kind == kind && $0.name == name } }
         set {
             entries.removeAll { $0.kind == kind && $0.name == name }
@@ -122,14 +122,14 @@ public struct JourneyLock: Sendable, Equatable {
     }
 
     /// Reads the lock under a worktree; a missing file is an empty lock, and a line that is not UTF-8 is unreadable.
-    public static func load(worktreeRoot: String) throws -> JourneyLock {
+    static func load(worktreeRoot: String) throws -> JourneyLock {
         let path = worktreeRoot + "/" + file
         guard FileManager.default.fileExists(atPath: path) else { return JourneyLock(entries: []) }
         return parse(try Data(contentsOf: URL(fileURLWithPath: path)))
     }
 
     /// Writes the lock atomically, making `xcdev/` when needed. With no entries it removes the file instead.
-    public func save(worktreeRoot: String) throws {
+    func save(worktreeRoot: String) throws {
         let path = worktreeRoot + "/" + Self.file
         let manager = FileManager.default
         if entries.isEmpty {

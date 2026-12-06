@@ -163,8 +163,8 @@ public struct RunService: Sendable {
     /// What a journey begins from: the app stopped, uninstalled, installed again, and (when `launch`) started with
     /// `preset` and watched for a crash; the post-launch hook runs after the start. A journey whose first line
     /// restarts the app passes `launch: false`, and gets nil. Simulators only.
-    public func freshStart(device: String?, preset: String?, launch: Bool,
-                           in ctx: inout WorktreeContext) async throws -> RunReport? {
+    func freshStart(device: String?, preset: String?, launch: Bool,
+                    in ctx: inout WorktreeContext) async throws -> RunReport? {
         let name = try builds.provisioner.deviceName(device, config: ctx.config)
         if ctx.config.allDevices[name]?.isMac == true {
             throw XcdError(.platformUnsupported, "step files run on iOS simulators only for now",

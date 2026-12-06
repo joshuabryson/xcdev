@@ -18,9 +18,9 @@ public struct JourneyService: Sendable {
     let globalPaths: GlobalPaths
     let now: @Sendable () -> Date
 
-    public init(builds: BuildService, apps: RunService, ui: UIService, media: MediaService,
-                routes: @escaping @Sendable (any ArrivalLooking) -> RouteService, runner: any ProcessRunning,
-                globalPaths: GlobalPaths, now: @escaping @Sendable () -> Date = { Date() }) {
+    init(builds: BuildService, apps: RunService, ui: UIService, media: MediaService,
+         routes: @escaping @Sendable (any ArrivalLooking) -> RouteService, runner: any ProcessRunning,
+         globalPaths: GlobalPaths, now: @escaping @Sendable () -> Date = { Date() }) {
         self.builds = builds
         self.apps = apps
         self.ui = ui

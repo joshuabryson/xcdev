@@ -1,24 +1,24 @@
 import Foundation
 
 /// One journey of a run: passed or failed, with its failure and how long it took, or not run, with why.
-public struct JourneyResult: Codable, Sendable {
-    public let name: String
-    public let status: JourneyStatus
-    public let result: Outcome
+struct JourneyResult: Codable, Sendable {
+    let name: String
+    let status: JourneyStatus
+    let result: Outcome
     /// From its fresh start to its last step; nil when it did not run.
-    public let ms: Int?
-    public let failure: StepFailure?
+    let ms: Int?
+    let failure: StepFailure?
     /// What blocks or overrides it, as the lock review names it; for a journey not run because the build failed, that.
-    public let because: [String]
+    let because: [String]
     /// What a failure with no line failed at: `the fresh start`, or `the run` for an error the step runner threw.
     var source: String?
 
-    public enum Outcome: String, Codable, Sendable { case passed, failed, notRun = "not_run" }
+    enum Outcome: String, Codable, Sendable { case passed, failed, notRun = "not_run" }
 }
 
 /// The build a run used: one it made, the latest one recorded (`--no-build`), or one that failed, in which case no
 /// journey ran.
-public enum BuildFacts: Encodable, Sendable {
+enum BuildFacts: Encodable, Sendable {
     case built
     case notBuilt(finishedAt: Date?)
     case failed(BuildReport)
@@ -26,7 +26,7 @@ public enum BuildFacts: Encodable, Sendable {
     private enum CodingKeys: String, CodingKey { case built, finishedAt, failed }
 
     /// `{built: true}`, `{built: false, finishedAt: <date or null>}`, or `{built: false, failed: <the build>}`.
-    public func encode(to encoder: any Encoder) throws {
+    func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         switch self {
         case .built:
@@ -55,18 +55,18 @@ public enum BuildFacts: Encodable, Sendable {
 /// lock's flags, what waits for the user's approval, and the build. Its failure follows the precedence: the build, then
 /// a journey that failed, then anything flagged, waiting or overridden, then a journey that did not run.
 public struct JourneyRunReport: Reportable {
-    public let results: [JourneyResult]
-    public let paths: [ReviewedFile]
+    let results: [JourneyResult]
+    let paths: [ReviewedFile]
     /// The presets, routes and hook in use.
-    public let subjects: [ReviewedFile]
-    public let flagged: [String]
-    public let waiting: [ReviewedFile]
+    let subjects: [ReviewedFile]
+    let flagged: [String]
+    let waiting: [ReviewedFile]
     /// For a named run: the journeys named, of every journey in the project.
-    public let partial: (ran: Int, of: Int)?
-    public let build: BuildFacts
-    public let notes: [String]
-    public let device: String
-    public let worktree: String
+    let partial: (ran: Int, of: Int)?
+    let build: BuildFacts
+    let notes: [String]
+    let device: String
+    let worktree: String
     /// `.xcdev.yml` alone is missing or invalid, so every subject in use is overridden (`LockReview.trackedMissing`).
     var trackedMissing = false
 

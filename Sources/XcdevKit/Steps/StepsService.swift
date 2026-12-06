@@ -42,8 +42,8 @@ public struct UIStepsReport: Reportable {
     public let total: Int
     public let worktree: String
     /// The path `xcd journey go` ran to, leaving the app on its screen; nil for any other run.
-    public var reached: String?
-    public var notes: [String] = []
+    var reached: String?
+    var notes: [String] = []
 
     private enum CodingKeys: String, CodingKey {
         case file, device, total, steps, failure, ms, worktree, reached, notes

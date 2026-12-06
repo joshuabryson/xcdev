@@ -3,13 +3,13 @@ import Foundation
 /// What `xcd journey list` found: each path and journey, the presets, routes and hook the lock holds, the lock's
 /// flags, and what waits for the user's approval. It is a listing, so it never fails.
 public struct JourneyListReport: Reportable {
-    public let files: [ReviewedFile]
-    public let subjects: [ReviewedFile]
-    public let flagged: [String]
-    public let waiting: [ReviewedFile]
+    let files: [ReviewedFile]
+    let subjects: [ReviewedFile]
+    let flagged: [String]
+    let waiting: [ReviewedFile]
     /// A file whose name is not a step name, as the issue `xcd journey run` gives for it.
-    public let invalid: [String]
-    public let worktree: String
+    let invalid: [String]
+    let worktree: String
 
     /// How many of each, for scripts.
     struct Counts: Encodable {

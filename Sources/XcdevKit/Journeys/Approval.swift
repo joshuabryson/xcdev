@@ -2,12 +2,12 @@ import Foundation
 
 /// The user's terminal, which `xcd journey approve` shows each change on and reads each answer from.
 public struct ApproveTerminal: Sendable {
-    public var interactive: @Sendable () -> Bool
-    public var write: @Sendable (String) -> Void
-    public var read: @Sendable () -> String?
+    var interactive: @Sendable () -> Bool
+    var write: @Sendable (String) -> Void
+    var read: @Sendable () -> String?
 
-    public init(interactive: @escaping @Sendable () -> Bool, write: @escaping @Sendable (String) -> Void,
-                read: @escaping @Sendable () -> String?) {
+    init(interactive: @escaping @Sendable () -> Bool, write: @escaping @Sendable (String) -> Void,
+         read: @escaping @Sendable () -> String?) {
         self.interactive = interactive
         self.write = write
         self.read = read
@@ -58,25 +58,25 @@ public struct ApproveTerminal: Sendable {
 /// What `xcd journey approve` did: each item approved or left, each name with nothing waiting, the answer to the trust
 /// question, and the lines xcd did not write that it removed. It is the user's own choice, so it never fails.
 public struct ApproveReport: Reportable {
-    public enum Outcome: String, Codable, Sendable { case approved, left, nothingToApprove = "nothing_to_approve" }
+    enum Outcome: String, Codable, Sendable { case approved, left, nothingToApprove = "nothing_to_approve" }
 
-    public struct Item: Codable, Sendable, Equatable {
-        public let kind: LockEntry.Kind
-        public let name: String
-        public let outcome: Outcome
+    struct Item: Codable, Sendable, Equatable {
+        let kind: LockEntry.Kind
+        let name: String
+        let outcome: Outcome
     }
 
     /// The trust question's answer: the flagged entries were trusted, or repaired.
-    public enum Trust: String, Codable, Sendable { case trusted, repaired }
+    enum Trust: String, Codable, Sendable { case trusted, repaired }
 
-    public let items: [Item]
+    let items: [Item]
     /// Nil when the trust question was not asked.
-    public let trust: Trust?
+    let trust: Trust?
     /// How many entries the trust question named.
-    public let flaggedEntries: Int
+    let flaggedEntries: Int
     /// How many lines xcd did not write were removed from the lock.
-    public let removedLines: Int
-    public let worktree: String
+    let removedLines: Int
+    let worktree: String
 
     public var envelopeWorktree: String? { worktree }
 
