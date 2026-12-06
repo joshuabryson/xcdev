@@ -17,6 +17,29 @@ extension StepRunnerTests {
         #expect(rig.made.value.count == 2)
     }
 
+    /// A launch route first, after the file's `preset`, starts the app once with both: the preset's arguments, then the
+    /// route's.
+    @Test func aRestartingFirstOpenKeepsTheFilesPreset() async throws {
+        let rig = try StepRunnerRig()
+        defer { rig.remove() }
+        let plan = try await rig.plan("preset seeded\nopen login\nexpect id:tapCount\n")
+        #expect(plan.preset == "seeded" && plan.restartsAtStart)
+        let outcome = try await rig.runner.run(plan, device: nil, relaunch: true, in: &rig.ctx)
+        #expect(outcome.failure == nil && outcome.done.map(\.line) == [2, 3])
+        #expect(rig.launches.count == 1 && rig.launches.first?.hasSuffix(" -seed -login") == true)
+    }
+
+    /// A plain route first, after the file's `preset`: the relaunch starts the app with the preset, and the route's
+    /// link goes to that app with no second start.
+    @Test func aPlainFirstOpenFollowsTheRelaunch() async throws {
+        let rig = try StepRunnerRig()
+        defer { rig.remove() }
+        let plan = try await rig.plan("preset seeded\nopen item id=3\nexpect id:touchCanvas\n")
+        let outcome = try await rig.runner.run(plan, device: nil, relaunch: true, in: &rig.ctx)
+        #expect(outcome.failure == nil && outcome.done.map(\.line) == [2, 3])
+        #expect(rig.launches.count == 1 && rig.launches.first?.hasSuffix(" -seed") == true)
+    }
+
     @Test func aRestartingOpenWhoseAppCrashesIsStartFailed() async throws {
         let rig = try StepRunnerRig(probe: FakeProbe(runningChecks: 0))
         defer { rig.remove() }

@@ -53,8 +53,9 @@ public struct StepRunner: Sendable {
         return (first, words)
     }
 
-    /// The relaunch when one is asked for and no leading `open` restarts the app, then the leading `open`. What
-    /// either throws is thrown; a report's failure is the run's, with the tree as it is then.
+    /// The relaunch when one is asked for and no leading `open` restarts the app, then the leading `open`; one that
+    /// restarts the app starts it with the plan's preset. What either throws is thrown; a report's failure is the
+    /// run's, with the tree as it is then.
     private func start(_ plan: StepPlan, opening: (step: PlannedStep, words: [String])?, device: String?,
                        relaunch: Bool, in ctx: inout WorktreeContext) async throws -> StepRunOutcome {
         var outcome = StepRunOutcome(done: [], failure: nil, ms: 0)
@@ -63,8 +64,9 @@ public struct StepRunner: Sendable {
         }
         if outcome.failure == nil, let opening {
             let began = now()
-            let report = try await routes(ui).open(try OpenRequest.parse(opening.words), Self.openOptions(device),
-                                                   in: &ctx)
+            // A preset on an `open` that does not restart the app would make it restart.
+            let options = Self.openOptions(device, preset: plan.restartsAtStart ? plan.preset : nil)
+            let report = try await routes(ui).open(try OpenRequest.parse(opening.words), options, in: &ctx)
             if let error = report.failure {
                 outcome.failure = StepFailure(Self.startedAndEnded(report) ? .startFailed : .unreachable,
                                               at: opening.step, error: Self.openError(report, error))
@@ -161,8 +163,8 @@ public struct StepRunner: Sendable {
         }
     }
 
-    private static func openOptions(_ device: String?) -> OpenOptions {
-        OpenOptions(device: device, preset: nil, cold: false, dryRun: false)
+    private static func openOptions(_ device: String?, preset: String? = nil) -> OpenOptions {
+        OpenOptions(device: device, preset: preset, cold: false, dryRun: false)
     }
 
     /// The tree the failing action searched (the Home Screen's for a `--system` step), as `ui tree` prints it, or nil
