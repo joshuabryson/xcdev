@@ -166,18 +166,25 @@ public struct JourneyRunReport: Reportable {
         }
         if !waiting.isEmpty {
             let names = waiting.map { "\($0.kind.rawValue) \($0.name)" }.joined(separator: ", ")
-            let keys = waiting.map(\.key).joined(separator: " ")
             problems.append(("\(waiting.count) waiting for the user's approval: \(names)",
-                             "ask the user to run `xcd journey approve \(keys)` in their own terminal"))
+                             Self.approveNext(waiting)))
         }
         let overridden = subjects.filter { $0.status == .overridden }
-        if !overridden.isEmpty {
-            let names = overridden.map { "\($0.kind.rawValue) \($0.name)" }.joined(separator: ", ")
-            let (verb, them) = overridden.count == 1 ? ("is", "it") : ("are", "them")
-            let message = "\(names) \(verb) redefined in .xcdev.local.yml, so the journeys that use \(them) can't run"
-            problems.append((message, "remove the override from .xcdev.local.yml, or ask the user"))
-        }
+        if !overridden.isEmpty { problems.append(Self.overridden(overridden)) }
         return problems
+    }
+
+    /// What to ask the user to approve: `waiting`'s keys, in their order.
+    static func approveNext(_ waiting: [ReviewedFile]) -> String {
+        "ask the user to run `xcd journey approve \(waiting.map(\.key).joined(separator: " "))` in their own terminal"
+    }
+
+    /// What the run says of the subjects `.xcdev.local.yml` redefines.
+    static func overridden(_ subjects: [ReviewedFile]) -> (message: String, next: String) {
+        let names = subjects.map { "\($0.kind.rawValue) \($0.name)" }.joined(separator: ", ")
+        let (verb, them) = subjects.count == 1 ? ("is", "it") : ("are", "them")
+        return ("\(names) \(verb) redefined in .xcdev.local.yml, so the journeys that use \(them) can't run",
+                "remove the override from .xcdev.local.yml, or ask the user")
     }
 }
 

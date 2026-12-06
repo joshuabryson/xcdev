@@ -18,6 +18,9 @@ public struct ReviewedFile: Codable, Sendable, Equatable {
 
     /// `"<kind>:<name>"`, as `LockEntry.key` spells it.
     var key: String { "\(kind.rawValue):\(name)" }
+
+    /// `<kind> <name> (<status>)`, as another file's `because` names it.
+    var cause: String { "\(kind.rawValue) \(name) (\(status.rawValue))" }
 }
 
 /// What the lock review found: each path and journey, and each preset, route and hook they use, with a status; the
@@ -36,6 +39,11 @@ public struct LockReview: Sendable {
 
     public func status(_ kind: LockEntry.Kind, _ name: String) -> ReviewedFile? {
         (files + subjects).first { $0.kind == kind && $0.name == name }
+    }
+
+    /// The paths and subjects that block or override `file`: those its `because` names.
+    func causes(of file: ReviewedFile) -> [ReviewedFile] {
+        (files + subjects).filter { file.because.contains($0.cause) }
     }
 
     /// Everything changed or deleted, which only the user's approval lets run again. With names, only those

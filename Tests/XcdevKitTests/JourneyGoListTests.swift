@@ -58,6 +58,37 @@ import XcdevTestSupport
         #expect(!rig.fake.commandLines.contains { $0.contains("simctl") })
     }
 
+    /// Ruling Q: a path blocked by a changed preset names the preset, and its `next:` is the preset's approval.
+    @Test func goOnABlockedPathNamesWhatBlocksItAndItsApproval() async throws {
+        let rig = try JourneyRig()
+        defer { rig.remove() }
+        try rig.write("xcdev/paths/cart.steps", "preset seeded\n" + Self.steps)
+        try commit(rig)
+        _ = try await list(rig)
+        let yaml = StepRunnerRig.yaml.replacingOccurrences(of: "[-seed]", with: "[-seed, -more]")
+        try rig.write(ConfigLoader.fileName, yaml)
+        rig.ctx = WorktreeContext(location: rig.ctx.location, config: try ConfigLoader.parse(main: yaml),
+                                  state: rig.ctx.state)
+        let blocked = XcdError(.approvalNeeded, "path cart is blocked: preset seeded (changed)",
+                               next: "ask the user to run `xcd journey approve preset:seeded` in their own terminal")
+        await #expect(throws: blocked) { try await go(rig) }
+        #expect(!rig.fake.commandLines.contains { $0.contains("simctl") })
+    }
+
+    /// Ruling Q: a path whose preset `.xcdev.local.yml` redefines gets the run's overridden message and `next:`.
+    @Test func goOnAnOverriddenPathGivesTheOverridesNext() async throws {
+        let rig = try JourneyRig()
+        defer { rig.remove() }
+        try rig.write("xcdev/paths/cart.steps", "preset seeded\n" + Self.steps)
+        let merged = try ConfigLoader.parse(main: StepRunnerRig.yaml, local: "presets:\n  seeded: { args: [-other] }\n")
+        rig.ctx = WorktreeContext(location: rig.ctx.location, config: merged, state: rig.ctx.state)
+        let message = "preset seeded is redefined in .xcdev.local.yml, so the journeys that use it can't run"
+        let overridden = XcdError(.approvalNeeded, message,
+                                  next: "remove the override from .xcdev.local.yml, or ask the user")
+        await #expect(throws: overridden) { try await go(rig) }
+        #expect(!rig.fake.commandLines.contains { $0.contains("simctl") })
+    }
+
     @Test func goRunsWithAFlaggedLockAndSaysSo() async throws {
         let rig = try JourneyRig()
         defer { rig.remove() }

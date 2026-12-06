@@ -39,11 +39,7 @@ extension JourneyService {
             throw XcdError(.internalError, "the lock review gave path \(path) no status",
                            next: "this is a bug in xcd; please report it")
         }
-        guard reviewed.status.runs else {
-            throw XcdError(.approvalNeeded, "path \(path) is \(reviewed.status.rawValue)",
-                           next: "try your edit with `xcd ui steps \(StepLibrary.folder)/paths/\(path).steps`, "
-                               + "and ask the user to run `xcd journey approve path:\(path)`")
-        }
+        guard reviewed.status.runs else { throw Self.refusal(reviewed, in: review) }
         let outcome = try await steps.run(plan, device: device, start: .relaunch, in: &ctx)
         var report = UIStepsReport(file: "\(StepLibrary.folder)/paths/\(path).steps", device: deviceName,
                                    outcome: outcome, total: plan.steps.count, worktree: ctx.state.name)
@@ -53,6 +49,30 @@ extension JourneyService {
                                 + "ask the user to run `xcd journey approve --all`")
         }
         return report
+    }
+
+    /// Why `go` won't run a path that doesn't run (Ruling Q). A blocked path names what blocks it, and its `next:` is
+    /// the approval of the blockers that are changed or deleted, or the run's override `next:` when an override
+    /// blocks it. An overridden path gets the run's overridden message and `next:` for the subjects that override it.
+    /// A changed or deleted path, or one whose causes the review does not name, says so and points to trying the edit.
+    static func refusal(_ path: ReviewedFile, in review: LockReview) -> XcdError {
+        let causes = review.causes(of: path)
+        let overriding = causes.filter { $0.status == .overridden }
+        let approvals = causes.filter { $0.status == .changed || $0.status == .deleted }
+        switch path.status {
+        case .blocked where !overriding.isEmpty || !approvals.isEmpty:
+            let message = "path \(path.name) is blocked: " + path.because.joined(separator: ", ")
+            let next = overriding.isEmpty ? JourneyRunReport.approveNext(approvals)
+                                          : JourneyRunReport.overridden(overriding).next
+            return XcdError(.approvalNeeded, message, next: next)
+        case .overridden where !overriding.isEmpty:
+            let said = JourneyRunReport.overridden(overriding)
+            return XcdError(.approvalNeeded, said.message, next: said.next)
+        default:
+            return XcdError(.approvalNeeded, "path \(path.name) is \(path.status.rawValue)",
+                            next: "try your edit with `xcd ui steps \(StepLibrary.folder)/paths/\(path.name).steps`, "
+                                + "and ask the user to run `xcd journey approve path:\(path.name)`")
+        }
     }
 
     /// Every path, journey and subject with its status, after the lock review, which adds `unreviewed` entries as
