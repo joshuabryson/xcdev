@@ -13,17 +13,25 @@ public struct ApproveTerminal: Sendable {
         self.read = read
     }
 
-    /// Standard input and output.
-    public static func live() -> ApproveTerminal {
-        ApproveTerminal(
+    /// Standard input and output; with `json`, what approve writes goes to standard error (`writer`).
+    public static func live(json: Bool = false) -> ApproveTerminal {
+        let toStandardOutput: @Sendable (String) -> Void = { text in
+            fputs(text, stdout)
+            fflush(stdout)
+        }
+        return ApproveTerminal(
             interactive: {
                 ApproveTerminal.interactive(stdin: isatty(STDIN_FILENO) == 1, stdout: isatty(STDOUT_FILENO) == 1)
             },
-            write: { text in
-                fputs(text, stdout)
-                fflush(stdout)
-            },
+            write: writer(json: json, stdout: toStandardOutput, stderr: { StandardError.write($0) }),
             read: { readLine() })
+    }
+
+    /// Where approve writes its prompts, diffs and listing: standard output, or with `--json` standard error, so
+    /// standard output holds only the one JSON object the command prints (Ruling U).
+    static func writer(json: Bool, stdout: @escaping @Sendable (String) -> Void,
+                       stderr: @escaping @Sendable (String) -> Void) -> @Sendable (String) -> Void {
+        json ? stderr : stdout
     }
 
     /// Approve asks only when standard input and standard output are both terminals, so an agent's shell can't answer
@@ -136,23 +144,23 @@ extension JourneyService {
         return answers.report(named: named, worktree: ctx.state.name)
     }
 
-    /// What approve walks: the lock as the review left it, with its flags.
+    /// What approve walks: the lock as the review left it, with its flags, and each hand-set entry for a name this
+    /// Mac has records of put back as its newest record has it (Ruling P).
     private static func walk(_ review: LockReview, library: StepLibrary, log: ApprovalLog,
                              versions: ApprovalVersions) throws -> ApprovalWalk {
-        let (lock, lines) = try lockLines(worktreeRoot: versions.root)
-        let records = log.records()
-        let flags = LockFlags(unrecorded: lock.entries.filter { !log.matches($0, in: records) },
-                              removed: review.removed, unreadable: lines)
+        var (lock, lines) = try lockLines(worktreeRoot: versions.root)
+        let flags = LockFlags(lock, records: log.records(), log: log, removed: review.removed, unreadable: lines)
+        for entry in flags.restored { lock[entry.kind, entry.name] = entry }
         let tree = [(StepFileKind.path, LockEntry.Kind.path), (.journey, .journey)].flatMap { fileKind, kind in
             library.names(fileKind).compactMap { StepFileID(kind, $0) }
         }
         return ApprovalWalk(review: review, lock: lock, flags: flags, tree: Set(tree), versions: versions)
     }
 
-    /// Writes the answers to the lock as it is now, holding the lock every review holds: the trust answer, then each
-    /// yes by key. The log is appended first, then the lock saved, so a crash in between leaves a record with no entry,
-    /// which is harmless. Saving drops the lines xcd did not write, so a line that turned up while the user read, which
-    /// they have not seen, stops the write.
+    /// Writes the answers to the lock as it is now, holding the lock every review holds: the hand-set entries put back
+    /// (Ruling P), the trust answer, then each yes by key. The log is appended first, then the lock saved, so a crash
+    /// in between leaves a record with no entry, which is harmless. Saving drops the lines xcd did not write, so a line
+    /// that turned up while the user read, which they have not seen, stops the write.
     private func write(_ answers: ApprovalAnswers, log: ApprovalLog, root: String) async throws {
         try await FileLock.withLock(at: JourneyLock.fileLock(worktreeRoot: root)) {
             let (fresh, lines) = try Self.lockLines(worktreeRoot: root)
@@ -161,6 +169,7 @@ extension JourneyService {
             var lock = fresh
             var entries: [LockEntry] = []
             var deletions: [(kind: LockEntry.Kind, name: String)] = []
+            for entry in answers.flags.restored { lock[entry.kind, entry.name] = entry }
             if let trusted = answers.trust {
                 (entries, deletions) = answers.flags.apply(trusted, to: &lock, records: log.records())
             }

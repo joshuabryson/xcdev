@@ -144,6 +144,23 @@ final class ScriptedTerminal: Sendable {
         #expect(try await list(rig).files.first { $0.name == "a" }?.status == .changed)
     }
 
+    /// Ruling U: with `--json` the prompts and diffs go to standard error, so standard output holds only the one JSON
+    /// object the command prints after them.
+    @Test func withJSONStandardOutputHoldsOneObject() async throws {
+        let rig = try await changedJourney()
+        defer { rig.remove() }
+        let (out, err) = (Shared(""), Shared(""))
+        let write = ApproveTerminal.writer(json: true, stdout: { text in out.change { $0 += text } },
+                                           stderr: { text in err.change { $0 += text } })
+        let scripted = ScriptedTerminal(["y"]).terminal
+        let terminal = ApproveTerminal(interactive: { true }, write: write, read: scripted.read)
+        let report = try await rig.service.approve(["a"], all: false, terminal: terminal, in: &rig.ctx)
+        out.change { $0 += Renderer.report(report, command: "journey approve", format: .json, notes: []) + "\n" }
+        let object = try JSONSerialization.jsonObject(with: Data(out.value.utf8))
+        #expect((object as? [String: Any])?["ok"] as? Bool == true)
+        #expect(err.value.hasPrefix(Self.changedA) && err.value.hasSuffix("approve journey a? [y/N] "))
+    }
+
     @Test func onlyYOrYesIsYes() {
         #expect(["y", "Y", "yes", " YES ", "Yes\t"].allSatisfy(ApproveTerminal.isYes))
         #expect(!["", "n", "no", "yep", "y es", "ye", "yes please"].contains(where: ApproveTerminal.isYes))

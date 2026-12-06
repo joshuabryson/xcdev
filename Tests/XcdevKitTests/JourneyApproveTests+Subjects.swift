@@ -41,6 +41,23 @@ extension JourneyApproveTests {
         #expect(entry.fingerprint == Fingerprints.hook(command: "./scripts/after.sh -v", worktreeRoot: rig.root))
     }
 
+    /// The hook names its script by a path that leaves the worktree and comes back in, so approve shows no script
+    /// while the review's fingerprint reads one. A yes approves only what was shown: the command, and no script.
+    @Test func theHooksApprovalCoversOnlyWhatWasShown() async throws {
+        let rig = try JourneyRig()
+        defer { rig.remove() }
+        let command = "'\(rig.root)/../\((rig.root as NSString).lastPathComponent)/scripts/after.sh'"
+        try reconfigure(rig, StepRunnerRig.yaml + "\nhooks:\n  post-launch: \"\(command)\"\n")
+        try rig.write("scripts/after.sh", "echo after\n")
+        try rig.journey("a", Self.first)
+        try await commit(rig)
+        _ = try await list(rig)
+        let terminal = ScriptedTerminal(["y"])
+        _ = try await approve(rig, ["hook:post-launch"], terminal)
+        #expect(terminal.count("approve hook post-launch? [y/N] ") == 1 && !terminal.text.contains("script:"))
+        #expect(try lock(rig)[.hook, "post-launch"]?.fingerprint == Fingerprints.hook(command: command, script: nil))
+    }
+
     /// The approved version was committed second of four, and the first is committed again third: the diff is
     /// against the newest commit that holds the approved version.
     @Test func theOldVersionIsTheNewestMatchingCommit() async throws {

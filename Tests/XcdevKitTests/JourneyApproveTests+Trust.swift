@@ -53,9 +53,9 @@ extension JourneyApproveTests {
         #expect(rig.log.records().last.map { [$0.name, $0.state.rawValue] } == ["c", "deleted"])
     }
 
-    /// A no puts a hand-edited entry back as the user approved it, so the diff shown is against that version; takes
-    /// out an entry with no record; puts back an entry taken out, which then waits as deleted; and drops lines xcd did
-    /// not write.
+    /// A no takes out an entry with no record; puts back an entry taken out, which then waits as deleted; and drops
+    /// lines xcd did not write. Journey `a`'s hand-edited entry, for a name recorded here, is not in the question
+    /// (Ruling P): it is put back as the user approved it and walked, so the diff shown is against that version.
     @Test func aNoToTrustRepairsTheLock() async throws {
         let rig = try JourneyRig()
         defer { rig.remove() }
@@ -71,10 +71,11 @@ extension JourneyApproveTests {
         try addConflictLine(rig)
         let terminal = ScriptedTerminal(["n"])
         let report = try await approve(rig, all: true, terminal)
-        #expect(terminal.count("trust these 3 lock entries made elsewhere or by hand? [y/N] ") == 1)
+        #expect(terminal.count("trust these 2 lock entries made elsewhere or by hand? [y/N] ") == 1)
+        #expect(!terminal.text.contains("has journey a as approved"))
         #expect(terminal.text.contains(Self.changedA))
         #expect(terminal.text.contains("journey c: deleted; approving removes it from the lock\n"))
-        #expect(report.text == "approved 0, left 3 as they were\n  repaired 3 lock entries made elsewhere or by hand\n"
+        #expect(report.text == "approved 0, left 3 as they were\n  repaired 2 lock entries made elsewhere or by hand\n"
                     + "  removed 1 line xcd did not write from \(JourneyLock.file)\n"
                     + "  left journey a\n  left journey c\n  left hook post-launch")
         let lock = try lock(rig)
@@ -114,32 +115,35 @@ extension JourneyApproveTests {
         #expect(try String(contentsOfFile: rig.root + "/" + JourneyLock.file, encoding: .utf8) == text)
     }
 
-    /// Ruling M: another xcd reviews the lock while the user reads the diff, adding an entry for a journey just
-    /// committed. The approval is written to the lock as it is then, so neither is lost.
+    /// Ruling M: while the user reads the diff, another xcd's review adds an entry for a journey just committed,
+    /// writing its record and then its lock line as the reviewer does. Approve holds no lock while it asks, and writes
+    /// the approval to the lock as it is then, so neither is lost.
     @Test func anApprovalIsNotLostToAReviewInBetween() async throws {
         let rig = try await changedJourney()
         defer { rig.remove() }
-        let (service, ctx, root) = (rig.service, rig.ctx, rig.root)
-        let library = StepLibrary(worktreeRoot: root, parse: StepTestParser.parse)
-        let added = Shared<[String]>([])
+        let (root, log) = (rig.root, rig.log)
+        let added = LockEntry(fingerprint: fingerprint(Self.first), state: .unreviewed, kind: .journey, name: "b")
+        let record = ApprovalRecord(when: Date(), fingerprint: added.fingerprint, kind: .journey, name: "b",
+                                    project: log.project, state: .unreviewed)
+        let held = Shared<Bool?>(nil)
         let terminal = ScriptedTerminal(["y"]) {
+            held.set(FileLock.isHeld(at: JourneyLock.fileLock(worktreeRoot: root)))
             try? Self.first.write(toFile: root + "/xcdev/journeys/b.steps", atomically: true, encoding: .utf8)
-            try? TempProject.git(["add", "xcdev/journeys/b.steps"], in: root)
-            try? TempProject.git(["-c", "user.name=xcd", "-c", "user.email=xcd@example.com", "commit", "-q", "-m", "b"],
-                                 in: root)
-            let done = DispatchSemaphore(value: 0)
-            Task.detached {
-                let review = try? await service.review(library, in: ctx)
-                added.set(review?.added.map(\.key) ?? [])
-                done.signal()
+            if let line = try? JSONCoding.encoder(pretty: false).encode(record),
+               let handle = FileHandle(forWritingAtPath: log.file) {
+                handle.seekToEndOfFile()
+                handle.write(line + Data("\n".utf8))
+                handle.closeFile()
             }
-            done.wait()
+            guard var lock = try? JourneyLock.load(worktreeRoot: root) else { return }
+            lock[.journey, "b"] = added
+            try? lock.save(worktreeRoot: root)
         }
         _ = try await approve(rig, ["a"], terminal)
-        #expect(added.value == ["journey:b"])
+        #expect(held.value == false)
         let lock = try lock(rig)
         #expect(lock[.journey, "a"]?.state == .approved && lock[.journey, "a"]?.fingerprint == fingerprint(Self.second))
-        #expect(lock[.journey, "b"]?.state == .unreviewed)
+        #expect(lock[.journey, "b"] == added && rig.log.matches(added, in: rig.log.records()))
     }
 
     /// A line xcd did not write that turns up while the user reads would be dropped unseen by the save: nothing is

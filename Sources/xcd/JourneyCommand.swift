@@ -27,7 +27,8 @@ struct JourneyCommand: AsyncParsableCommand {
         func run() async throws {
             try await Emit.run("journey approve", options) { services in
                 var ctx = try await services.open(worktree: options.worktree)
-                return try await services.journeys.approve(names, all: all, terminal: .live(), in: &ctx)
+                return try await services.journeys.approve(names, all: all,
+                                                           terminal: .live(json: services.output == .json), in: &ctx)
             }
         }
     }

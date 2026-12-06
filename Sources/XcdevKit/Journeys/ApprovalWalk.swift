@@ -28,14 +28,19 @@ struct ApprovalDecision: Sendable {
 }
 
 /// The lock's entries xcd did not write, which approve asks the user once to trust, and its lines that are not lines
-/// xcd writes, which saving removes whatever the answer (spec §9.5).
+/// xcd writes, which saving removes whatever the answer (spec §9.5). An entry no record matches, for a name this Mac
+/// has records of, is not in the question (Ruling P): it was not made elsewhere, so approve puts it back as its newest
+/// record has it and walks it as an item, showing the change before any yes.
 struct LockFlags: Sendable {
-    /// Entries no record matches.
+    /// Entries no record matches, for names this Mac never recorded: made on another Mac, or before a fresh clone.
     var unrecorded: [LockEntry]
     /// Definitions removed from the lock without an approved deletion.
     var removed: [(kind: LockEntry.Kind, name: String)]
     /// The lines xcd does not write, by number, with their text.
     var unreadable: [(number: Int, text: String)]
+    /// For each entry no record matches whose name this Mac has records of, the entry its newest record that is not a
+    /// deletion gives: what approve puts back, and walks the item against. A yes replaces it; anything else keeps it.
+    var restored: [LockEntry] = []
 
     /// How many entries the trust question names.
     var count: Int { unrecorded.count + removed.count }
@@ -45,7 +50,8 @@ struct LockFlags: Sendable {
     /// Only the entries `keys` names, and no lines.
     func only(_ keys: [String]) -> LockFlags {
         LockFlags(unrecorded: unrecorded.filter { keys.contains($0.key) },
-                  removed: removed.filter { keys.contains("\($0.kind.rawValue):\($0.name)") }, unreadable: [])
+                  removed: removed.filter { keys.contains("\($0.kind.rawValue):\($0.name)") }, unreadable: [],
+                  restored: restored.filter { keys.contains($0.key) })
     }
 
     /// Each flagged entry and line, under the flag's message, made visible: anyone can write the lock's lines.
@@ -90,8 +96,8 @@ struct LockFlags: Sendable {
 
     /// The entry the newest record for that kind and name gives, or with `pastDeletions` the newest that is not a
     /// deletion; nil when there is none, it is a deletion, or it has no fingerprint.
-    private static func recorded(_ kind: LockEntry.Kind, _ name: String, in records: [ApprovalRecord],
-                                 pastDeletions: Bool) -> LockEntry? {
+    static func recorded(_ kind: LockEntry.Kind, _ name: String, in records: [ApprovalRecord],
+                         pastDeletions: Bool) -> LockEntry? {
         let newest = records.last { $0.kind == kind && $0.name == name && (!pastDeletions || $0.state != .deleted) }
         guard let newest, newest.state != .deleted, let fingerprint = newest.fingerprint else { return nil }
         return LockEntry(fingerprint: fingerprint, state: newest.state == .approved ? .approved : .unreviewed,
@@ -99,8 +105,26 @@ struct LockFlags: Sendable {
     }
 }
 
-/// What approve walks through, from the lock review: the lock as the review left it, its flags, and each item, with
-/// what it shows.
+extension LockFlags {
+    /// The flags of `lock`: its entries no record in `records` matches, split by Ruling P, with what the review found
+    /// removed and the lines xcd does not write.
+    init(_ lock: JourneyLock, records: [ApprovalRecord], log: ApprovalLog,
+         removed: [(kind: LockEntry.Kind, name: String)], unreadable: [(number: Int, text: String)]) {
+        var unrecorded: [LockEntry] = []
+        var restored: [LockEntry] = []
+        for entry in lock.entries where !log.matches(entry, in: records) {
+            if let newest = Self.recorded(entry.kind, entry.name, in: records, pastDeletions: true) {
+                restored.append(newest)
+            } else {
+                unrecorded.append(entry)
+            }
+        }
+        self.init(unrecorded: unrecorded, removed: removed, unreadable: unreadable, restored: restored)
+    }
+}
+
+/// What approve walks through, from the lock review: the lock as the review left it, with each hand-set entry for a
+/// recorded name put back (`LockFlags.restored`), its flags, and each item, with what it shows.
 struct ApprovalWalk: Sendable {
     let review: LockReview
     let lock: JourneyLock

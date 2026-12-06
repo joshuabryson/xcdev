@@ -130,14 +130,14 @@ struct ApprovalVersions: Sendable {
             else { return nil }
             return CurrentVersion(shown: ShownVersion(text: text), fingerprint: fingerprint)
         case .hook:
+            // The script is read once: the fingerprint a yes approves covers the bytes shown, and no others.
             guard let tracked else { return nil }
             let command = tracked.hooks?.postLaunch
-            let script = Fingerprints.scriptPath(command: command, worktreeRoot: root).map { path in
-                HookScript(path: path, text: (try? Data(contentsOf: URL(fileURLWithPath: root + "/" + path)))
-                    .map { String(decoding: $0, as: UTF8.self) })
-            }
+            let path = Fingerprints.scriptPath(command: command, worktreeRoot: root)
+            let bytes = path.flatMap { try? Data(contentsOf: URL(fileURLWithPath: root + "/" + $0)) }
+            let script = path.map { HookScript(path: $0, text: bytes.map { String(decoding: $0, as: UTF8.self) }) }
             return CurrentVersion(shown: ShownVersion(text: command ?? "", script: script),
-                                  fingerprint: Fingerprints.hook(command: command, worktreeRoot: root))
+                                  fingerprint: Fingerprints.hook(command: command, script: bytes))
         }
     }
 
