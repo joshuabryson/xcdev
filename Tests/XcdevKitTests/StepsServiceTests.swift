@@ -68,6 +68,22 @@ import XcdevTestSupport
         #expect(rig.detached.starts.isEmpty)
     }
 
+    /// `--device` names the clone that the relaunch and every step drive, though it is not the default one. The
+    /// default one has no build, so a step that lost the device would find no app to drive.
+    @Test func theDeviceOptionDrivesThatClone() async throws {
+        let yaml = StepRunnerRig.yaml.replacingOccurrences(of: "defaultDevice: iphone", with: "defaultDevice: other")
+            .replacingOccurrences(of: "devices:\n", with: "devices:\n  other: { type: \"iPhone 18 Pro\" }\n")
+        let rig = try StepRunnerRig(yaml: yaml)
+        defer { rig.remove() }
+        let report = try await run(rig, "preset seeded\ntap id:gearButton\nexpect id:tapCount\n", device: "iphone")
+        #expect(report.failure == nil && report.device == "iphone" && report.outcome.done.map(\.line) == [2, 3])
+        let udid = try #require(rig.ctx.state.devices["iphone"]?.udid)
+        #expect(rig.launches.count == 1 && rig.launches.allSatisfy { $0.contains(udid) })
+        let started = rig.detached.starts.map(\.invocation.arguments)
+        #expect(started.count == 1 && started.allSatisfy { $0.contains(udid) })
+        #expect(rig.ctx.state.devices["other"] == nil)
+    }
+
     @Test func fromRelaunchesFirst() async throws {
         // Each companion call notes how many launches had run by then.
         let launchesSeen = Shared<[Int]>([])
