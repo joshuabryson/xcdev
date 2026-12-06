@@ -13,7 +13,7 @@ struct LockEntry: Sendable, Hashable, Codable {
     let name: String
 
     /// `"<kind>:<name>"`, worked out from the kind and name so it can never drift from them.
-    var key: String { "\(kind.rawValue):\(name)" }
+    var key: String { kind.key(name) }
 
     init(fingerprint: String, state: State, kind: Kind, name: String) {
         self.fingerprint = fingerprint
@@ -23,6 +23,21 @@ struct LockEntry: Sendable, Hashable, Codable {
     }
 
     private enum CodingKeys: String, CodingKey { case fingerprint, state, kind, name }
+}
+
+extension LockEntry.Kind {
+    /// The kind's place in the lock's order.
+    var rank: Int { Self.allCases.firstIndex(of: self) ?? 0 }
+
+    /// `"<kind>:<name>"`: how the lock's entries, the review, approve's names and the approve commands xcd prints spell
+    /// one definition.
+    func key(_ name: String) -> String { "\(rawValue):\(name)" }
+
+    /// The kind and name a key spells; nil when the text before its first `:` is not a kind.
+    static func parse(key: String) -> (kind: LockEntry.Kind, name: String)? {
+        guard let colon = key.firstIndex(of: ":"), let kind = Self(rawValue: String(key[..<colon])) else { return nil }
+        return (kind, String(key[key.index(after: colon)...]))
+    }
 }
 
 /// `xcdev/journeys.lock`: the fingerprint and approval state of every journey, path, preset, route and hook.
@@ -99,11 +114,7 @@ struct JourneyLock: Sendable, Equatable {
     }
 
     private static func sorted(_ entries: [LockEntry]) -> [LockEntry] {
-        let order = LockEntry.Kind.allCases
-        return entries.sorted {
-            let (one, two) = (order.firstIndex(of: $0.kind) ?? 0, order.firstIndex(of: $1.kind) ?? 0)
-            return one == two ? $0.name < $1.name : one < two
-        }
+        entries.sorted { ($0.kind.rank, $0.name) < ($1.kind.rank, $1.name) }
     }
 
     /// Setting keeps `entries` in the sorted order `text` writes.

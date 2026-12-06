@@ -16,10 +16,7 @@ extension JourneyService {
     private func goHoldingTheLock(_ path: String, device: String?, parse: @escaping StepCommandParser,
                                   in ctx: inout WorktreeContext) async throws -> UIStepsReport {
         let deviceName = try ui.provisioner.deviceName(device, config: ctx.config)
-        if ctx.config.allDevices[deviceName]?.isMac == true {
-            throw XcdError(.platformUnsupported, "step files run on iOS simulators only for now",
-                           next: "use a simulator device: --device <name>")
-        }
+        try StepRunner.refuseMac(deviceName, config: ctx.config)
         let library = StepLibrary(worktreeRoot: ctx.location.worktreeRoot, parse: parse)
         let all = library.names(.path)
         guard all.contains(path) else {
@@ -41,12 +38,11 @@ extension JourneyService {
         }
         guard reviewed.status.runs else { throw Self.refusal(reviewed, in: review) }
         let outcome = try await steps.run(plan, device: device, start: .relaunch, in: &ctx)
-        var report = UIStepsReport(file: "\(StepLibrary.folder)/paths/\(path).steps", device: deviceName,
+        var report = UIStepsReport(file: StepLibrary.relative(.path, path), device: deviceName,
                                    outcome: outcome, total: plan.steps.count, worktree: ctx.state.name)
         report.reached = outcome.failure == nil ? path : nil
         if !review.flagged.isEmpty {
-            report.notes.append("\(JourneyLock.file) has entries xcd did not write; "
-                                + "ask the user to run `xcd journey approve --all`")
+            report.notes.append(LockFlagText.heading + "; ask the user to run `xcd journey approve --all`")
         }
         return report
     }
@@ -69,8 +65,8 @@ extension JourneyService {
             return XcdError(.approvalNeeded, overrideSaid.message, next: overrideSaid.next)
         default:
             return XcdError(.approvalNeeded, "path \(path.name) is \(path.status.rawValue)",
-                            next: "try your edit with `xcd ui steps \(StepLibrary.folder)/paths/\(path.name).steps`, "
-                                + "and ask the user to run `xcd journey approve path:\(path.name)`")
+                            next: "try your edit with `xcd ui steps \(StepLibrary.relative(.path, path.name))`, "
+                                + "and ask the user to run `xcd journey approve \(path.key)`")
         }
     }
 

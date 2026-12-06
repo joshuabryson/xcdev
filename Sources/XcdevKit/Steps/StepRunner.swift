@@ -13,9 +13,11 @@ public enum StepStart: Sendable, Equatable {
 
 /// Runs a resolved plan on one simulator. The start comes first, outside the batch: the relaunch, then a leading
 /// `open`, whose look for the route's `expect` takes the UI lock on its own. A leading `open` that restarts the app
-/// takes the relaunch's place. Every other step then runs inside one UI batch, until the first failure. An `open` there
-/// only sends to the running app: when the app is not running, the step fails and the app is not started, since a
-/// fresh start would hide what ended it. A failure's tree is read before the batch ends; its screenshot is taken once
+/// takes the relaunch's place. A plain leading `open` after the relaunch, or after the caller's own start
+/// (`StepStart`), only sends to the running app: when the app is not running any more, it fails the start and does not
+/// start the app again. Every other step then runs inside one UI batch, until the first failure. An `open` there only
+/// sends to the running app: when the app is not running, the step fails and the app is not started, since a fresh
+/// start would hide what ended it. A failure's tree is read before the batch ends; its screenshot is taken once
 /// the batch has let go of the lock, which a foldable's capture takes. What the start throws is a failed start; an
 /// error from before any step runs, such as a busy clone or a missing build (looked for before the start), is thrown.
 public struct StepRunner: Sendable {
@@ -165,6 +167,14 @@ public struct StepRunner: Sendable {
         }
     }
 
+    /// Step files run on simulators only: a Mac device (by its resolved name) is refused, in 15a's words, before
+    /// anything runs.
+    static func refuseMac(_ device: String, config: XcdevConfig) throws {
+        guard config.allDevices[device]?.isMac == true else { return }
+        throw XcdError(.platformUnsupported, "step files run on iOS simulators only for now",
+                       next: "use a simulator device: --device <name>")
+    }
+
     /// What an `open` after the first step says when the app is not running.
     static let notRunning = XcdError(
         .appCrashed, "the app was not running when this line began, so the route was not opened",
@@ -184,7 +194,7 @@ public struct StepRunner: Sendable {
         case .preset, .from:
             return      // a plan's steps hold neither
         case .open(_, let words):
-            let options = Self.openOptions(device)
+            let options = Self.openOptions(device, preset: nil, notRunning: Self.notRunning)
             let report = try await routes(batchedUI).open(try OpenRequest.parse(words), options, in: &ctx)
             if let failure = report.failure { throw Self.openError(report, failure) }
         case .action(let action):
@@ -208,8 +218,8 @@ public struct StepRunner: Sendable {
     }
 
     /// `notRunning`, the error an `open` fails with when the app is stopped instead of starting it; nil lets it start.
-    private static func openOptions(_ device: String?, preset: String? = nil,
-                                    notRunning: XcdError? = StepRunner.notRunning) -> OpenOptions {
+    /// Every caller names both, so a nil is never a default.
+    private static func openOptions(_ device: String?, preset: String?, notRunning: XcdError?) -> OpenOptions {
         var options = OpenOptions(device: device, preset: preset, cold: false, dryRun: false)
         options.notRunning = notRunning
         return options

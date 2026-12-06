@@ -19,7 +19,7 @@ struct SubjectID: Hashable, Comparable, Sendable {
     var label: String { "\(kind.rawValue) \(name)" }
 
     /// `"<kind>:<name>"`, as `LockEntry.key` spells it.
-    var key: String { "\(kind.rawValue):\(name)" }
+    var key: String { kind.key(name) }
 
     /// The lock holds a name as one field, so a name with a space or a line break can never have an entry.
     var lockable: Bool { !name.isEmpty && !name.contains(where: \.isWhitespace) }
@@ -39,11 +39,6 @@ struct SubjectID: Hashable, Comparable, Sendable {
     static func < (one: SubjectID, two: SubjectID) -> Bool {
         (one.kind.rank, one.name) < (two.kind.rank, two.name)
     }
-}
-
-extension LockEntry.Kind {
-    /// The kind's place in the lock's order.
-    var rank: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 }
 
 /// What the step files in the working tree use, read from their lines.
@@ -142,8 +137,7 @@ extension LockReviewer {
             guard let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) else {
                 continue
             }
-            let (read, _) = await StepFileReader.read(text, file: file.path, name: file.name,
-                                                      kind: file.kind == .path ? .path : .journey,
+            let (read, _) = await StepFileReader.read(text, file: file.path, name: file.name, kind: file.fileKind,
                                                       parse: library.parse)
             direct[file] = Self.uses(of: read, config: config)
         }

@@ -72,6 +72,17 @@ struct ApprovalLog: Sendable {
         }
     }
 
+    /// The entry the newest record for that kind and name gives, or with `pastDeletions` the newest that is not a
+    /// deletion; nil when there is none, it is a deletion, or it has no fingerprint. The review puts a missing entry
+    /// back from it, and approve a hand-set one.
+    static func newestEntry(_ kind: LockEntry.Kind, _ name: String, in records: [ApprovalRecord],
+                            pastDeletions: Bool) -> LockEntry? {
+        let newest = records.last { $0.kind == kind && $0.name == name && (!pastDeletions || $0.state != .deleted) }
+        guard let newest, newest.state != .deleted, let fingerprint = newest.fingerprint else { return nil }
+        return LockEntry(fingerprint: fingerprint, state: newest.state == .approved ? .approved : .unreviewed,
+                         kind: kind, name: name)
+    }
+
     /// True when the newest record for that kind and name is a deletion.
     func deletionApproved(kind: LockEntry.Kind, name: String, in records: [ApprovalRecord]) -> Bool {
         records.last { $0.kind == kind && $0.name == name }?.state == .deleted

@@ -17,7 +17,7 @@ struct ReviewedFile: Codable, Sendable, Equatable {
     var because: [String]
 
     /// `"<kind>:<name>"`, as `LockEntry.key` spells it.
-    var key: String { "\(kind.rawValue):\(name)" }
+    var key: String { kind.key(name) }
 
     /// `<kind> <name> (<status>)`, as another file's `because` names it.
     var cause: String { "\(kind.rawValue) \(name) (\(status.rawValue))" }
@@ -55,9 +55,27 @@ struct LockReview: Sendable {
         let waiting = (files + subjects).filter { $0.status == .changed || $0.status == .deleted }
         guard let journeys else { return waiting }
         let covered = journeys.reduce(into: Set<String>()) { keys, name in
-            keys.insert(LockEntry.Kind.journey.rawValue + ":" + name)
+            keys.insert(LockEntry.Kind.journey.key(name))
             keys.formUnion(uses[name] ?? [])
         }
         return waiting.filter { covered.contains($0.key) }
+    }
+}
+
+/// What the review flags in `xcdev/journeys.lock`, and approve lists: the same words for both.
+enum LockFlagText {
+    static let heading = "\(JourneyLock.file) has entries xcd did not write"
+
+    static func unreadable(line: Int) -> String { "\(JourneyLock.file):\(line) is not a line xcd writes" }
+
+    /// `name` as the caller shows it: approve makes it visible first.
+    static func unrecorded(_ kind: LockEntry.Kind, _ name: String, as state: LockEntry.State) -> String {
+        "\(JourneyLock.file) has \(kind.rawValue) \(name) as \(state.rawValue), and the user never approved that on "
+            + "this Mac"
+    }
+
+    /// `name` as the caller shows it: approve makes it visible first.
+    static func removed(_ kind: LockEntry.Kind, _ name: String) -> String {
+        "\(kind.rawValue) \(name) was removed from \(JourneyLock.file), but its deletion was never approved"
     }
 }

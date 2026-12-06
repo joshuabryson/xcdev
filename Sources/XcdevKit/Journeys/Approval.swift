@@ -232,10 +232,8 @@ private struct ApprovalAnswers: Sendable {
         }
         let covered = Set(decisions.map(\.item.key)).union(flags.keys)
         for key in named where !covered.contains(key) {
-            guard let colon = key.firstIndex(of: ":"), let kind = LockEntry.Kind(rawValue: String(key[..<colon]))
-            else { continue }
-            items.append(ApproveReport.Item(kind: kind, name: String(key[key.index(after: colon)...]),
-                                            outcome: .nothingToApprove))
+            guard let (kind, name) = LockEntry.Kind.parse(key: key) else { continue }
+            items.append(ApproveReport.Item(kind: kind, name: name, outcome: .nothingToApprove))
         }
         return ApproveReport(items: items, trust: trust.map { $0 ? .trusted : .repaired }, flaggedEntries: flags.count,
                              removedLines: flags.unreadable.count, worktree: worktree)

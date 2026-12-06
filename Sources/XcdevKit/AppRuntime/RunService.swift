@@ -165,11 +165,7 @@ public struct RunService: Sendable {
     /// restarts the app passes `launch: false`, and gets nil. Simulators only.
     func freshStart(device: String?, preset: String?, launch: Bool,
                     in ctx: inout WorktreeContext) async throws -> RunReport? {
-        let name = try builds.provisioner.deviceName(device, config: ctx.config)
-        if ctx.config.allDevices[name]?.isMac == true {
-            throw XcdError(.platformUnsupported, "step files run on iOS simulators only for now",
-                           next: "use a simulator device: --device <name>")
-        }
+        try StepRunner.refuseMac(try builds.provisioner.deviceName(device, config: ctx.config), config: ctx.config)
         let plan = try LaunchOptions(preset: preset, crashWindow: StepRunner.crashWindow).plan(config: ctx.config)
         let app = try await prepare(device, boot: true, in: &ctx)
         _ = try await stop(app, in: ctx)

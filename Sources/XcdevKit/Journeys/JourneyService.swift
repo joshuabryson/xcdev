@@ -50,10 +50,7 @@ public struct JourneyService: Sendable {
                                    parse: @escaping StepCommandParser,
                                    in ctx: inout WorktreeContext) async throws -> JourneyRunReport {
         let deviceName = try ui.provisioner.deviceName(device, config: ctx.config)
-        if ctx.config.allDevices[deviceName]?.isMac == true {
-            throw XcdError(.platformUnsupported, "step files run on iOS simulators only for now",
-                           next: "use a simulator device: --device <name>")
-        }
+        try StepRunner.refuseMac(deviceName, config: ctx.config)
         let library = StepLibrary(worktreeRoot: ctx.location.worktreeRoot, parse: parse)
         let all = library.names(.journey)
         let chosen = try Self.choose(names, from: all)
@@ -252,7 +249,7 @@ extension JourneyService {
     /// name with no file is a usage error.
     static func choose(_ names: [String], from all: [String]) throws -> [String] {
         guard !all.isEmpty else {
-            throw XcdError(.notConfigured, "there are no journeys in \(StepLibrary.folder)/journeys",
+            throw XcdError(.notConfigured, "there are no journeys in \(StepLibrary.folder(.journey))",
                            next: "write one for what you built: `xcd guide journeys`")
         }
         for name in names where !all.contains(name) {
@@ -289,10 +286,9 @@ extension JourneyService {
 
     /// The issue for a file under `xcdev/` whose name is not a step name.
     static func badName(_ kind: StepFileKind, _ name: String) -> StepIssue {
-        let folder = kind == .path ? "paths" : "journeys"
-        return StepIssue(file: "\(StepLibrary.folder)/\(folder)/\(name).steps", line: nil,
-                         message: "'\(name)' is not a step file name: use lower case letters, digits, and -, "
-                             + "with / between folders")
+        StepIssue(file: StepLibrary.relative(kind, name), line: nil,
+                  message: "'\(name)' is not a step file name: use lower case letters, digits, and -, "
+                      + "with / between folders")
     }
 
     /// The names the journey's `from` line and its paths' `from` lines give, near to far, whatever their lines hold
@@ -309,8 +305,7 @@ extension JourneyService {
 
     /// The name the file's `from` line gives; nil when it has none or can't be read.
     private func fromName(_ kind: StepFileKind, _ name: String, library: StepLibrary) async -> String? {
-        let folder = kind == .path ? "paths" : "journeys"
-        let file = "\(StepLibrary.folder)/\(folder)/\(name).steps"
+        let file = StepLibrary.relative(kind, name)
         let path = (library.worktreeRoot as NSString).appendingPathComponent(file)
         guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
         let (read, _) = await StepFileReader.read(text, file: file, name: name, kind: kind, parse: library.parse)

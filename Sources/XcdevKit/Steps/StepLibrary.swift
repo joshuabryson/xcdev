@@ -40,7 +40,8 @@ public struct StepLibrary: Sendable {
         name.range(of: "^[a-z0-9-]+(/[a-z0-9-]+)*$", options: .regularExpression) != nil
     }
 
-    private static func folder(_ kind: StepFileKind) -> String {
+    /// `xcdev/paths` or `xcdev/journeys`: the one place a kind's folder is spelled.
+    static func folder(_ kind: StepFileKind) -> String {
         switch kind {
         case .path: return "\(folder)/paths"
         case .journey: return "\(folder)/journeys"
@@ -48,8 +49,9 @@ public struct StepLibrary: Sendable {
         }
     }
 
-    private func relative(_ kind: StepFileKind, _ name: String) -> String {
-        "\(Self.folder(kind))/\(name).steps"
+    /// `xcdev/paths/<name>.steps` or `xcdev/journeys/<name>.steps`, below the worktree root.
+    static func relative(_ kind: StepFileKind, _ name: String) -> String {
+        "\(folder(kind))/\(name).steps"
     }
 
     private func absolute(_ relative: String) -> String {
@@ -57,7 +59,7 @@ public struct StepLibrary: Sendable {
     }
 
     private func exists(_ kind: StepFileKind, _ name: String) -> Bool {
-        Self.isName(name) && FileManager.default.fileExists(atPath: absolute(relative(kind, name)))
+        Self.isName(name) && FileManager.default.fileExists(atPath: absolute(Self.relative(kind, name)))
     }
 
     /// Reads `xcdev/paths/<name>.steps` or `xcdev/journeys/<name>.steps`.
@@ -68,7 +70,7 @@ public struct StepLibrary: Sendable {
     }
 
     private func load(_ kind: StepFileKind, _ name: String) async -> (StepFile?, [StepIssue]) {
-        let path = relative(kind, name)
+        let path = Self.relative(kind, name)
         guard Self.isName(name) else {
             let message = "'\(name)' is not a name: use lower case letters, digits, and -, with / between folders"
             return (nil, [StepIssue(file: path, line: nil, message: message)])

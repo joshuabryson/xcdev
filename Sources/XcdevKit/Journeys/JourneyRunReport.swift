@@ -163,7 +163,7 @@ public struct JourneyRunReport: Reportable {
     private var approvalProblems: [(message: String, next: String)] {
         var problems: [(message: String, next: String)] = []
         if !flagged.isEmpty {
-            problems.append(("\(JourneyLock.file) has entries xcd did not write",
+            problems.append((LockFlagText.heading,
                              "ask the user to run `xcd journey approve --all` in their own terminal"))
         }
         if !waiting.isEmpty {

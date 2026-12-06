@@ -14,7 +14,7 @@ struct ApprovalItem: Sendable {
     /// Whether `--all` walks it: everything but a name the lock can't hold that nothing waits on.
     var waiting = true
 
-    var key: String { "\(kind.rawValue):\(name)" }
+    var key: String { kind.key(name) }
     /// `<kind> <name>`, made visible: a preset's or route's name comes from `.xcdev.yml`.
     var label: String { "\(kind.rawValue) \(VisibleText.of(name))" }
 }
@@ -45,29 +45,23 @@ struct LockFlags: Sendable {
     /// How many entries the trust question names.
     var count: Int { unrecorded.count + removed.count }
     var isEmpty: Bool { count == 0 && unreadable.isEmpty }
-    var keys: Set<String> { Set(unrecorded.map(\.key) + removed.map { "\($0.kind.rawValue):\($0.name)" }) }
+    var keys: Set<String> { Set(unrecorded.map(\.key) + removed.map { $0.kind.key($0.name) }) }
 
     /// Only the entries `keys` names, and no lines.
     func only(_ keys: [String]) -> LockFlags {
         LockFlags(unrecorded: unrecorded.filter { keys.contains($0.key) },
-                  removed: removed.filter { keys.contains("\($0.kind.rawValue):\($0.name)") }, unreadable: [],
+                  removed: removed.filter { keys.contains($0.kind.key($0.name)) }, unreadable: [],
                   restored: restored.filter { keys.contains($0.key) })
     }
 
-    /// Each flagged entry and line, under the flag's message, made visible: anyone can write the lock's lines.
+    /// Each flagged entry and line, under the flag's message, in the review's words, made visible: anyone can write
+    /// the lock's lines.
     var listing: String {
-        let file = JourneyLock.file
-        let lines = ["\(file) has entries xcd did not write:"]
-            + unrecorded.map {
-                "  \(file) has \($0.kind.rawValue) \(VisibleText.of($0.name)) as \($0.state.rawValue), "
-                    + "and the user never approved that on this Mac"
-            }
-            + removed.map {
-                "  \($0.kind.rawValue) \(VisibleText.of($0.name)) was removed from \(file), "
-                    + "but its deletion was never approved"
-            }
+        let lines = [LockFlagText.heading + ":"]
+            + unrecorded.map { "  " + LockFlagText.unrecorded($0.kind, VisibleText.of($0.name), as: $0.state) }
+            + removed.map { "  " + LockFlagText.removed($0.kind, VisibleText.of($0.name)) }
             + unreadable.map {
-                "  \(file):\($0.number) is not a line xcd writes, and will be removed: \(VisibleText.of($0.text))"
+                "  " + LockFlagText.unreadable(line: $0.number) + ", and will be removed: " + VisibleText.of($0.text)
             }
         return lines.joined(separator: "\n") + "\n"
     }
@@ -84,24 +78,15 @@ struct LockFlags: Sendable {
             return (unrecorded, removed)
         }
         for entry in unrecorded {
-            lock[entry.kind, entry.name] = Self.recorded(entry.kind, entry.name, in: records, pastDeletions: false)
+            lock[entry.kind, entry.name] = ApprovalLog.newestEntry(entry.kind, entry.name, in: records,
+                                                                   pastDeletions: false)
         }
         for gone in removed {
-            if let entry = Self.recorded(gone.kind, gone.name, in: records, pastDeletions: true) {
+            if let entry = ApprovalLog.newestEntry(gone.kind, gone.name, in: records, pastDeletions: true) {
                 lock[gone.kind, gone.name] = entry
             }
         }
         return ([], [])
-    }
-
-    /// The entry the newest record for that kind and name gives, or with `pastDeletions` the newest that is not a
-    /// deletion; nil when there is none, it is a deletion, or it has no fingerprint.
-    static func recorded(_ kind: LockEntry.Kind, _ name: String, in records: [ApprovalRecord],
-                         pastDeletions: Bool) -> LockEntry? {
-        let newest = records.last { $0.kind == kind && $0.name == name && (!pastDeletions || $0.state != .deleted) }
-        guard let newest, newest.state != .deleted, let fingerprint = newest.fingerprint else { return nil }
-        return LockEntry(fingerprint: fingerprint, state: newest.state == .approved ? .approved : .unreviewed,
-                         kind: kind, name: name)
     }
 }
 
@@ -113,7 +98,7 @@ extension LockFlags {
         var unrecorded: [LockEntry] = []
         var restored: [LockEntry] = []
         for entry in lock.entries where !log.matches(entry, in: records) {
-            if let newest = Self.recorded(entry.kind, entry.name, in: records, pastDeletions: true) {
+            if let newest = ApprovalLog.newestEntry(entry.kind, entry.name, in: records, pastDeletions: true) {
                 restored.append(newest)
             } else {
                 unrecorded.append(entry)
@@ -200,21 +185,19 @@ struct ApprovalWalk: Sendable {
     }
 
     private func resolve(_ name: String, waiting: [(kind: LockEntry.Kind, name: String)]) throws -> String {
-        func key(_ kind: LockEntry.Kind, _ name: String) -> String { "\(kind.rawValue):\(name)" }
-        if let colon = name.firstIndex(of: ":"), let kind = LockEntry.Kind(rawValue: String(name[..<colon])) {
-            let rest = String(name[name.index(after: colon)...])
-            let known = Set(waiting.map { key($0.kind, $0.name) } + review.files.map(\.key) + review.subjects.map(\.key)
-                + lock.entries.map(\.key))
-            guard known.contains(key(kind, rest)) else {
+        if let (kind, rest) = LockEntry.Kind.parse(key: name) {
+            let known = Set(waiting.map { $0.kind.key($0.name) } + review.files.map(\.key)
+                + review.subjects.map(\.key) + lock.entries.map(\.key))
+            guard known.contains(kind.key(rest)) else {
                 throw XcdError(.usage, "no \(kind.rawValue) named '\(VisibleText.of(rest))'",
                                next: Self.next(name, in: known.sorted()))
             }
-            return key(kind, rest)
+            return kind.key(rest)
         }
         var matches: [String] = []
         for match in waiting.filter({ $0.name == name }).sorted(by: { $0.kind.rank < $1.kind.rank })
-        where !matches.contains(key(match.kind, match.name)) {
-            matches.append(key(match.kind, match.name))
+        where !matches.contains(match.kind.key(match.name)) {
+            matches.append(match.kind.key(match.name))
         }
         guard matches.count <= 1 else {
             throw XcdError(.usage, "'\(VisibleText.of(name))' is more than one thing",

@@ -22,10 +22,7 @@ public struct StepsService: Sendable {
         case .failure(let found): throw StepFileReader.invalid(found.issues)
         }
         let name = try runner.ui.provisioner.deviceName(device, config: ctx.config)
-        if ctx.config.allDevices[name]?.isMac == true {
-            throw XcdError(.platformUnsupported, "step files run on iOS simulators only for now",
-                           next: "use a simulator device: --device <name>")
-        }
+        try StepRunner.refuseMac(name, config: ctx.config)
         let start: StepStart = read.from != nil || read.preset != nil ? .relaunch : .none
         let outcome = try await runner.run(plan, device: device, start: start, in: &ctx)
         return UIStepsReport(file: file, device: name, outcome: outcome, total: plan.steps.count,

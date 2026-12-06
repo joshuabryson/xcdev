@@ -31,10 +31,10 @@ struct LockReviewer: Sendable {
         let missing = missingEntries(read, records: records, known: known, used: Set(usage.users.keys))
         var lock = read
         for entry in missing.restored { lock[entry.kind, entry.name] = entry }
-        var review = LockReview(files: [], subjects: [],
-                                flagged: flags(read, records: records, removed: missing.labels), added: [])
+        var review = LockReview(files: [], subjects: [], flagged: [], added: [])
         review.removed = missing.removed.map { (kind: $0.kind, name: $0.name) }
             + missing.removedSubjects.map { (kind: $0.kind, name: $0.name) }
+        review.flagged = flags(read, records: records, removed: review.removed)
         let locked = lock.entries.compactMap { StepFileID($0.kind, $0.name) }
         let removed = Set(missing.removed)
         for file in known.tree.union(locked).sorted() {
@@ -87,14 +87,15 @@ struct LockReviewer: Sendable {
             known.inHistory.contains($0) && missing($0.kind, $0.name)
         }
         for file in files.sorted() {
-            if known.tree.contains(file), let entry = newestEntry(file.kind, file.name, in: records) {
+            if known.tree.contains(file),
+               let entry = ApprovalLog.newestEntry(file.kind, file.name, in: records, pastDeletions: true) {
                 found.restored.append(entry)
             } else {
                 found.removed.append(file)
             }
         }
         for subject in used.filter({ missing($0.kind, $0.name) }).sorted() {
-            if let entry = newestEntry(subject.kind, subject.name, in: records) {
+            if let entry = ApprovalLog.newestEntry(subject.kind, subject.name, in: records, pastDeletions: true) {
                 found.restored.append(entry)
             } else {
                 found.removedSubjects.append(subject)
@@ -103,26 +104,14 @@ struct LockReviewer: Sendable {
         return found
     }
 
-    /// The entry the newest record that is not a deletion gives; nil when there is none, or it has no fingerprint.
-    private func newestEntry(_ kind: LockEntry.Kind, _ name: String, in records: [ApprovalRecord]) -> LockEntry? {
-        guard let newest = records.last(where: { $0.kind == kind && $0.name == name && $0.state != .deleted }),
-              let fingerprint = newest.fingerprint else { return nil }
-        return LockEntry(fingerprint: fingerprint, state: newest.state == .approved ? .approved : .unreviewed,
-                         kind: kind, name: name)
-    }
-
-    /// Lines that are not lines xcd writes, entries no record matches, and entries removed without approval, each
-    /// removal named `<kind> <name>`.
-    private func flags(_ lock: JourneyLock, records: [ApprovalRecord], removed: [String]) -> [String] {
-        let file = JourneyLock.file
-        let unreadable = lock.unreadable.map { "\(file):\($0) is not a line xcd writes" }
-        let unrecorded = lock.entries.filter { !log.matches($0, in: records) }.map {
-            "\(file) has \($0.kind.rawValue) \($0.name) as \($0.state.rawValue), "
-                + "and the user never approved that on this Mac"
-        }
-        return unreadable + unrecorded + removed.map {
-            "\($0) was removed from \(file), but its deletion was never approved"
-        }
+    /// Lines that are not lines xcd writes, entries no record matches, and entries removed without approval.
+    private func flags(_ lock: JourneyLock, records: [ApprovalRecord],
+                       removed: [(kind: LockEntry.Kind, name: String)]) -> [String] {
+        lock.unreadable.map(LockFlagText.unreadable(line:))
+            + lock.entries.filter { !log.matches($0, in: records) }.map {
+                LockFlagText.unrecorded($0.kind, $0.name, as: $0.state)
+            }
+            + removed.map { LockFlagText.removed($0.kind, $0.name) }
     }
 
     /// The file's status, and the `unreviewed` entry it gets when it is committed with no entry and no record. A file
@@ -177,20 +166,24 @@ struct StepFileID: Hashable, Comparable {
     /// The file a path below the worktree root names: `xcdev/paths/<name>.steps` or `xcdev/journeys/<name>.steps`.
     init?(path: String) {
         guard path.hasSuffix(".steps"),
-              let kind = [LockEntry.Kind.path, .journey].first(where: { path.hasPrefix(Self.folder($0) + "/") })
+              let kind = [LockEntry.Kind.path, .journey].first(where: {
+                  path.hasPrefix(StepLibrary.folder(Self.fileKind($0)) + "/")
+              })
         else { return nil }
-        self.init(kind, String(path.dropFirst(Self.folder(kind).count + 1).dropLast(".steps".count)))
+        let folder = StepLibrary.folder(Self.fileKind(kind))
+        self.init(kind, String(path.dropFirst(folder.count + 1).dropLast(".steps".count)))
     }
 
     /// The file below the worktree root.
-    var path: String { "\(Self.folder(kind))/\(name).steps" }
+    var path: String { StepLibrary.relative(fileKind, name) }
 
     /// `"<kind>:<name>"`, as `LockEntry.key` spells it.
-    var key: String { "\(kind.rawValue):\(name)" }
+    var key: String { kind.key(name) }
 
-    private static func folder(_ kind: LockEntry.Kind) -> String {
-        StepLibrary.folder + (kind == .path ? "/paths" : "/journeys")
-    }
+    /// The step library's kind for the file.
+    var fileKind: StepFileKind { Self.fileKind(kind) }
+
+    private static func fileKind(_ kind: LockEntry.Kind) -> StepFileKind { kind == .path ? .path : .journey }
 
     /// Paths first, then journeys, each by name, as the lock lists them.
     static func < (one: StepFileID, two: StepFileID) -> Bool {
@@ -215,7 +208,4 @@ private struct MissingEntries {
     var removed: [StepFileID] = []
     /// Subjects in use whose removal is flagged, sorted.
     var removedSubjects: [SubjectID] = []
-
-    /// `<kind> <name>` of each removal flagged, files first.
-    var labels: [String] { removed.map { "\($0.kind.rawValue) \($0.name)" } + removedSubjects.map(\.label) }
 }
