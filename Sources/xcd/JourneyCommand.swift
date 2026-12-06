@@ -11,8 +11,40 @@ struct JourneyCommand: AsyncParsableCommand {
         `xcd ui steps` takes. Once a journey is committed, only the user can approve a change to it, with \
         `xcd journey approve` in their own terminal. `xcd guide journeys` describes them.
         """,
-        subcommands: [Run.self]
+        subcommands: [Run.self, GoToPath.self, List.self]
     )
+
+    struct GoToPath: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "go",
+            abstract: "Relaunch the app and run a path, leaving the app on its screen.")
+        @Argument(help: "The path to run: a step file in xcdev/paths, by name.",
+                  completion: .project { await $0.paths() }) var path: String
+        @OptionGroup var target: SimCommand.DeviceOption
+        @OptionGroup var options: GlobalOptions
+
+        func run() async throws {
+            try await Emit.run("journey go", options) { services in
+                var ctx = try await services.open(worktree: options.worktree)
+                await Recording.stopOverdue(services, ctx)
+                return try await services.journeys.go(path, device: target.device, parse: StepCommands.parse,
+                                                      in: &ctx)
+            }
+        }
+    }
+
+    struct List: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "List the paths and journeys, and what is waiting for the user's approval.")
+        @OptionGroup var options: GlobalOptions
+
+        func run() async throws {
+            try await Emit.run("journey list", options) { services in
+                var ctx = try await services.open(worktree: options.worktree)
+                return try await services.journeys.list(in: &ctx)
+            }
+        }
+    }
 
     struct Run: AsyncParsableCommand {
         static let configuration = CommandConfiguration(

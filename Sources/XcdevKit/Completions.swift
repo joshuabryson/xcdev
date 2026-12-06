@@ -67,6 +67,15 @@ public struct Completions: Sendable {
         return library.names(.journey).filter(StepLibrary.isName)
     }
 
+    /// The project's paths whose names are step names, for `xcd journey go`.
+    public func paths() async -> [String] {
+        guard let location = await location() else { return [] }
+        let library = StepLibrary(worktreeRoot: location.worktreeRoot) { _ in
+            throw XcdError(.internalError, "listing paths reads no step lines")
+        }
+        return library.names(.path).filter(StepLibrary.isName)
+    }
+
     /// This project's worktrees, by name, from the registry.
     public func worktrees() async -> [String] {
         guard let location = await location(),

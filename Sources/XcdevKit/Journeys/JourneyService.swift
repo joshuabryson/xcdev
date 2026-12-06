@@ -230,7 +230,7 @@ extension JourneyService {
     }
 
     /// The issue for a file under `xcdev/` whose name is not a step name.
-    private static func badName(_ kind: StepFileKind, _ name: String) -> StepIssue {
+    static func badName(_ kind: StepFileKind, _ name: String) -> StepIssue {
         let folder = kind == .path ? "paths" : "journeys"
         return StepIssue(file: "\(StepLibrary.folder)/\(folder)/\(name).steps", line: nil,
                          message: "'\(name)' is not a step file name: use lower case letters, digits, and -, "

@@ -41,9 +41,12 @@ public struct UIStepsReport: Reportable {
     /// The steps the run would have run, the paths' included.
     public let total: Int
     public let worktree: String
+    /// The path `xcd journey go` ran to, leaving the app on its screen; nil for any other run.
+    public var reached: String?
+    public var notes: [String] = []
 
     private enum CodingKeys: String, CodingKey {
-        case file, device, total, steps, failure, ms, worktree
+        case file, device, total, steps, failure, ms, worktree, reached, notes
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -55,6 +58,8 @@ public struct UIStepsReport: Reportable {
         try container.encodeIfPresent(outcome.failure, forKey: .failure)
         try container.encode(outcome.ms, forKey: .ms)
         try container.encode(worktree, forKey: .worktree)
+        try container.encodeIfPresent(reached, forKey: .reached)
+        if !notes.isEmpty { try container.encode(notes, forKey: .notes) }
     }
 
     public var envelopeWorktree: String? { worktree }
@@ -77,8 +82,10 @@ public struct UIStepsReport: Reportable {
         let steps = outcome.failure == nil ? "\(ran)" : "\(ran) of \(total)"
         let took = DurationText.format(.milliseconds(outcome.ms))
         var lines = ["ran \(steps) step\(count == 1 ? "" : "s") on \(device) in \(took)"]
+        if let reached, outcome.failure == nil { lines = ["reached \(reached) on \(device) in \(took)"] }
         lines += outcome.done.map { "  ✓ \($0.file):\($0.line)  \($0.text)  \($0.ms)ms" }
         if let stopped = outcome.failure { lines += Self.lines(of: stopped) }
+        lines += notes.map { "note: " + $0 }
         return lines.joined(separator: "\n")
     }
 
