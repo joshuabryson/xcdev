@@ -31,6 +31,8 @@ public struct LockReview: Sendable {
     /// For each journey, the keys (`<kind>:<name>`) of the paths, presets, routes and hook it uses, through its
     /// `from` chain too.
     var uses: [String: Set<String>] = [:]
+    /// The paths, journeys, presets, routes and hook whose removal from the lock is flagged, files first, each sorted.
+    var removed: [(kind: LockEntry.Kind, name: String)] = []
 
     public func status(_ kind: LockEntry.Kind, _ name: String) -> ReviewedFile? {
         (files + subjects).first { $0.kind == kind && $0.name == name }

@@ -15,8 +15,15 @@ struct LockReviewer: Sendable {
     /// Reads the lock, reviews it, and writes what changed. The entries it adds go to the log and then to the lock,
     /// so a crash between the two leaves a record without an entry, which is harmless. The entries it puts back go to
     /// the lock only, since the log already has their records. A lock with a line xcd did not write is never written:
-    /// saving drops that line, and the next review would no longer flag it.
+    /// saving drops that line, and the next review would no longer flag it. It holds `JourneyLock.fileLock` from
+    /// reading the lock to writing it, as approve does for its write, so neither loses what the other wrote.
     func review(tracked: XcdevConfig?, merged: XcdevConfig) async throws -> LockReview {
+        try await FileLock.withLock(at: JourneyLock.fileLock(worktreeRoot: library.worktreeRoot)) {
+            try await reviewHoldingTheLock(tracked: tracked, merged: merged)
+        }
+    }
+
+    private func reviewHoldingTheLock(tracked: XcdevConfig?, merged: XcdevConfig) async throws -> LockReview {
         let read = try JourneyLock.load(worktreeRoot: library.worktreeRoot)
         let records = log.records()
         let known = try await knownFiles()
@@ -26,6 +33,8 @@ struct LockReviewer: Sendable {
         for entry in missing.restored { lock[entry.kind, entry.name] = entry }
         var review = LockReview(files: [], subjects: [],
                                 flagged: flags(read, records: records, removed: missing.labels), added: [])
+        review.removed = missing.removed.map { (kind: $0.kind, name: $0.name) }
+            + missing.removedSubjects.map { (kind: $0.kind, name: $0.name) }
         let locked = lock.entries.compactMap { StepFileID($0.kind, $0.name) }
         let removed = Set(missing.removed)
         for file in known.tree.union(locked).sorted() {

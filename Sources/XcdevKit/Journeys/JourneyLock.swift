@@ -98,6 +98,12 @@ public struct JourneyLock: Sendable, Equatable {
         }
     }
 
+    /// The file lock that every review and approve hold while they read the lock and write it back, so neither loses
+    /// what the other wrote: `<worktree>/.xcdev/journeys-lock.lock`.
+    static func fileLock(worktreeRoot: String) -> String {
+        WorktreePaths(root: worktreeRoot).stateDirectory + "/journeys-lock.lock"
+    }
+
     /// Reads the lock under a worktree; a missing file is an empty lock.
     public static func load(worktreeRoot: String) throws -> JourneyLock {
         let path = worktreeRoot + "/" + file
