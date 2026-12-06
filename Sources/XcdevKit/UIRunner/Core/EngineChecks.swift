@@ -42,10 +42,11 @@ extension RunnerEngine {
         }
     }
 
+    /// An element with no value holds an empty one, so `value ""` holds on an empty field.
     static func holds(_ condition: ExpectCondition, _ node: FlatNode) -> Bool {
         switch condition {
         case .present, .gone: return true
-        case .value(let text): return node.value == text
+        case .value(let text): return (node.value ?? "") == text
         case .valueContains(let text): return (node.value ?? "").localizedCaseInsensitiveContains(text)
         case .label(let text): return node.label == text
         case .enabled: return node.enabled

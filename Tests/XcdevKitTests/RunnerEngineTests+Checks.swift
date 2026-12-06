@@ -4,8 +4,8 @@ import XcdevTestSupport
 @testable import XcdevKit
 
 extension RunnerEngineTests {
-    /// A button with a value, a disabled button, a text with a count, a selected tab, a title with a value, a button
-    /// far below the screen, and two "Delete" buttons, one of them also far below the screen.
+    /// A button with a value, a disabled button, a text with a count, a selected tab, a title with a value, an empty
+    /// text field, a button far below the screen, and two "Delete" buttons, one of them also far below the screen.
     static let checks = checksScene(remembered: "0")
 
     static func checksScene(remembered: String) -> SnapshotNode {
@@ -25,6 +25,8 @@ extension RunnerEngineTests {
                     TreeBuilderTests.node(9, label: "Delete", frame: ScreenRect(x: 24, y: 3574, w: 100, h: 44)),
                     TreeBuilderTests.node(49, id: "city", value: "New York",
                                           frame: ScreenRect(x: 24, y: 400, w: 100, h: 44)),
+                    TreeBuilderTests.node(49, id: "email", placeholder: "Email",
+                                          frame: ScreenRect(x: 24, y: 460, w: 100, h: 44)),
                     TreeBuilderTests.node(9, id: "far", frame: ScreenRect(x: 24, y: 3600, w: 100, h: 44)),
                 ]),
             ]),
@@ -53,6 +55,13 @@ extension RunnerEngineTests {
         #expect(try check(.id("city"), .valueContains("york")).get().element != nil)
         guard case .failure(let exact) = check(.id("city"), .value("new york")) else { Issue.record("passed"); return }
         #expect(exact.code == RunnerFailure.Code.checkFailed)               // an exact value is case sensitive
+    }
+
+    /// An empty field has no value: idb gives its placeholder, which the translation drops. `value ""` holds on it.
+    @Test func anEmptyValueHoldsOnAFieldWithNoValue() throws {
+        #expect(try check(.id("email"), .value("")).get().element?.identifier == "email")
+        guard case .failure(let filled) = check(.id("remember"), .value("")) else { Issue.record("passed"); return }
+        #expect(filled.code == RunnerFailure.Code.checkFailed && filled.candidates.first?.value == "0")
     }
 
     @Test func aConditionThatNeverHoldsFailsWithWhatTheElementHeld() {
