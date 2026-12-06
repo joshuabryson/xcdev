@@ -6,11 +6,17 @@ import XcdevTestSupport
 /// `open` lines in a step run: a leading one runs before the batch, and one that restarts the app takes the relaunch's
 /// place; one inside the batch only sends to the running app.
 extension StepRunnerTests {
+    static let afterStartNext =
+        "the app ended soon after it was started: check its crash report and `xcd logs`, fix it, then run again"
+    static let afterStartDetails = [
+        "a first open after the app was started sends to the running app and never starts it again",
+    ]
+
     @Test func aRestartingFirstOpenRunsBeforeTheBatch() async throws {
         let rig = try StepRunnerRig()
         defer { rig.remove() }
         let outcome = try await rig.runner.run(try rig.plan("open fresh\nexpect id:tapCount\n"), device: nil,
-                                               relaunch: true, in: &rig.ctx)
+                                               start: .relaunch, in: &rig.ctx)
         #expect(outcome.failure == nil && outcome.done.map(\.line) == [1, 2])
         #expect(rig.launches.count == 1 && rig.launches.first?.hasSuffix(" -seed") == true)
         // The route's look takes the lock on its own, so the batch that follows is a second client.
@@ -24,7 +30,7 @@ extension StepRunnerTests {
         defer { rig.remove() }
         let plan = try await rig.plan("preset seeded\nopen login\nexpect id:tapCount\n")
         #expect(plan.preset == "seeded" && plan.restartsAtStart)
-        let outcome = try await rig.runner.run(plan, device: nil, relaunch: true, in: &rig.ctx)
+        let outcome = try await rig.runner.run(plan, device: nil, start: .relaunch, in: &rig.ctx)
         #expect(outcome.failure == nil && outcome.done.map(\.line) == [2, 3])
         #expect(rig.launches.count == 1 && rig.launches.first?.hasSuffix(" -seed -login") == true)
     }
@@ -35,7 +41,7 @@ extension StepRunnerTests {
         let rig = try StepRunnerRig()
         defer { rig.remove() }
         let plan = try await rig.plan("preset seeded\nopen item id=3\nexpect id:touchCanvas\n")
-        let outcome = try await rig.runner.run(plan, device: nil, relaunch: true, in: &rig.ctx)
+        let outcome = try await rig.runner.run(plan, device: nil, start: .relaunch, in: &rig.ctx)
         #expect(outcome.failure == nil && outcome.done.map(\.line) == [2, 3])
         #expect(rig.launches.count == 1 && rig.launches.first?.hasSuffix(" -seed") == true)
     }
@@ -53,7 +59,7 @@ extension StepRunnerTests {
         let rig = try Self.failingHookRig()
         defer { rig.remove() }
         let outcome = try await rig.runner.run(try rig.plan("open fresh\nexpect id:tapCount\n"), device: nil,
-                                               relaunch: true, in: &rig.ctx)
+                                               start: .relaunch, in: &rig.ctx)
         let failure = try #require(outcome.failure)
         #expect(failure.kind == .startFailed && failure.file == "<stdin>" && failure.line == 1)
         #expect(failure.text == "open fresh" && failure.error.code == .hookFailed)
@@ -65,7 +71,7 @@ extension StepRunnerTests {
     @Test func aRelaunchThatThrowsIsStartFailed() async throws {
         let rig = try Self.failingHookRig()
         defer { rig.remove() }
-        let outcome = try await rig.runner.run(try rig.plan("tap id:gearButton\n"), device: nil, relaunch: true,
+        let outcome = try await rig.runner.run(try rig.plan("tap id:gearButton\n"), device: nil, start: .relaunch,
                                                in: &rig.ctx)
         let failure = try #require(outcome.failure)
         #expect(failure.kind == .startFailed && failure.file == nil && failure.line == nil && failure.text == nil)
@@ -81,10 +87,13 @@ extension StepRunnerTests {
         var state = try AppStateStore.load(rig.ctx.paths)
         state.builds = [:]
         try AppStateStore.save(state, rig.ctx.paths)
-        for (text, relaunch) in [("tap id:gearButton\n", true), ("open item id=3\nexpect id:touchCanvas\n", false)] {
+        let cases: [(String, StepStart)] = [("tap id:gearButton\n", .relaunch),
+                                            ("open item id=3\nexpect id:touchCanvas\n", .none),
+        ]
+        for (text, relaunch) in cases {
             let plan = try await rig.plan(text)
             let error = await #expect(throws: XcdError.self) {
-                try await rig.runner.run(plan, device: nil, relaunch: relaunch, in: &rig.ctx)
+                try await rig.runner.run(plan, device: nil, start: relaunch, in: &rig.ctx)
             }
             #expect(error?.code == .appNotBuilt)
         }
@@ -96,7 +105,7 @@ extension StepRunnerTests {
         defer { rig.remove() }
         let report = try rig.writeCrashReport()
         let outcome = try await rig.runner.run(try rig.plan("open fresh\nexpect id:tapCount\n"), device: nil,
-                                               relaunch: true, in: &rig.ctx)
+                                               start: .relaunch, in: &rig.ctx)
         let failure = try #require(outcome.failure)
         #expect(failure.kind == .startFailed && failure.file == "<stdin>" && failure.line == 1)
         #expect(failure.text == "open fresh")
@@ -108,7 +117,7 @@ extension StepRunnerTests {
         let rig = try StepRunnerRig()
         defer { rig.remove() }
         let outcome = try await rig.runner.run(try rig.plan("open lost\nexpect id:tapCount\n"), device: nil,
-                                               relaunch: true, in: &rig.ctx)
+                                               start: .relaunch, in: &rig.ctx)
         let failure = try #require(outcome.failure)
         #expect(failure.kind == .unreachable && failure.line == 1 && failure.error.code == .waitTimeout)
         #expect(outcome.done.isEmpty && rig.launches.count == 1)
@@ -125,7 +134,7 @@ extension StepRunnerTests {
             return ProcessOutput()
         }
         let outcome = try await rig.runner.run(try rig.plan("tap id:gearButton\nopen item id=3\n"), device: nil,
-                                               relaunch: true, in: &rig.ctx)
+                                               start: .relaunch, in: &rig.ctx)
         let failure = try #require(outcome.failure)
         #expect(failure.kind == .unreachable && failure.line == 2 && outcome.done.map(\.line) == [1])
         expectCrash(failure.error, report: report, log: try rig.lastAppLog())
@@ -137,7 +146,7 @@ extension StepRunnerTests {
         defer { rig.remove() }
         rig.appRunning.set(true)
         let outcome = try await rig.runner.run(try rig.plan("tap id:gearButton\nopen item id=3\n"), device: nil,
-                                               relaunch: false, in: &rig.ctx)
+                                               start: .none, in: &rig.ctx)
         #expect(outcome.failure == nil && outcome.done.map(\.line) == [1, 2])
         let links = rig.worktree.runner.commandLines.filter { $0.contains("simctl openurl ") }
         #expect(links.count == 1 && links.first?.hasSuffix(" app://item/3") == true)
@@ -156,7 +165,7 @@ extension StepRunnerTests {
         defer { rig.remove() }
         running.set(rig.appRunning)
         let outcome = try await rig.runner.run(try rig.plan("tap id:gearButton\nopen item id=3\n"), device: nil,
-                                               relaunch: true, in: &rig.ctx)
+                                               start: .relaunch, in: &rig.ctx)
         let failure = try #require(outcome.failure)
         #expect(failure.kind == .unreachable && failure.line == 2 && outcome.done.map(\.line) == [1])
         #expect(failure.error.code == .appCrashed)
@@ -183,7 +192,7 @@ extension StepRunnerTests {
             return ProcessOutput()
         }
         let outcome = try await rig.runner.run(try rig.plan("open item id=3\nexpect id:touchCanvas\n"), device: nil,
-                                               relaunch: false, in: &rig.ctx)
+                                               start: .none, in: &rig.ctx)
         #expect(outcome.failure == nil && outcome.done.map(\.line) == [1, 2])
         #expect(held.value == [false] && rig.launches.count == 1)
         // The route's look takes the lock on its own, so the batch that follows is a second client.
@@ -201,9 +210,54 @@ extension StepRunnerTests {
             return ProcessOutput()
         }
         let outcome = try await rig.runner.run(try rig.plan("open item id=3\nexpect id:touchCanvas\n"), device: nil,
-                                               relaunch: false, in: &rig.ctx)
+                                               start: .none, in: &rig.ctx)
         let failure = try #require(outcome.failure)
         #expect(failure.kind == .unreachable && failure.line == 1 && failure.error.code == .appCrashed)
         #expect(outcome.done.isEmpty && rig.launches.isEmpty)
+    }
+
+    /// The caller started the app, and it was gone by the time of the first `open`: the open does not start it again.
+    @Test func aPlainFirstOpenAfterTheCallersStartFailsWhenTheAppIsGone() async throws {
+        let rig = try StepRunnerRig()
+        defer { rig.remove() }
+        let plan = try await rig.plan("open item id=3\ntap id:gearButton\n")
+        let outcome = try await rig.runner.run(plan, device: nil, start: .started, in: &rig.ctx)
+        let failure = try #require(outcome.failure)
+        #expect(failure.kind == .startFailed && failure.line == 1 && failure.error.code == .appCrashed)
+        #expect(failure.error.message == StepRunner.notRunning.message)
+        #expect(failure.error.details == StepRunnerTests.afterStartDetails)
+        #expect(failure.error.next == StepRunnerTests.afterStartNext)
+        #expect(outcome.done.isEmpty && rig.launches.isEmpty)
+        #expect(!rig.worktree.runner.commandLines.contains { $0.contains("simctl openurl ") })
+    }
+
+    /// The relaunch's hook ends the app after the crash watch has seen it run: the plain `open` finds it gone.
+    @Test func aPlainFirstOpenAfterARelaunchFailsWhenTheAppDiedInBetween() async throws {
+        let rig = try StepRunnerRig(yaml: StepRunnerRig.yaml + "\nhooks:\n  post-launch: ./settle.sh\n",
+                                    probe: FakeProbe())
+        defer { rig.remove() }
+        let running = rig.appRunning
+        rig.worktree.runner.stub(["sh", "-c", "./settle.sh"]) { _ in
+            running.set(false)
+            return ProcessOutput()
+        }
+        let plan = try await rig.plan("open item id=3\ntap id:gearButton\n")
+        let outcome = try await rig.runner.run(plan, device: nil, start: .relaunch, in: &rig.ctx)
+        let failure = try #require(outcome.failure)
+        #expect(failure.kind == .startFailed && failure.line == 1 && failure.error.code == .appCrashed)
+        #expect(failure.error.details == StepRunnerTests.afterStartDetails)
+        #expect(failure.error.next == StepRunnerTests.afterStartNext)
+        #expect(rig.launches.count == 1)
+        #expect(!rig.worktree.runner.commandLines.contains { $0.contains("simctl openurl ") })
+    }
+
+    /// Nobody started the app, so a plain first `open` may: today's behaviour, pinned.
+    @Test func aPlainFirstOpenWithNoStartMayStartTheApp() async throws {
+        let rig = try StepRunnerRig()
+        defer { rig.remove() }
+        let plan = try await rig.plan("open item id=3\nexpect id:touchCanvas\n")
+        let outcome = try await rig.runner.run(plan, device: nil, start: .none, in: &rig.ctx)
+        #expect(outcome.failure == nil && outcome.done.map(\.line) == [1, 2])
+        #expect(rig.launches.count == 1)
     }
 }

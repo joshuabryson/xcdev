@@ -1,5 +1,16 @@
 import Foundation
 
+/// Who started the app before the steps: the answer decides whether a plain leading `open` may start it.
+public enum StepStart: Sendable, Equatable {
+    /// The runner relaunches the app with the plan's preset, unless a leading `open` restarts it.
+    case relaunch
+    /// The caller already started the app, as `xcd journey run` does after its fresh start. The runner does not
+    /// relaunch.
+    case started
+    /// Nobody started the app: `xcd ui steps` with no `preset` or `from`.
+    case none
+}
+
 /// Runs a resolved plan on one simulator. The start comes first, outside the batch: the relaunch, then a leading
 /// `open`, whose look for the route's `expect` takes the UI lock on its own. A leading `open` that restarts the app
 /// takes the relaunch's place. Every other step then runs inside one UI batch, until the first failure. An `open` there
@@ -26,12 +37,12 @@ public struct StepRunner: Sendable {
         self.now = now
     }
 
-    public func run(_ plan: StepPlan, device: String?, relaunch: Bool,
+    public func run(_ plan: StepPlan, device: String?, start: StepStart,
                     in ctx: inout WorktreeContext) async throws -> StepRunOutcome {
         let began = now()
         let opening = Self.leadingOpen(plan)
-        if relaunch || opening != nil { try requireBuild(device: device, in: ctx) }
-        var outcome = try await start(plan, opening: opening, device: device, relaunch: relaunch, in: &ctx)
+        if start == .relaunch || opening != nil { try requireBuild(device: device, in: ctx) }
+        var outcome = try await starting(plan, opening: opening, device: device, mode: start, in: &ctx)
         let rest = opening == nil ? plan.steps : Array(plan.steps.dropFirst())
         if outcome.failure == nil, !rest.isEmpty {
             let ran = try await ui.batched(device: device, in: &ctx) { batchedUI, ctx in
@@ -62,14 +73,19 @@ public struct StepRunner: Sendable {
 
     /// The relaunch when one is asked for and no leading `open` restarts the app, then the leading `open`. A failure
     /// is the run's, with the tree as it is then.
-    private func start(_ plan: StepPlan, opening: (step: PlannedStep, words: [String])?, device: String?,
-                       relaunch: Bool, in ctx: inout WorktreeContext) async throws -> StepRunOutcome {
+    private func starting(_ plan: StepPlan, opening: (step: PlannedStep, words: [String])?, device: String?,
+                          mode: StepStart, in ctx: inout WorktreeContext) async throws -> StepRunOutcome {
         var outcome = StepRunOutcome(done: [], failure: nil, ms: 0)
-        if relaunch, !plan.restartsAtStart {
+        if mode == .relaunch, !plan.restartsAtStart {
             outcome.failure = try await relaunched(plan, device: device, in: &ctx)
         }
         if outcome.failure == nil, let opening {
-            outcome.failure = try await openFirst(opening, plan, device: device, done: &outcome.done, in: &ctx)
+            // A preset on an `open` that does not restart the app would make it restart. After a relaunch or the
+            // caller's start, a plain `open` that finds the app stopped must not start it again.
+            let refusing = mode != .none && !plan.restartsAtStart
+            let options = Self.openOptions(device, preset: plan.restartsAtStart ? plan.preset : nil,
+                                           notRunning: refusing ? Self.notRunningAfterStart : nil)
+            outcome.failure = try await openFirst(opening, options, done: &outcome.done, in: &ctx)
         }
         if var failure = outcome.failure {
             failure.tree = await tree(on: ui, for: nil, device: device, notes: &failure.notes, in: &ctx)
@@ -97,11 +113,9 @@ public struct StepRunner: Sendable {
     /// Opens the leading route, noted in `done` when it arrived; one that restarts the app starts it with the plan's
     /// preset. The failure is on its line: what the open threw (such as a failed post-launch hook or an unregistered
     /// scheme), or the report's failure.
-    private func openFirst(_ opening: (step: PlannedStep, words: [String]), _ plan: StepPlan, device: String?,
+    private func openFirst(_ opening: (step: PlannedStep, words: [String]), _ options: OpenOptions,
                            done: inout [StepDone], in ctx: inout WorktreeContext) async throws -> StepFailure? {
         let began = now()
-        // A preset on an `open` that does not restart the app would make it restart.
-        let options = Self.openOptions(device, preset: plan.restartsAtStart ? plan.preset : nil)
         let report: OpenReport
         do {
             report = try await routes(ui).open(try OpenRequest.parse(opening.words), options, in: &ctx)
@@ -157,6 +171,12 @@ public struct StepRunner: Sendable {
         next: "an earlier step may have ended the app: check its logs with `xcd logs`, then run the steps again",
         details: ["an open after the first step sends to the running app and never starts it"])
 
+    /// What a plain leading `open` says when the app was started for the run and is not running any more.
+    static let notRunningAfterStart = XcdError(
+        .appCrashed, "the app was not running when this line began, so the route was not opened",
+        next: "the app ended soon after it was started: check its crash report and `xcd logs`, fix it, then run again",
+        details: ["a first open after the app was started sends to the running app and never starts it again"])
+
     /// One step; an `open` whose report has a failure throws it, as does one that finds the app stopped.
     private func perform(_ step: Step, on batchedUI: UIService, device: String?,
                          in ctx: inout WorktreeContext) async throws {
@@ -164,8 +184,7 @@ public struct StepRunner: Sendable {
         case .preset, .from:
             return      // a plan's steps hold neither
         case .open(_, let words):
-            var options = Self.openOptions(device)
-            options.notRunning = Self.notRunning
+            let options = Self.openOptions(device)
             let report = try await routes(batchedUI).open(try OpenRequest.parse(words), options, in: &ctx)
             if let failure = report.failure { throw Self.openError(report, failure) }
         case .action(let action):
@@ -188,8 +207,12 @@ public struct StepRunner: Sendable {
         }
     }
 
-    private static func openOptions(_ device: String?, preset: String? = nil) -> OpenOptions {
-        OpenOptions(device: device, preset: preset, cold: false, dryRun: false)
+    /// `notRunning`, the error an `open` fails with when the app is stopped instead of starting it; nil lets it start.
+    private static func openOptions(_ device: String?, preset: String? = nil,
+                                    notRunning: XcdError? = StepRunner.notRunning) -> OpenOptions {
+        var options = OpenOptions(device: device, preset: preset, cold: false, dryRun: false)
+        options.notRunning = notRunning
+        return options
     }
 
     /// The tree the failing action searched (the Home Screen's for a `--system` step), as `ui tree` prints it, or nil

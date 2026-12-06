@@ -22,7 +22,8 @@ public enum StepFailureKind: String, Codable, Sendable {
     case stepFailed = "step_failed"
     /// An `expect` outside a path did not hold.
     case checkFailed = "check_failed"
-    /// The relaunch, or a leading `open` that restarts the app, did not leave the app running.
+    /// The relaunch, or a leading `open` that restarts the app, did not leave the app running. So does a plain leading
+    /// `open` that finds the app stopped after a relaunch or after the caller's start.
     case startFailed = "start_failed"
 }
 

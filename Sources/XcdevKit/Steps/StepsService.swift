@@ -26,8 +26,8 @@ public struct StepsService: Sendable {
             throw XcdError(.platformUnsupported, "step files run on iOS simulators only for now",
                            next: "use a simulator device: --device <name>")
         }
-        let relaunch = read.from != nil || read.preset != nil
-        let outcome = try await runner.run(plan, device: device, relaunch: relaunch, in: &ctx)
+        let start: StepStart = read.from != nil || read.preset != nil ? .relaunch : .none
+        let outcome = try await runner.run(plan, device: device, start: start, in: &ctx)
         return UIStepsReport(file: file, device: name, outcome: outcome, total: plan.steps.count,
                              worktree: ctx.state.name)
     }

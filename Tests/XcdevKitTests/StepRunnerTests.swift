@@ -10,7 +10,7 @@ import XcdevTestSupport
         let rig = try StepRunnerRig()
         defer { rig.remove() }
         let plan = try await rig.plan("tap id:gearButton\nexpect id:tapCount label \"taps: 0\"\n")
-        let outcome = try await rig.runner.run(plan, device: nil, relaunch: false, in: &rig.ctx)
+        let outcome = try await rig.runner.run(plan, device: nil, start: .none, in: &rig.ctx)
         #expect(outcome.failure == nil && outcome.done.map(\.line) == [1, 2])
         #expect(outcome.done.map(\.file) == ["<stdin>", "<stdin>"])
         #expect(outcome.done.map(\.text) == ["tap id:gearButton", "expect id:tapCount label \"taps: 0\""])
@@ -21,7 +21,7 @@ import XcdevTestSupport
         defer { rig.remove() }
         let outcome = try await rig.runner.run(
             try rig.plan("expect id:rememberMe value \"1\" --timeout 300ms\ntap id:signInButton\n"),
-            device: nil, relaunch: false, in: &rig.ctx)
+            device: nil, start: .none, in: &rig.ctx)
         let failure = try #require(outcome.failure)
         #expect(failure.kind == .checkFailed && failure.line == 1 && failure.error.code == .checkFailed)
         #expect(outcome.done.isEmpty && rig.companion.hidStreams.isEmpty)
@@ -35,7 +35,7 @@ import XcdevTestSupport
         defer { rig.remove() }
         let plan = try await rig.plan("from home\nexpect id:tapCount\n", kind: .journey,
                                 files: ["xcdev/paths/home.steps": "tap id:missing --timeout 300ms\nwait id:tapCount\n"])
-        let failure = try #require(try await rig.runner.run(plan, device: nil, relaunch: true, in: &rig.ctx).failure)
+        let failure = try #require(try await rig.runner.run(plan, device: nil, start: .relaunch, in: &rig.ctx).failure)
         #expect(failure.kind == .unreachable && failure.file == "xcdev/paths/home.steps" && failure.line == 1)
         #expect(failure.error.code == .elementNotFound)
     }
@@ -44,7 +44,7 @@ import XcdevTestSupport
         let rig = try StepRunnerRig()
         defer { rig.remove() }
         let outcome = try await rig.runner.run(try rig.plan("tap id:gearButton\ntap id:missing --timeout 300ms\n"),
-                                               device: nil, relaunch: false, in: &rig.ctx)
+                                               device: nil, start: .none, in: &rig.ctx)
         let failure = try #require(outcome.failure)
         #expect(failure.kind == .stepFailed && failure.line == 2 && failure.error.code == .elementNotFound)
         #expect(outcome.done.map(\.line) == [1])
@@ -65,7 +65,7 @@ import XcdevTestSupport
         let rig = try StepRunnerRig(probe: FakeProbe(runningChecks: 0))
         defer { rig.remove() }
         let report = try rig.writeCrashReport()
-        let outcome = try await rig.runner.run(try rig.plan("tap id:gearButton\n"), device: nil, relaunch: true,
+        let outcome = try await rig.runner.run(try rig.plan("tap id:gearButton\n"), device: nil, start: .relaunch,
                                                in: &rig.ctx)
         let failure = try #require(outcome.failure)
         #expect(failure.kind == .startFailed && failure.file == nil && failure.line == nil && failure.text == nil)
@@ -77,7 +77,7 @@ import XcdevTestSupport
     @Test func aRelaunchThatExitsWithoutAReportSaysWhereItsOutputIs() async throws {
         let rig = try StepRunnerRig(probe: FakeProbe(runningChecks: 0))
         defer { rig.remove() }
-        let outcome = try await rig.runner.run(try rig.plan("tap id:gearButton\n"), device: nil, relaunch: true,
+        let outcome = try await rig.runner.run(try rig.plan("tap id:gearButton\n"), device: nil, start: .relaunch,
                                                in: &rig.ctx)
         let error = try #require(outcome.failure?.error)
         let log = try rig.lastAppLog()
@@ -90,9 +90,9 @@ import XcdevTestSupport
         let rig = try StepRunnerRig()
         defer { rig.remove() }
         let plan = try await rig.plan("preset seeded\ntap id:gearButton\n")
-        #expect(try await rig.runner.run(plan, device: nil, relaunch: true, in: &rig.ctx).failure == nil)
+        #expect(try await rig.runner.run(plan, device: nil, start: .relaunch, in: &rig.ctx).failure == nil)
         #expect(rig.launches.count == 1 && rig.launches.first?.hasSuffix(" -seed") == true)
-        #expect(try await rig.runner.run(plan, device: nil, relaunch: false, in: &rig.ctx).failure == nil)
+        #expect(try await rig.runner.run(plan, device: nil, start: .none, in: &rig.ctx).failure == nil)
         #expect(rig.launches.count == 1)
     }
 
@@ -100,7 +100,7 @@ import XcdevTestSupport
         let rig = try StepRunnerRig()
         defer { rig.remove() }
         let plan = try await rig.plan("tap id:gearButton\nwait id:tapCount\nexpect id:rememberMe value \"0\"\n")
-        let outcome = try await rig.runner.run(plan, device: nil, relaunch: false, in: &rig.ctx)
+        let outcome = try await rig.runner.run(plan, device: nil, start: .none, in: &rig.ctx)
         #expect(outcome.failure == nil && outcome.done.count == 3)
         #expect(rig.made.value.count == 1)
     }
@@ -112,7 +112,7 @@ import XcdevTestSupport
         let rig = try StepRunnerRig(yaml: yaml)
         defer { rig.remove() }
         let plan = try await rig.plan("tap id:gearButton\nwait id:tapCount\nexpect id:tapCount\n")
-        let outcome = try await rig.runner.run(plan, device: "iphone", relaunch: false, in: &rig.ctx)
+        let outcome = try await rig.runner.run(plan, device: "iphone", start: .none, in: &rig.ctx)
         #expect(outcome.failure == nil && outcome.done.count == 3)
         let udid = try #require(rig.ctx.state.devices["iphone"]?.udid)
         let started = rig.base.detached.starts.map(\.invocation.arguments)
@@ -125,7 +125,7 @@ import XcdevTestSupport
         defer { rig.remove() }
         rig.failScreenshots()
         let outcome = try await rig.runner.run(try rig.plan("expect id:rememberMe value \"1\" --timeout 300ms\n"),
-                                               device: nil, relaunch: false, in: &rig.ctx)
+                                               device: nil, start: .none, in: &rig.ctx)
         let failure = try #require(outcome.failure)
         #expect(failure.kind == .checkFailed && failure.error.code == .checkFailed)
         #expect(failure.screenshot == nil && failure.tree != nil)
@@ -144,7 +144,7 @@ import XcdevTestSupport
             return ProcessOutput(exitCode: 1, stderr: "Invalid device: shut down\n")
         }
         let plan = try await rig.plan("tap id:missing --timeout 300ms\n")
-        let failure = try #require(try await rig.runner.run(plan, device: nil, relaunch: false, in: &rig.ctx).failure)
+        let failure = try #require(try await rig.runner.run(plan, device: nil, start: .none, in: &rig.ctx).failure)
         #expect(held.value == [false] && failure.tree != nil)
     }
 
@@ -156,7 +156,7 @@ import XcdevTestSupport
         let plan = try await rig.plan("tap id:gearButton\n")
         // Another command holds the clone's lock while the relaunch fails, so the unbatched tree read is refused.
         let outcome = try await FileLock.withLock(at: try rig.base.files().uiLock) {
-            try await rig.runner.run(plan, device: nil, relaunch: true, in: &rig.ctx)
+            try await rig.runner.run(plan, device: nil, start: .relaunch, in: &rig.ctx)
         }
         let failure = try #require(outcome.failure)
         #expect(failure.kind == .startFailed && failure.error.code == .appCrashed)
@@ -175,7 +175,7 @@ import XcdevTestSupport
         let rig = try StepRunnerRig(companion: companion)
         defer { rig.remove() }
         let outcome = try await rig.runner.run(try rig.plan("tap id:signInButton\ntap id:gearButton\n"), device: nil,
-                                               relaunch: false, in: &rig.ctx)
+                                               start: .none, in: &rig.ctx)
         let failure = try #require(outcome.failure)
         #expect(failure.kind == .stepFailed && failure.line == 1 && failure.error.code == .runnerFailed)
         #expect(failure.error.message
@@ -188,7 +188,7 @@ import XcdevTestSupport
         let rig = try StepRunnerRig()
         defer { rig.remove() }
         let outcome = try await rig.runner.run(try rig.plan("tap label:Nowhere --system --timeout 300ms\n"),
-                                               device: nil, relaunch: false, in: &rig.ctx)
+                                               device: nil, start: .none, in: &rig.ctx)
         let failure = try #require(outcome.failure)
         #expect(failure.kind == .stepFailed && failure.tree?.hasPrefix("springboard ") == true)
     }
