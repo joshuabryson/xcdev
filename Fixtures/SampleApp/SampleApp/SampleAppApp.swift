@@ -62,6 +62,8 @@ struct SampleAppApp: App {
             Group {
                 if ProcessInfo.processInfo.arguments.contains("-probeScreens") {
                     ProbeRoot()
+                } else if ProcessInfo.processInfo.arguments.contains("-dataProbe") {
+                    DataProbeView()
                 } else {
                     ContentView()
                 }
