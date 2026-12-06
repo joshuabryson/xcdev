@@ -1,0 +1,120 @@
+import Foundation
+
+/// One line of `xcdev/journeys.lock`: what the user approved, or xcd recorded as waiting, for one definition.
+public struct LockEntry: Sendable, Hashable, Codable {
+    /// The kinds, in the order the file lists them.
+    public enum Kind: String, Sendable, Codable, CaseIterable { case path, journey, preset, route, hook }
+
+    public enum State: String, Sendable, Codable { case approved, unreviewed }
+
+    public var fingerprint: String
+    public var state: State
+    public let kind: Kind
+    public let name: String
+
+    /// `"<kind>:<name>"`, worked out from the kind and name so it can never drift from them.
+    public var key: String { "\(kind.rawValue):\(name)" }
+
+    public init(fingerprint: String, state: State, kind: Kind, name: String) {
+        self.fingerprint = fingerprint
+        self.state = state
+        self.kind = kind
+        self.name = name
+    }
+
+    private enum CodingKeys: String, CodingKey { case fingerprint, state, kind, name }
+}
+
+/// `xcdev/journeys.lock`: the fingerprint and approval state of every journey, path, preset, route and hook.
+public struct JourneyLock: Sendable, Equatable {
+    public static let file = "xcdev/journeys.lock"
+    static let header = "# Written by xcd. Never edit it: changes need the user's approval (xcd journey approve)."
+
+    /// The entries in the file's order.
+    public var entries: [LockEntry]
+    /// The 1-based numbers of the lines that are not lines xcd writes.
+    public var unreadable: [Int]
+
+    public init(entries: [LockEntry], unreadable: [Int] = []) {
+        self.entries = entries
+        self.unreadable = unreadable
+    }
+
+    /// Reads a lock file. A line that is not one xcd writes (a conflict marker, a wrong field count, a bad
+    /// fingerprint, state or kind, a second entry for a key already seen) is listed in `unreadable` and skipped.
+    public static func parse(_ text: String) -> JourneyLock {
+        var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        if lines.last == "" { lines.removeLast() }
+        var lock = JourneyLock(entries: [])
+        var seen = Set<String>()
+        for (index, line) in lines.enumerated() {
+            if index == 0, line == header { continue }
+            guard let entry = entry(line), seen.insert(entry.key).inserted else {
+                lock.unreadable.append(index + 1)
+                continue
+            }
+            lock.entries.append(entry)
+        }
+        return lock
+    }
+
+    private static func entry(_ line: String) -> LockEntry? {
+        let fields = line.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+        guard fields.count == 4,
+              isFingerprint(fields[0]),
+              let state = LockEntry.State(rawValue: fields[1]),
+              let kind = LockEntry.Kind(rawValue: fields[2]) else { return nil }
+        if kind == .path || kind == .journey, !StepLibrary.isName(fields[3]) { return nil }
+        return LockEntry(fingerprint: fields[0], state: state, kind: kind, name: fields[3])
+    }
+
+    private static func isFingerprint(_ text: String) -> Bool {
+        text.utf8.count == 64 && text.utf8.allSatisfy { ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x61 && $0 <= 0x66) }
+    }
+
+    /// The file's text: the header, then the entries sorted by kind and name; empty when there are no entries.
+    public var text: String {
+        let lines = Self.sorted(entries).map { entry in
+            let state = entry.state.rawValue.padding(toLength: 10, withPad: " ", startingAt: 0)
+            return "\(entry.fingerprint)  \(state)  \(entry.kind.rawValue) \(entry.name)"
+        }
+        return ([Self.header] + lines).joined(separator: "\n") + "\n"
+    }
+
+    private static func sorted(_ entries: [LockEntry]) -> [LockEntry] {
+        let order = LockEntry.Kind.allCases
+        return entries.sorted {
+            let (one, two) = (order.firstIndex(of: $0.kind) ?? 0, order.firstIndex(of: $1.kind) ?? 0)
+            return one == two ? $0.name < $1.name : one < two
+        }
+    }
+
+    /// Setting keeps `entries` in the sorted order `text` writes.
+    public subscript(kind: LockEntry.Kind, name: String) -> LockEntry? {
+        get { entries.first { $0.kind == kind && $0.name == name } }
+        set {
+            entries.removeAll { $0.kind == kind && $0.name == name }
+            if let newValue { entries = Self.sorted(entries + [newValue]) }
+        }
+    }
+
+    /// Reads the lock under a worktree; a missing file is an empty lock.
+    public static func load(worktreeRoot: String) throws -> JourneyLock {
+        let path = worktreeRoot + "/" + file
+        guard FileManager.default.fileExists(atPath: path) else { return JourneyLock(entries: []) }
+        return parse(try String(contentsOfFile: path, encoding: .utf8))
+    }
+
+    /// Writes the lock atomically, making `xcdev/` when needed. With no entries it removes the file instead.
+    public func save(worktreeRoot: String) throws {
+        let path = worktreeRoot + "/" + Self.file
+        let manager = FileManager.default
+        if entries.isEmpty {
+            if manager.fileExists(atPath: path) { try manager.removeItem(atPath: path) }
+            return
+        }
+        try manager.createDirectory(atPath: (path as NSString).deletingLastPathComponent,
+                                    withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: URL(fileURLWithPath: path), options: .atomic)
+    }
+}
