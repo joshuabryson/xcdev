@@ -23,11 +23,14 @@ struct GitHistory: Sendable {
 
     /// The files under `folder` that some commit reachable from `HEAD` deleted. A file deleted and added back is
     /// in the set too. A rename counts as deleting the old name, a merge is compared with each of its parents, and
-    /// every branch is walked, even one that ends with nothing changed under `folder`.
+    /// every branch is walked, even one that ends with nothing changed under `folder`. The repository's config can't
+    /// change that: `log.follow` is turned off, and `--diff-merges=separate` is named, where `-m` would follow
+    /// `log.diffMerges`. (`rev-list`, in the queries below, reads no `log.*` config.)
     func deletedInHistory(under folder: String) async throws -> Set<String> {
         guard try await hasCommits() else { return [] }
-        let walk = ["log", "--format=", "--name-only", "--no-renames", "-m", "--full-history", "--diff-filter=D"]
-        let arguments = walk + ["HEAD", "--", folder]
+        let settings = ["-c", "log.follow=false"]
+        let walk = ["log", "--format=", "--name-only", "--no-renames", "--diff-merges=separate", "--full-history"]
+        let arguments = settings + walk + ["--diff-filter=D", "HEAD", "--", folder]
         return Set(lines(try await succeed(arguments)))
     }
 

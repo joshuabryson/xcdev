@@ -98,6 +98,34 @@ import XcdevTestSupport
         #expect(try await git.deletedInHistory(under: "xcdev") == ["xcdev/journeys/brief.steps"])
     }
 
+    /// The repository's own config can't change the walk: with `log.follow` on and merges compared with their first
+    /// parent only, a rename and a file that only the merged branch had, dropped by the merge, are still listed. The
+    /// rev-list queries read no `log.*` config either.
+    @Test func gitConfigCantChangeTheHistoryQueries() async throws {
+        let project = try TempProject.make(config: "version: 1\n")
+        defer { project.remove() }
+        try project.git("config", "log.follow", "true")
+        try project.git("config", "log.diffMerges", "first-parent")
+        try project.write("x\n", to: "xcdev/journeys/old.steps")
+        let added = try project.commit("Add old")
+        try project.git("mv", "xcdev/journeys/old.steps", "xcdev/journeys/new.steps")
+        let renamed = try project.commit("Rename old")
+        try project.git("checkout", "-q", "-b", "side")
+        try project.write("s\n", to: "xcdev/journeys/side.steps")
+        try project.commit("Add side")
+        try project.git("checkout", "-q", "main")
+        try project.write("m\n", to: "main.txt")
+        try project.commit("Main")
+        try project.git("merge", "-q", "--no-ff", "--no-commit", "side")
+        try project.git("rm", "-q", "-f", "xcdev/journeys/side.steps")
+        try project.commit("Merge side")
+        let git = history(project)
+        let deleted = try await git.deletedInHistory(under: "xcdev")
+        #expect(deleted == ["xcdev/journeys/old.steps", "xcdev/journeys/side.steps"])
+        #expect(try await git.firstCommit(touching: ["xcdev/journeys/new.steps"]) == renamed)
+        #expect(try await git.commits(touching: ["xcdev/journeys/old.steps"], limit: 5) == [renamed, added])
+    }
+
     @Test func commitsAreNewestFirstAndCapped() async throws {
         let project = try TempProject.make(config: "version: 1\n")
         defer { project.remove() }

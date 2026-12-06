@@ -43,13 +43,29 @@ public struct JourneyLock: Sendable, Equatable {
     /// Reads a lock file. A line that is not one xcd writes (a conflict marker, a wrong field count, a bad
     /// fingerprint, state or kind, a second entry for a key already seen) is listed in `unreadable` and skipped.
     public static func parse(_ text: String) -> JourneyLock {
-        var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        if lines.last == "" { lines.removeLast() }
+        parse(lines: text.split(separator: "\n", omittingEmptySubsequences: false).map { (String($0), true) })
+    }
+
+    /// Reads a lock file's bytes as `parse(_:)` reads its text. A line that is not UTF-8 is unreadable too.
+    static func parse(_ data: Data) -> JourneyLock { parse(lines: lines(of: data)) }
+
+    /// The lines of a lock file's bytes, split at each newline. A line that is not UTF-8 has its bad bytes replaced,
+    /// so it can be shown, and is marked as not UTF-8: decoding the whole file that way could turn a bad line into
+    /// one that reads as an entry.
+    static func lines(of data: Data) -> [(text: String, utf8: Bool)] {
+        data.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false).map { bytes in
+            String(bytes: bytes, encoding: .utf8).map { ($0, true) } ?? (String(decoding: bytes, as: UTF8.self), false)
+        }
+    }
+
+    private static func parse(lines: [(text: String, utf8: Bool)]) -> JourneyLock {
+        var lines = lines
+        if let last = lines.last, last.utf8, last.text.isEmpty { lines.removeLast() }
         var lock = JourneyLock(entries: [])
         var seen = Set<String>()
         for (index, line) in lines.enumerated() {
-            if index == 0, line == header { continue }
-            guard let entry = entry(line), seen.insert(entry.key).inserted else {
+            if index == 0, line.utf8, line.text == header { continue }
+            guard line.utf8, let entry = entry(line.text), seen.insert(entry.key).inserted else {
                 lock.unreadable.append(index + 1)
                 continue
             }
@@ -72,7 +88,8 @@ public struct JourneyLock: Sendable, Equatable {
         text.utf8.count == 64 && text.utf8.allSatisfy { ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x61 && $0 <= 0x66) }
     }
 
-    /// The file's text: the header, then the entries sorted by kind and name; empty when there are no entries.
+    /// The file's text: the header, then the entries sorted by kind and name; the header alone when there are none
+    /// (`save` removes the file then instead of writing it).
     public var text: String {
         let lines = Self.sorted(entries).map { entry in
             let state = entry.state.rawValue.padding(toLength: 10, withPad: " ", startingAt: 0)
@@ -104,11 +121,11 @@ public struct JourneyLock: Sendable, Equatable {
         WorktreePaths(root: worktreeRoot).stateDirectory + "/journeys-lock.lock"
     }
 
-    /// Reads the lock under a worktree; a missing file is an empty lock.
+    /// Reads the lock under a worktree; a missing file is an empty lock, and a line that is not UTF-8 is unreadable.
     public static func load(worktreeRoot: String) throws -> JourneyLock {
         let path = worktreeRoot + "/" + file
         guard FileManager.default.fileExists(atPath: path) else { return JourneyLock(entries: []) }
-        return parse(try String(contentsOfFile: path, encoding: .utf8))
+        return parse(try Data(contentsOf: URL(fileURLWithPath: path)))
     }
 
     /// Writes the lock atomically, making `xcdev/` when needed. With no entries it removes the file instead.

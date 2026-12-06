@@ -14,7 +14,7 @@ extension LockReviewerTests {
         let git = ["git", "-C", rig.root]
         fake.stub(git + ["rev-parse"])
         fake.stub(git + ["ls-tree"], stdout: "xcdev/journeys/a.steps\n")
-        fake.stub(git + ["log"])
+        fake.stub(git + ["-c", "log.follow=false", "log"])
         fake.stub(git + ["rev-list"])
         let reviewer = LockReviewer(git: GitHistory(runner: fake, root: rig.root), log: rig.log,
                                     library: StepLibrary(worktreeRoot: rig.root, parse: StepTestParser.parse),

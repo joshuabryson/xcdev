@@ -101,6 +101,25 @@ extension JourneyApproveTests {
         #expect(try lock(rig) == JourneyLock(entries: [try rig.entry(journey: "a")]))
     }
 
+    /// A lock line that is not UTF-8 is flagged on its line, listed with its bad bytes shown, and removed by `--all`.
+    @Test func aLockLineThatIsNotUTF8IsFlaggedAndRemovedByAll() async throws {
+        let rig = try JourneyRig()
+        defer { rig.remove() }
+        try rig.journey("a", Self.first)
+        try await rig.approve(journey: "a")
+        let url = URL(fileURLWithPath: rig.root + "/" + JourneyLock.file)
+        let line = "\(fingerprint("x"))  approved    preset se"
+        try (try Data(contentsOf: url) + Data(line.utf8) + Data([0xFF]) + Data("ed\n".utf8)).write(to: url)
+        let flag = "\(JourneyLock.file):3 is not a line xcd writes"
+        #expect(try await list(rig).flagged == [flag])
+        let terminal = ScriptedTerminal([])
+        let report = try await approve(rig, all: true, terminal)
+        #expect(terminal.text.contains("  \(flag), and will be removed: \(line)\u{FFFD}ed\n"))
+        #expect(report.text == "approved 0, left 0 as they were\n"
+                    + "  removed 1 line xcd did not write from \(JourneyLock.file)")
+        #expect(try lock(rig) == JourneyLock(entries: [try rig.entry(journey: "a")]))
+    }
+
     /// Ruling N: a named approve would save the lock without lines the user has not seen.
     @Test func aNamedApproveRefusesWhileTheLockHasLinesXcdDidNotWrite() async throws {
         let rig = try await changedJourney()

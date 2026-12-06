@@ -189,14 +189,15 @@ extension JourneyService {
         }
     }
 
-    /// The lock, and the text of each line in it that xcd does not write, by number.
+    /// The lock, and the text of each line in it that xcd does not write, by number: a line that is not UTF-8 with its
+    /// bad bytes replaced.
     private static func lockLines(worktreeRoot root: String) throws -> (JourneyLock, [(number: Int, text: String)]) {
         let path = root + "/" + JourneyLock.file
         guard FileManager.default.fileExists(atPath: path) else { return (JourneyLock(entries: []), []) }
-        let text = try String(contentsOfFile: path, encoding: .utf8)
-        let lock = JourneyLock.parse(text)
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-        return (lock, lock.unreadable.map { ($0, $0 <= lines.count ? String(lines[$0 - 1]) : "") })
+        let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        let lock = JourneyLock.parse(data)
+        let lines = JourneyLock.lines(of: data)
+        return (lock, lock.unreadable.map { ($0, $0 <= lines.count ? lines[$0 - 1].text : "") })
     }
 
     /// Approve run without a terminal on both sides.

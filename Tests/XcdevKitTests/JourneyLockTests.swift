@@ -74,6 +74,20 @@ import Testing
         #expect(lock.entries.last?.fingerprint == String(repeating: "d", count: 64))
     }
 
+    /// A line that is not UTF-8 is never a line xcd writes, even when its bad bytes sit in a name a lossy decoding
+    /// would keep: it is unreadable, and every other line is read.
+    @Test func aLineThatIsNotUTF8IsUnreadableAndTheOthersAreRead() throws {
+        let root = try scratch()
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        var data = Data("\(Self.header)\n\(hex("a"))  approved    path one\n\(hex("b"))  approved    preset se".utf8)
+        data += Data([0xFF, 0xFE]) + Data("ed\n\(hex("c"))  unreviewed  journey two\n".utf8)
+        try FileManager.default.createDirectory(atPath: root + "/xcdev", withIntermediateDirectories: true)
+        try data.write(to: URL(fileURLWithPath: root + "/" + JourneyLock.file))
+        let lock = try JourneyLock.load(worktreeRoot: root)
+        #expect(lock.unreadable == [3])
+        #expect(lock.entries.map(\.key) == ["path:one", "journey:two"])
+    }
+
     @Test func aMissingFileIsEmptyAndAnEmptyLockRemovesIt() throws {
         let root = try scratch()
         defer { try? FileManager.default.removeItem(atPath: root) }
