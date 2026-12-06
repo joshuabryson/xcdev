@@ -55,6 +55,7 @@ let package = Package(
             ],
             resources: [.copy("Fixtures")]
         ),
+        .testTarget(name: "xcdTests", dependencies: ["xcd", "XcdevKit"]),
         .testTarget(
             name: "IntegrationTests",
             dependencies: ["XcdevKit", "XcdevTestSupport"],

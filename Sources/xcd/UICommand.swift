@@ -18,14 +18,15 @@ struct UICommand: AsyncParsableCommand {
         refused, and shortcuts go through ui menu. \
         No `ui` command takes focus on the Mac or opens a window; on a foldable, `xcd sim fold` goes \
         through idb's companion too and opens nothing. `xcd sim open` shows the simulator when a person \
-        wants to watch. `xcd guide ui` has the whole loop.
+        wants to watch. `xcd ui steps <file>` runs a file of these commands, and `expect` checks, in one process. \
+        `xcd guide ui` has the whole loop.
 
         Captures go to ui.media.dir (default .xcdev-media/<worktree>/<branch> in the main checkout); each prints its \
         path.
         """,
         subcommands: [
-            Tree.self, Tap.self, LongPress.self, TypeText.self, Swipe.self, Wait.self, Button.self, Rotate.self,
-            Menu.self, Screenshot.self, Record.self, Stop.self,
+            Tree.self, Tap.self, LongPress.self, TypeText.self, Swipe.self, Wait.self, Steps.self, Button.self,
+            Rotate.self, Menu.self, Screenshot.self, Record.self, Stop.self,
         ]
     )
 

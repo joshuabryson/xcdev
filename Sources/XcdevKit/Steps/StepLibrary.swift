@@ -100,17 +100,15 @@ public struct StepLibrary: Sendable {
                      config: XcdevConfig) async -> Result<StepPlan, StepIssues> {
         let (file, readIssues) = await load(kind, name)
         guard let file else { return .failure(StepIssues(readIssues)) }
-        switch await plan(file, config: config) {
-        case .success(let plan):
-            return readIssues.isEmpty ? .success(plan) : .failure(StepIssues(readIssues))
-        case .failure(let more):
-            return .failure(StepIssues(readIssues + more.issues))
-        }
+        return await plan(file, readIssues: readIssues, config: config)
     }
 
-    /// Resolves the file into a plan, reporting every problem in every file it touches.
-    public func plan(_ file: StepFile, config: XcdevConfig) async -> Result<StepPlan, StepIssues> {
-        var issues: [StepIssue] = []
+    /// Resolves the file into a plan, reporting every problem in every file it touches. `readIssues` are the problems
+    /// the reader found in the file itself, which come first: a file with problems is still planned, since its valid
+    /// lines and its `from` still count.
+    public func plan(_ file: StepFile, readIssues: [StepIssue] = [],
+                     config: XcdevConfig) async -> Result<StepPlan, StepIssues> {
+        var issues = readIssues
         let ancestors = await chain(of: file, visited: file.kind == .path ? [file.name] : [], issues: &issues)
         let files = ancestors + [file]
 

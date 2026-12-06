@@ -20,12 +20,18 @@ extension UICommand {
         @OptionGroup var options: GlobalOptions
 
         func run() async throws {
-            let (target, uiOptions) = (target, try action.options(match))
-            let held = try DurationText.option(duration, flag: "--duration") ?? .seconds(1)
+            let (target, uiOptions) = (target, try resolvedOptions())
+            let held = try heldDuration()
             try await UICommand.act("ui long-press", options) { service, ctx in
                 try await service.longPress(target, duration: held, uiOptions, in: &ctx)
             }
         }
+
+        /// The options `run()` and a step line use.
+        func resolvedOptions() throws -> UIOptions { try action.options(match) }
+
+        /// How long to hold: --duration, or 1 s.
+        func heldDuration() throws -> Duration { try DurationText.option(duration, flag: "--duration") ?? .seconds(1) }
     }
 
     struct TypeText: AsyncParsableCommand {
@@ -50,12 +56,18 @@ extension UICommand {
         @OptionGroup var options: GlobalOptions
 
         func run() async throws {
-            let (text, uiOptions) = (text, try action.options(match))
-            let typing = TypeOptions(into: into, clear: clear, submit: submit)
+            let (text, uiOptions) = (text, try resolvedOptions())
+            let typing = typeOptions
             try await UICommand.act("ui type", options) { service, ctx in
                 try await service.type(text, typing, uiOptions, in: &ctx)
             }
         }
+
+        /// The options `run()` and a step line use.
+        func resolvedOptions() throws -> UIOptions { try action.options(match) }
+
+        /// The typing options `run()` and a step line use.
+        var typeOptions: TypeOptions { TypeOptions(into: into, clear: clear, submit: submit) }
     }
 
     struct Swipe: AsyncParsableCommand {
@@ -77,12 +89,18 @@ extension UICommand {
         @OptionGroup var options: GlobalOptions
 
         func run() async throws {
-            let uiOptions = try action.options(match)
-            let swipe = SwipeOptions(direction: direction, on: on, from: from, to: to)
+            let uiOptions = try resolvedOptions()
+            let swipe = swipeOptions
             try await UICommand.act("ui swipe", options) { service, ctx in
                 try await service.swipe(swipe, uiOptions, in: &ctx)
             }
         }
+
+        /// The options `run()` and a step line use.
+        func resolvedOptions() throws -> UIOptions { try action.options(match) }
+
+        /// The swipe `run()` and a step line make.
+        var swipeOptions: SwipeOptions { SwipeOptions(direction: direction, on: on, from: from, to: to) }
     }
 
     struct Button: AsyncParsableCommand {
@@ -98,11 +116,14 @@ extension UICommand {
         @OptionGroup var options: GlobalOptions
 
         func run() async throws {
-            let (button, uiOptions) = (button, try action.options())
+            let (button, uiOptions) = (button, try resolvedOptions())
             try await UICommand.act("ui button", options) { service, ctx in
                 try await service.button(button, uiOptions, in: &ctx)
             }
         }
+
+        /// The options `run()` and a step line use.
+        func resolvedOptions() throws -> UIOptions { try action.options() }
     }
 
     struct Rotate: AsyncParsableCommand {
@@ -119,10 +140,13 @@ extension UICommand {
         @OptionGroup var options: GlobalOptions
 
         func run() async throws {
-            let (orientation, uiOptions) = (orientation, try action.options())
+            let (orientation, uiOptions) = (orientation, try resolvedOptions())
             try await UICommand.act("ui rotate", options) { service, ctx in
                 try await service.rotate(orientation, uiOptions, in: &ctx)
             }
         }
+
+        /// The options `run()` and a step line use.
+        func resolvedOptions() throws -> UIOptions { try action.options() }
     }
 }

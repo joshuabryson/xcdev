@@ -201,6 +201,28 @@ import Testing
         ])
     }
 
+    /// Text read elsewhere (`xcd ui steps`) brings its reader's problems; they come first, and the file is still
+    /// planned.
+    @Test func theReadersProblemsComeBeforeThePlans() async throws {
+        let lib = try library([:])
+        let (file, read) = await StepFileReader.read("from nowhere\ntap @1,2\n", file: "<stdin>", name: "<stdin>",
+                                                     kind: .scratch, parse: StepTestParser.parse)
+        guard case .failure(let found) = await lib.plan(file, readIssues: read, config: try config) else {
+            Issue.record("the plan was accepted")
+            return
+        }
+        #expect(found.issues.map(\.line) == [2, 1])
+        #expect(found.issues.last?.message == "from: no path named 'nowhere' in xcdev/paths")
+        let (clean, none) = await StepFileReader.read("tap id:x\n", file: "<stdin>", name: "<stdin>", kind: .scratch,
+                                                      parse: StepTestParser.parse)
+        let unread = StepIssue(file: "<stdin>", line: nil, message: "an issue the reader found")
+        guard case .failure(let alone) = await lib.plan(clean, readIssues: none + [unread], config: try config) else {
+            Issue.record("a plan with the reader's problem was accepted")
+            return
+        }
+        #expect(alone.issues == [unread])
+    }
+
     @Test func aPathThatStartsFromItselfIsACycle() async throws {
         let found = try await issues(["xcdev/paths/a.steps": "from a\nwait id:a\n",
                                 "xcdev/journeys/j.steps": "from a\nexpect id:x\n",

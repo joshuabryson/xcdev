@@ -94,11 +94,14 @@ extension UICommand {
         @OptionGroup var options: GlobalOptions
 
         func run() async throws {
-            let (target, uiOptions) = (target, try action.options(match))
+            let (target, uiOptions) = (target, try resolvedOptions())
             try await UICommand.act("ui tap", options) { service, ctx in
                 try await service.tap(target, uiOptions, in: &ctx)
             }
         }
+
+        /// The options `run()` and a step line use.
+        func resolvedOptions() throws -> UIOptions { try action.options(match) }
     }
 
     struct Wait: AsyncParsableCommand {
@@ -118,10 +121,13 @@ extension UICommand {
             try await Emit.run("ui wait", options) { services in
                 var ctx = try await services.open(worktree: options.worktree)
                 await Recording.stopOverdue(services, ctx)
-                let uiOptions = try driving.options(role: match.role, index: match.index, timeout: timeout,
-                                                    defaultTimeout: .seconds(10))
-                return try await services.ui.wait(target, gone: gone, uiOptions, in: &ctx)
+                return try await services.ui.wait(target, gone: gone, try resolvedOptions(), in: &ctx)
             }
+        }
+
+        /// The options `run()` and a step line use.
+        func resolvedOptions() throws -> UIOptions {
+            try driving.options(role: match.role, index: match.index, timeout: timeout, defaultTimeout: .seconds(10))
         }
     }
 

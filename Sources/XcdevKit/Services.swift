@@ -104,6 +104,13 @@ public struct Services: Sendable {
         RunService(builds: builds, watcher: crashWatcher, isolation: MacIsolationService(runner: runner))
     }
     public var routes: RouteService { RouteService(apps: apps, arrival: ui, output: output) }
+    /// `xcd ui steps`: a step's `open` looks for its route's `expect` through the UI service the step runs on.
+    public var steps: StepsService {
+        let (apps, output) = (apps, output)
+        return StepsService(runner: StepRunner(ui: ui, apps: apps,
+                                               routes: { RouteService(apps: apps, arrival: $0, output: output) },
+                                               media: media))
+    }
     public var projectCommands: ProjectCommandRunner {
         ProjectCommandRunner(builds: builds, output: output, environment: environment)
     }
