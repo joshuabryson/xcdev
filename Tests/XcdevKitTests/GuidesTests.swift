@@ -34,6 +34,23 @@ import Testing
         }
     }
 
+    /// The journeys guide: what an agent does before it says a change is done, and what it never does.
+    @Test func theJourneysGuideIsListed() throws {
+        #expect(Guides.all.map(\.topic).contains("journeys"))
+        let guide = try Guides.guide("journeys").markdown
+        for text in [
+            "xcd journey run", "never edit, rename, or delete an existing path or journey",
+            "never touch xcdev/journeys.lock", "unreachable", "step_failed", "check_failed", "start_failed",
+            "ask the user to run `xcd journey approve <kind>:<name>` in their own terminal",
+            "`xcd journey approve --all`", "`xcd journey go <path>`", "`xcd journey list`",
+            "A named run is partial", "Keychain items survive",
+        ] {
+            #expect(guide.contains(text), "the journeys guide doesn't say \(text)")
+        }
+        #expect(try Guides.guide("start").markdown.contains("xcd guide journeys"))
+        #expect(try Guides.guide("ui").markdown.contains("xcd journey go"))
+    }
+
     @Test func setupGuideWalksThroughInitPlanAndExplain() throws {
         let guide = try Guides.guide("setup")
         #expect(guide.summary == "Set up xcd in a project")
@@ -254,6 +271,7 @@ import Testing
         #expect(try GuideReport(topic: nil).text == """
         start      Start here: Apple-platform work with xcd
         deeplinks  Open the app's links and routes
+        journeys   Check your work with journeys
         quality    Format and lint the code you changed
         setup      Set up xcd in a project
         ui         See and drive the app's UI

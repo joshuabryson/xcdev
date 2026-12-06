@@ -62,6 +62,14 @@ import Testing
         #expect(!text.contains("`xcd wt create"), "\(file) still tells the agent to make a worktree")
     }
 
+    /// The block and the skill both send the agent to check its work with a journey run.
+    @Test(arguments: ["docs/agents/AGENTS-snippet.md", "skills/xcdev/SKILL.md"])
+    func theBlockAndTheSkillAskForAJourneyRun(_ file: String) throws {
+        let text = try String(contentsOfFile: Self.repo + "/" + file, encoding: .utf8)
+        #expect(text.contains("Before you say an app change is done, check it with `xcd journey run` "
+                                  + "(see `xcd guide journeys`)."), "\(file) doesn't ask for a journey run")
+    }
+
     @Test func theSkillHasFrontMatter() throws {
         let text = try String(contentsOfFile: Self.repo + "/skills/xcdev/SKILL.md", encoding: .utf8)
         #expect(text.hasPrefix("---\nname: xcdev\ndescription: "))

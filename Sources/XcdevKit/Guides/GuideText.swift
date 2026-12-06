@@ -3,6 +3,7 @@
 enum GuideText {
     static let topics: [String: String] = [
         "deeplinks": guideDeeplinks,
+        "journeys": guideJourneys,
         "quality": guideQuality,
         "setup": guideSetup,
         "start": guideStart,
