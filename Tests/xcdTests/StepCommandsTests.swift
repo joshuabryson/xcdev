@@ -107,4 +107,11 @@ import Testing
         #expect(try UICommand.Steps.text(of: "-", standardInput: { nil }).isEmpty)
         #expect(try UICommand.Steps.text(of: "-", standardInput: { Data("tap id:x\n".utf8) }) == "tap id:x\n")
     }
+
+    /// `xcd ui steps --help` says what a line is and where the line format is described.
+    @Test func theStepsHelpPointsToTheGuide() {
+        let discussion = UICommand.Steps.configuration.discussion
+        #expect(discussion.contains("`xcd guide ui` describes the line format"))
+        #expect(discussion.contains("an `xcd ui` command without the `xcd ui`"))
+    }
 }

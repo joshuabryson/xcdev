@@ -6,7 +6,13 @@ import XcdevKit
 extension UICommand {
     struct Steps: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Run a file of ui steps and expect checks in one process, stopping at the first failure.")
+            abstract: "Run a file of ui steps and expect checks in one process, stopping at the first failure.",
+            discussion: """
+            Each line is one step: an `xcd ui` command without the `xcd ui`, or an `expect`, `open`, `preset`, or \
+            `from` line. `xcd guide ui` describes the line format and the checks. Every line is checked before \
+            anything runs.
+            """
+        )
         @Argument(help: "The step file, or - to read the steps from stdin.") var file: String
         @OptionGroup var target: SimCommand.DeviceOption
         @OptionGroup var options: GlobalOptions
