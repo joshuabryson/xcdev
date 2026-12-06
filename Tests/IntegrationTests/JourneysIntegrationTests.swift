@@ -69,6 +69,152 @@ struct JourneysIntegrationTests {
         }
     }
 
+    // MARK: Journeys
+
+    /// A path and a journey from it, committed: the run passes, the journey is unreviewed, and `go` reaches the path.
+    @Test(.timeLimit(.minutes(30))) func aPathAndAPassingJourney() async throws {
+        try await withJourneys { project in
+            try writeJourneys(project, paths: ["home": "wait id:tapCount\n"], journeys: [
+                "taps": "from home\ntap id:gearButton\nexpect id:tapCount label \"taps: 1\"\n",
+            ])
+            try commit(project, "Add the journey")
+            let run = try await idb.xcdOK(["journey", "run"], project, timeout: .seconds(1800))
+            let taps = try #require(result("taps", in: run), "no result for taps\n\(run.said)")
+            #expect(taps["result"] as? String == "passed" && taps["status"] as? String == "unreviewed", "\(run.said)")
+            measure(run)
+            let went = try await idb.xcdOK(["journey", "go", "home"], project, timeout: .seconds(600))
+            #expect(went.exitCode == 0, "\(went.said)")
+        }
+    }
+
+    /// A journey that fails shows the screen; a committed change waits for approval and its journey does not run, yet
+    /// the failure keeps the code; once nothing fails, the change alone makes `approval_needed`.
+    @Test(.timeLimit(.minutes(30))) func aFailingCheckAndAChangeWaitingForApproval() async throws {
+        try await withJourneys { project in
+            let taps = "from home\ntap id:gearButton\nexpect id:tapCount label \"taps: 1\"\n"
+            try writeJourneys(project, paths: ["home": "wait id:tapCount\n"], journeys: [
+                "taps": taps,
+                "wrong": "from home\nexpect id:tapCount label \"taps: 9\" --timeout 1s\n",
+            ])
+            try commit(project, "Add the journeys")
+            let failed = try await idb.xcd(["journey", "run"], project, timeout: .seconds(1800))
+            #expect(failed.exitCode == 1 && failed.errorCode == "journey_failed", "\(failed.said)")
+            let wrong = try #require(result("wrong", in: failed), "no result for wrong\n\(failed.said)")
+            let shot = (wrong["failure"] as? [String: Any])?["screenshot"] as? String ?? ""
+            let path = shot.hasPrefix("/") ? shot : project.root + "/" + shot
+            #expect(!shot.isEmpty && FileManager.default.fileExists(atPath: path),
+                    "the failure's screenshot is not on disk: \(shot)")
+
+            // A committed edit to `taps` is a change nobody approved.
+            try project.write(taps + "expect id:tapCount label~\"taps\"\n", to: "xcdev/journeys/taps.steps")
+            try commit(project, "Change the journey", paths: ["xcdev/journeys/taps.steps"])
+            let changed = try await idb.xcd(["journey", "run", "--no-build"], project, timeout: .seconds(1800))
+            let notRun = try #require(result("taps", in: changed), "no result for taps\n\(changed.said)")
+            #expect(changed.exitCode == 1 && changed.errorCode == "journey_failed", "\(changed.said)")
+            #expect(notRun["result"] as? String == "not_run" && notRun["status"] as? String == "changed",
+                    "\(changed.said)")
+
+            // Deleted, left uncommitted: `wrong` waits too, and nothing that ran fails now.
+            try FileManager.default.removeItem(atPath: project.root + "/xcdev/journeys/wrong.steps")
+            let waiting = try await idb.xcd(["journey", "run", "--no-build"], project, timeout: .seconds(1800))
+            #expect(waiting.exitCode == 1 && waiting.errorCode == "approval_needed", "\(waiting.said)")
+            #expect(waiting.errorMessage.contains("journey taps"), "\(waiting.said)")
+            #expect(waiting.errorMessage.contains("journey wrong"), "\(waiting.said)")
+        }
+    }
+
+    /// A journey stores one value in the app; run twice, it reads `stored: 1` both times, since each fresh start
+    /// uninstalls the app and with it its UserDefaults.
+    @Test(.timeLimit(.minutes(30))) func theFreshStartClearsTheAppsData() async throws {
+        try await withJourneys { project in
+            try writeJourneys(project, paths: [:], journeys: [
+                "probe-store": """
+                preset probe
+                wait id:storeButton
+                tap id:storeButton
+                expect id:storedCount label "stored: 1"
+
+                """,
+            ])
+            try commit(project, "Add the journey")
+            let first = try await idb.xcdOK(["journey", "run"], project, timeout: .seconds(1800))
+            measure(first, "first run")
+            let second = try await idb.xcdOK(["journey", "run", "--no-build"], project, timeout: .seconds(1800))
+            measure(second, "second run")
+            for run in [first, second] {
+                let stored = try #require(result("probe-store", in: run), "no result for probe-store\n\(run.said)")
+                #expect(stored["result"] as? String == "passed", "\(run.said)")
+            }
+        }
+    }
+
+    /// With no terminal on stdin or stdout, `approve` refuses before reading anything. No simulator is needed.
+    @Test(.timeLimit(.minutes(5))) func approveRefusesWithoutATerminal() async throws {
+        let project = try Self.journeyProject()
+        defer { project.remove() }
+        let run = try await idb.xcd(["journey", "approve", "--all"], project)
+        #expect(run.exitCode == 2 && run.errorCode == "usage", "\(run.said)")
+        #expect(run.errorMessage == "xcd journey approve is the user's command: it runs only in their own terminal",
+                "\(run.said)")
+        #expect(run.errorNext == "ask the user to run `xcd journey approve --all` in their own terminal",
+                "\(run.said)")
+    }
+
+    // MARK: Helpers
+
+    /// The project's `.xcdev.yml`: the sample app on an iPhone clone, with the presets the journeys name.
+    static func journeyProject() throws -> TempProject {
+        try TempProject.make(config: """
+        version: 1
+        project: SampleApp.xcodeproj
+        schemes: { app: SampleApp, test: SampleApp }
+        defaultDevice: iphone
+        devices:
+          iphone: { type: "\(TestDevice.iphone.type)", runtime: "\(TestDevice.iphone.runtime)" }
+        presets:
+          greeting: { env: { GREETING: preset } }
+          probe: { args: [-dataProbe] }
+        """, name: "Journey App \(UUID().uuidString.prefix(6))",
+             fixture: repoRoot + "/Fixtures/SampleApp", parent: testsHome)
+    }
+
+    /// Runs `body` in a new journey project, then stops its companions and deletes its clones, even when `body` fails.
+    private func withJourneys(_ body: (TempProject) async throws -> Void) async throws {
+        let project = try Self.journeyProject()
+        var failure: (any Error)?
+        do { try await body(project) } catch { failure = error }
+        await Task.detached { await IdbIntegrationTests.cleanUp(project) }.value
+        if let failure { throw failure }
+    }
+
+    private func writeJourneys(_ project: TempProject, paths: [String: String], journeys: [String: String]) throws {
+        for (name, text) in paths { try project.write(text, to: "xcdev/paths/\(name).steps") }
+        for (name, text) in journeys { try project.write(text, to: "xcdev/journeys/\(name).steps") }
+    }
+
+    /// Commits the steps (or `paths`) inside the project's own repository.
+    private func commit(_ project: TempProject, _ message: String,
+                        paths: [String] = ["xcdev/paths", "xcdev/journeys"]) throws {
+        let existing = paths.filter { FileManager.default.fileExists(atPath: project.root + "/" + $0) }
+        try TempProject.git(["add"] + existing, in: project.root)
+        try TempProject.git(["-c", "user.name=xcd", "-c", "user.email=xcd@example.com", "commit", "-q", "-m", message],
+                            in: project.root)
+    }
+
+    private func result(_ name: String, in run: XcdRun) -> [String: Any]? {
+        (run.data["results"] as? [[String: Any]])?.first { $0["name"] as? String == name }
+    }
+
+    /// Prints each journey's time from its fresh start to its last step as a `MEASURED` line.
+    private func measure(_ run: XcdRun, _ label: String = "run") {
+        for entry in run.data["results"] as? [[String: Any]] ?? [] {
+            let name = entry["name"] as? String ?? "?"
+            let took = (entry["ms"] as? Int).map(String.init) ?? "n/a"
+            idb.measured("journey \(name), \(label): fresh start to last step \(took) ms; whole command "
+                + "\(idb.number(run.milliseconds)) ms")
+        }
+    }
+
     /// A step file inside the project's XCDEV_HOME folder, which the clean-up deletes.
     private func writeSteps(_ text: String, in project: TempProject) throws -> String {
         let path = project.home + "/journey-\(UUID().uuidString.prefix(6)).steps"
