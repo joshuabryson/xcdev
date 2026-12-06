@@ -55,5 +55,6 @@ public enum StepAction: Sendable {
 }
 
 /// Reads one line's words (the first is the command name) into a step. Throws an `XcdError` whose `message` is the
-/// problem. The `xcd` target supplies it, because the `ui` command types live there.
-public typealias StepCommandParser = @Sendable ([String]) throws -> StepAction
+/// problem. The `xcd` target supplies it, because the `ui` command types live there. It is async because their
+/// completions are: ArgumentParser stops a debug build that parses such a command synchronously.
+public typealias StepCommandParser = @Sendable ([String]) async throws -> StepAction

@@ -9,7 +9,7 @@ import XcdevTestSupport
     @Test func runsEveryStepAndTimesEach() async throws {
         let rig = try StepRunnerRig()
         defer { rig.remove() }
-        let plan = try rig.plan("tap id:gearButton\nexpect id:tapCount label \"taps: 0\"\n")
+        let plan = try await rig.plan("tap id:gearButton\nexpect id:tapCount label \"taps: 0\"\n")
         let outcome = try await rig.runner.run(plan, device: nil, relaunch: false, in: &rig.ctx)
         #expect(outcome.failure == nil && outcome.done.map(\.line) == [1, 2])
         #expect(outcome.done.map(\.file) == ["<stdin>", "<stdin>"])
@@ -33,7 +33,7 @@ import XcdevTestSupport
     @Test func aFailureInsideAPathIsUnreachable() async throws {
         let rig = try StepRunnerRig()
         defer { rig.remove() }
-        let plan = try rig.plan("from home\nexpect id:tapCount\n", kind: .journey,
+        let plan = try await rig.plan("from home\nexpect id:tapCount\n", kind: .journey,
                                 files: ["xcdev/paths/home.steps": "tap id:missing --timeout 300ms\nwait id:tapCount\n"])
         let failure = try #require(try await rig.runner.run(plan, device: nil, relaunch: true, in: &rig.ctx).failure)
         #expect(failure.kind == .unreachable && failure.file == "xcdev/paths/home.steps" && failure.line == 1)
@@ -89,7 +89,7 @@ import XcdevTestSupport
     @Test func aPresetRelaunchesWithItsArguments() async throws {
         let rig = try StepRunnerRig()
         defer { rig.remove() }
-        let plan = try rig.plan("preset seeded\ntap id:gearButton\n")
+        let plan = try await rig.plan("preset seeded\ntap id:gearButton\n")
         #expect(try await rig.runner.run(plan, device: nil, relaunch: true, in: &rig.ctx).failure == nil)
         #expect(rig.launches.count == 1 && rig.launches.first?.hasSuffix(" -seed") == true)
         #expect(try await rig.runner.run(plan, device: nil, relaunch: false, in: &rig.ctx).failure == nil)
@@ -155,7 +155,7 @@ import XcdevTestSupport
     @Test func stepsRunInOneBatch() async throws {
         let rig = try StepRunnerRig()
         defer { rig.remove() }
-        let plan = try rig.plan("tap id:gearButton\nwait id:tapCount\nexpect id:rememberMe value \"0\"\n")
+        let plan = try await rig.plan("tap id:gearButton\nwait id:tapCount\nexpect id:rememberMe value \"0\"\n")
         let outcome = try await rig.runner.run(plan, device: nil, relaunch: false, in: &rig.ctx)
         #expect(outcome.failure == nil && outcome.done.count == 3)
         #expect(rig.made.value.count == 1)
@@ -167,7 +167,7 @@ import XcdevTestSupport
             .replacingOccurrences(of: "devices:\n", with: "devices:\n  other: { type: \"iPhone 18 Pro\" }\n")
         let rig = try StepRunnerRig(yaml: yaml)
         defer { rig.remove() }
-        let plan = try rig.plan("tap id:gearButton\nwait id:tapCount\nexpect id:tapCount\n")
+        let plan = try await rig.plan("tap id:gearButton\nwait id:tapCount\nexpect id:tapCount\n")
         let outcome = try await rig.runner.run(plan, device: "iphone", relaunch: false, in: &rig.ctx)
         #expect(outcome.failure == nil && outcome.done.count == 3)
         let udid = try #require(rig.ctx.state.devices["iphone"]?.udid)
@@ -199,7 +199,7 @@ import XcdevTestSupport
             held.change { $0.append(FileLock.isHeld(at: lock)) }
             return ProcessOutput(exitCode: 1, stderr: "Invalid device: shut down\n")
         }
-        let plan = try rig.plan("tap id:missing --timeout 300ms\n")
+        let plan = try await rig.plan("tap id:missing --timeout 300ms\n")
         let failure = try #require(try await rig.runner.run(plan, device: nil, relaunch: false, in: &rig.ctx).failure)
         #expect(held.value == [false] && failure.tree != nil)
     }
@@ -209,7 +209,7 @@ import XcdevTestSupport
         defer { rig.remove() }
         try rig.writeCrashReport()
         _ = try await rig.base.service.provisioner.ensure("iphone", in: &rig.ctx)
-        let plan = try rig.plan("tap id:gearButton\n")
+        let plan = try await rig.plan("tap id:gearButton\n")
         // Another command holds the clone's lock while the relaunch fails, so the unbatched tree read is refused.
         let outcome = try await FileLock.withLock(at: try rig.base.files().uiLock) {
             try await rig.runner.run(plan, device: nil, relaunch: true, in: &rig.ctx)

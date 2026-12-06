@@ -22,6 +22,12 @@ public struct StepIssue: Sendable, Equatable {
     public let line: Int?
     public let message: String
 
+    public init(file: String, line: Int?, message: String) {
+        self.file = file
+        self.line = line
+        self.message = message
+    }
+
     public var text: String {
         line.map { "\(file):\($0): \(message)" } ?? "\(file): \(message)"
     }
@@ -54,7 +60,7 @@ public enum StepFileReader {
     static let runOptions: Set<String> = ["--tree", "--json", "--device", "--worktree", "--bundle"]
 
     public static func read(_ text: String, file: String, name: String, kind: StepFileKind,
-                            parse: @escaping StepCommandParser) -> (StepFile, [StepIssue]) {
+                            parse: @escaping StepCommandParser) async -> (StepFile, [StepIssue]) {
         var state = ReadState(file: file, parse: parse)
         var content = text
         if content.unicodeScalars.first == "\u{FEFF}" { content.unicodeScalars.removeFirst() }
@@ -62,7 +68,7 @@ public enum StepFileReader {
         for (offset, raw) in rawLines.enumerated() {
             var line = String(raw)
             if line.hasSuffix("\r") { line.removeLast() }
-            state.read(line, number: offset + 1)
+            await state.read(line, number: offset + 1)
         }
         state.judgeWholeFile(kind)
         return (StepFile(name: name, kind: kind, file: file, lines: state.lines), state.issues)
@@ -93,7 +99,7 @@ private struct ReadState {
         self.parse = parse
     }
 
-    mutating func read(_ line: String, number: Int) {
+    mutating func read(_ line: String, number: Int) async {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty, !trimmed.hasPrefix("#") else { return }
         let before = contentLines
@@ -110,7 +116,7 @@ private struct ReadState {
         guard let first = words.first else { return }
         note(firstWord: first)
         do {
-            let step = try step(for: words, before: before)
+            let step = try await step(for: words, before: before)
             lines.append(StepLine(number: number, text: trimmed, step: step))
             if case .preset = step { sawPreset = true }
         } catch {
@@ -138,7 +144,7 @@ private struct ReadState {
         if firstWord == "expect" { hasExpect = true }
     }
 
-    private func step(for words: [String], before: Int) throws -> Step {
+    private func step(for words: [String], before: Int) async throws -> Step {
         try refuseWhatBelongsElsewhere(words)
         let first = words[0]
         switch first {
@@ -154,7 +160,7 @@ private struct ReadState {
                     throw problem("'\(first)' is not a step: use tap, long-press, type, swipe, button, rotate, "
                         + "wait, expect, open, preset, or from")
                 }
-                action = try parse(words)
+                action = try await parse(words)
             }
             try refusePointsAndRefs(in: action)
             return .action(action)

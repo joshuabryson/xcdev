@@ -117,7 +117,8 @@ final class StepRunnerRig {
     func lastAppLog() throws -> String { try #require(try AppStateStore.load(ctx.paths).lastLaunch?.appLog) }
 
     /// Writes `files` (paths under the worktree) and resolves `text` as a step file of `kind` through the library.
-    func plan(_ text: String, kind: StepFileKind = .scratch, files: [String: String] = [:]) throws -> StepPlan {
+    func plan(_ text: String, kind: StepFileKind = .scratch,
+              files: [String: String] = [:]) async throws -> StepPlan {
         let root = ctx.location.worktreeRoot
         for (path, content) in files {
             let full = root + "/" + path
@@ -126,9 +127,11 @@ final class StepRunnerRig {
             try content.write(toFile: full, atomically: true, encoding: .utf8)
         }
         let file = kind == .scratch ? "<stdin>" : "xcdev/journeys/j.steps"
-        let (read, issues) = StepFileReader.read(text, file: file, name: "j", kind: kind, parse: StepTestParser.parse)
+        let (read, issues) = await StepFileReader.read(text, file: file, name: "j", kind: kind,
+                                                       parse: StepTestParser.parse)
         #expect(issues.isEmpty)
-        return try StepLibrary(worktreeRoot: root, parse: StepTestParser.parse).plan(read, config: ctx.config).get()
+        let library = StepLibrary(worktreeRoot: root, parse: StepTestParser.parse)
+        return try await library.plan(read, config: ctx.config).get()
     }
 
     func remove() { base.remove() }

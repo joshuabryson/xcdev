@@ -61,13 +61,13 @@ public struct StepLibrary: Sendable {
     }
 
     /// Reads `xcdev/paths/<name>.steps` or `xcdev/journeys/<name>.steps`.
-    public func file(_ kind: StepFileKind, named name: String) -> Result<StepFile, StepIssues> {
-        let (read, issues) = load(kind, name)
+    public func file(_ kind: StepFileKind, named name: String) async -> Result<StepFile, StepIssues> {
+        let (read, issues) = await load(kind, name)
         guard issues.isEmpty, let read else { return .failure(StepIssues(issues)) }
         return .success(read)
     }
 
-    private func load(_ kind: StepFileKind, _ name: String) -> (StepFile?, [StepIssue]) {
+    private func load(_ kind: StepFileKind, _ name: String) async -> (StepFile?, [StepIssue]) {
         let path = relative(kind, name)
         guard Self.isName(name) else {
             let message = "'\(name)' is not a name: use lower case letters, digits, and -, with / between folders"
@@ -76,7 +76,7 @@ public struct StepLibrary: Sendable {
         guard let text = try? String(contentsOfFile: absolute(path), encoding: .utf8) else {
             return (nil, [StepIssue(file: path, line: nil, message: "the file can't be read")])
         }
-        let (file, issues) = StepFileReader.read(text, file: path, name: name, kind: kind, parse: parse)
+        let (file, issues) = await StepFileReader.read(text, file: path, name: name, kind: kind, parse: parse)
         return (file, issues)
     }
 
@@ -96,10 +96,11 @@ public struct StepLibrary: Sendable {
 
     /// Reads the named file and plans it, even when the file has problems: its valid lines and its `from` still
     /// count, and the file's own problems come back with the chain's.
-    public func plan(_ kind: StepFileKind, named name: String, config: XcdevConfig) -> Result<StepPlan, StepIssues> {
-        let (file, readIssues) = load(kind, name)
+    public func plan(_ kind: StepFileKind, named name: String,
+                     config: XcdevConfig) async -> Result<StepPlan, StepIssues> {
+        let (file, readIssues) = await load(kind, name)
         guard let file else { return .failure(StepIssues(readIssues)) }
-        switch plan(file, config: config) {
+        switch await plan(file, config: config) {
         case .success(let plan):
             return readIssues.isEmpty ? .success(plan) : .failure(StepIssues(readIssues))
         case .failure(let more):
@@ -108,9 +109,9 @@ public struct StepLibrary: Sendable {
     }
 
     /// Resolves the file into a plan, reporting every problem in every file it touches.
-    public func plan(_ file: StepFile, config: XcdevConfig) -> Result<StepPlan, StepIssues> {
+    public func plan(_ file: StepFile, config: XcdevConfig) async -> Result<StepPlan, StepIssues> {
         var issues: [StepIssue] = []
-        let ancestors = chain(of: file, visited: file.kind == .path ? [file.name] : [], issues: &issues)
+        let ancestors = await chain(of: file, visited: file.kind == .path ? [file.name] : [], issues: &issues)
         let files = ancestors + [file]
 
         var claims = presetClaims(files, config: config, issues: &issues)
@@ -144,7 +145,7 @@ public struct StepLibrary: Sendable {
     // MARK: from
 
     /// The files `file` starts from, the deepest first.
-    private func chain(of file: StepFile, visited: [String], issues: inout [StepIssue]) -> [StepFile] {
+    private func chain(of file: StepFile, visited: [String], issues: inout [StepIssue]) async -> [StepFile] {
         guard let from = file.from else { return [] }
         func note(_ message: String) {
             issues.append(StepIssue(file: file.file, line: from.line, message: message))
@@ -169,10 +170,10 @@ public struct StepLibrary: Sendable {
             }
             return []
         }
-        let (path, readIssues) = load(.path, name)
+        let (path, readIssues) = await load(.path, name)
         issues += readIssues
         guard let path else { return [] }
-        return chain(of: path, visited: visited + [name], issues: &issues) + [path]
+        return await chain(of: path, visited: visited + [name], issues: &issues) + [path]
     }
 
     // MARK: presets

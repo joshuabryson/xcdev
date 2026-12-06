@@ -27,7 +27,7 @@ enum StepTestParser {
         case "swipe":
             return .swipe(SwipeOptions(direction: words[1], on: value(after: "--on"), from: nil, to: nil),
                           options: options)
-        default: return try parse(words)
+        default: return try await parse(words)
         }
     }
 }
