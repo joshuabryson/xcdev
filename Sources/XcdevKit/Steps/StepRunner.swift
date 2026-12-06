@@ -5,8 +5,8 @@ import Foundation
 /// takes the relaunch's place. Every other step then runs inside one UI batch, until the first failure. An `open` there
 /// only sends to the running app: when the app is not running, the step fails and the app is not started, since a
 /// fresh start would hide what ended it. A failure's tree is read before the batch ends; its screenshot is taken once
-/// the batch has let go of the lock, which a foldable's capture takes. An error thrown before any step runs, such as a
-/// busy clone or a missing build, is thrown.
+/// the batch has let go of the lock, which a foldable's capture takes. What the start throws is a failed start; an
+/// error from before any step runs, such as a busy clone or a missing build (looked for before the start), is thrown.
 public struct StepRunner: Sendable {
     /// How long a relaunch watches the app for a crash before the steps start.
     public static let crashWindow: Duration = .seconds(1)
@@ -30,6 +30,7 @@ public struct StepRunner: Sendable {
                     in ctx: inout WorktreeContext) async throws -> StepRunOutcome {
         let began = now()
         let opening = Self.leadingOpen(plan)
+        if relaunch || opening != nil { try requireBuild(device: device, in: ctx) }
         var outcome = try await start(plan, opening: opening, device: device, relaunch: relaunch, in: &ctx)
         let rest = opening == nil ? plan.steps : Array(plan.steps.dropFirst())
         if outcome.failure == nil, !rest.isEmpty {
@@ -53,9 +54,14 @@ public struct StepRunner: Sendable {
         return (first, words)
     }
 
-    /// The relaunch when one is asked for and no leading `open` restarts the app, then the leading `open`; one that
-    /// restarts the app starts it with the plan's preset. What either throws is thrown; a report's failure is the
-    /// run's, with the tree as it is then.
+    /// The build the start launches, looked for before anything runs: a missing one is thrown, not a failed start.
+    private func requireBuild(device: String?, in ctx: WorktreeContext) throws {
+        let name = try ui.provisioner.deviceName(device, config: ctx.config)
+        _ = try RunService.product(for: name, requested: device, in: ctx)
+    }
+
+    /// The relaunch when one is asked for and no leading `open` restarts the app, then the leading `open`. A failure
+    /// is the run's, with the tree as it is then.
     private func start(_ plan: StepPlan, opening: (step: PlannedStep, words: [String])?, device: String?,
                        relaunch: Bool, in ctx: inout WorktreeContext) async throws -> StepRunOutcome {
         var outcome = StepRunOutcome(done: [], failure: nil, ms: 0)
@@ -63,16 +69,7 @@ public struct StepRunner: Sendable {
             outcome.failure = try await relaunched(plan, device: device, in: &ctx)
         }
         if outcome.failure == nil, let opening {
-            let began = now()
-            // A preset on an `open` that does not restart the app would make it restart.
-            let options = Self.openOptions(device, preset: plan.restartsAtStart ? plan.preset : nil)
-            let report = try await routes(ui).open(try OpenRequest.parse(opening.words), options, in: &ctx)
-            if let error = report.failure {
-                outcome.failure = StepFailure(Self.startedAndEnded(report) ? .startFailed : .unreachable,
-                                              at: opening.step, error: Self.openError(report, error))
-            } else {
-                outcome.done.append(StepDone(opening.step, ms: ms(since: began)))
-            }
+            outcome.failure = try await openFirst(opening, plan, device: device, done: &outcome.done, in: &ctx)
         }
         if var failure = outcome.failure {
             failure.tree = await tree(on: ui, for: nil, device: device, notes: &failure.notes, in: &ctx)
@@ -81,14 +78,42 @@ public struct StepRunner: Sendable {
         return outcome
     }
 
-    /// Relaunches the app with the plan's preset. The failure is the app's end in the crash window; nil when it ran.
+    /// Relaunches the app with the plan's preset. The failure is what the launch threw (such as a failed post-launch
+    /// hook), or the app's end in the crash window; nil when the app ran.
     private func relaunched(_ plan: StepPlan, device: String?,
                             in ctx: inout WorktreeContext) async throws -> StepFailure? {
         let options = LaunchOptions(preset: plan.preset, crashWindow: Self.crashWindow)
-        let report = try await apps.launch(device: device, options: options, in: &ctx)
+        let report: RunReport
+        do {
+            report = try await apps.launch(device: device, options: options, in: &ctx)
+        } catch let error as XcdError {
+            return StepFailure(.startFailed, at: nil, error: error)
+        }
         guard let error = report.failure else { return nil }
         return StepFailure(.startFailed, at: nil, error: Self.ended(error, crash: report.crash, log: report.appLog,
                                                                     output: report.appOutput))
+    }
+
+    /// Opens the leading route, noted in `done` when it arrived; one that restarts the app starts it with the plan's
+    /// preset. The failure is on its line: what the open threw (such as a failed post-launch hook or an unregistered
+    /// scheme), or the report's failure.
+    private func openFirst(_ opening: (step: PlannedStep, words: [String]), _ plan: StepPlan, device: String?,
+                           done: inout [StepDone], in ctx: inout WorktreeContext) async throws -> StepFailure? {
+        let began = now()
+        // A preset on an `open` that does not restart the app would make it restart.
+        let options = Self.openOptions(device, preset: plan.restartsAtStart ? plan.preset : nil)
+        let report: OpenReport
+        do {
+            report = try await routes(ui).open(try OpenRequest.parse(opening.words), options, in: &ctx)
+        } catch let error as XcdError {
+            return StepFailure(.startFailed, at: opening.step, error: error)
+        }
+        guard let error = report.failure else {
+            done.append(StepDone(opening.step, ms: ms(since: began)))
+            return nil
+        }
+        return StepFailure(Self.startedAndEnded(report) ? .startFailed : .unreachable, at: opening.step,
+                           error: Self.openError(report, error))
     }
 
     /// Whether an `open` started the app, which then ended: it failed to start it. Any other failed `open` did not

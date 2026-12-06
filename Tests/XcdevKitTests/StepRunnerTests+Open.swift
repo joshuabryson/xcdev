@@ -40,6 +40,57 @@ extension StepRunnerTests {
         #expect(rig.launches.count == 1 && rig.launches.first?.hasSuffix(" -seed") == true)
     }
 
+    /// A rig whose post-launch hook exits 1, so every launch throws `hook_failed`.
+    static func failingHookRig() throws -> StepRunnerRig {
+        let rig = try StepRunnerRig(yaml: StepRunnerRig.yaml + "\nhooks:\n  post-launch: ./settle.sh\n")
+        rig.worktree.runner.stub(["sh", "-c", "./settle.sh"], exitCode: 1)
+        return rig
+    }
+
+    /// What a first `open` throws (here a failed post-launch hook) is the run's failure on that line, with the tree
+    /// and a screenshot.
+    @Test func aFirstOpenThatThrowsIsStartFailedOnItsLine() async throws {
+        let rig = try Self.failingHookRig()
+        defer { rig.remove() }
+        let outcome = try await rig.runner.run(try rig.plan("open fresh\nexpect id:tapCount\n"), device: nil,
+                                               relaunch: true, in: &rig.ctx)
+        let failure = try #require(outcome.failure)
+        #expect(failure.kind == .startFailed && failure.file == "<stdin>" && failure.line == 1)
+        #expect(failure.text == "open fresh" && failure.error.code == .hookFailed)
+        #expect(failure.error.message == "the post-launch hook failed (exit 1)")
+        #expect(failure.tree != nil && failure.screenshot != nil && outcome.done.isEmpty)
+    }
+
+    /// What the relaunch throws (here a failed post-launch hook) is the run's failure, with no line.
+    @Test func aRelaunchThatThrowsIsStartFailed() async throws {
+        let rig = try Self.failingHookRig()
+        defer { rig.remove() }
+        let outcome = try await rig.runner.run(try rig.plan("tap id:gearButton\n"), device: nil, relaunch: true,
+                                               in: &rig.ctx)
+        let failure = try #require(outcome.failure)
+        #expect(failure.kind == .startFailed && failure.file == nil && failure.line == nil && failure.text == nil)
+        #expect(failure.error.code == .hookFailed && failure.error.message == "the post-launch hook failed (exit 1)")
+        #expect(failure.tree != nil && failure.screenshot != nil)
+        #expect(outcome.done.isEmpty && rig.companion.hidStreams.isEmpty)
+    }
+
+    /// A missing build is found before anything runs, so it is thrown, not reported as a failed start.
+    @Test func aMissingBuildIsThrownBeforeTheStart() async throws {
+        let rig = try StepRunnerRig()
+        defer { rig.remove() }
+        var state = try AppStateStore.load(rig.ctx.paths)
+        state.builds = [:]
+        try AppStateStore.save(state, rig.ctx.paths)
+        for (text, relaunch) in [("tap id:gearButton\n", true), ("open item id=3\nexpect id:touchCanvas\n", false)] {
+            let plan = try await rig.plan(text)
+            let error = await #expect(throws: XcdError.self) {
+                try await rig.runner.run(plan, device: nil, relaunch: relaunch, in: &rig.ctx)
+            }
+            #expect(error?.code == .appNotBuilt)
+        }
+        #expect(rig.launches.isEmpty && rig.detached.starts.isEmpty)
+    }
+
     @Test func aRestartingOpenWhoseAppCrashesIsStartFailed() async throws {
         let rig = try StepRunnerRig(probe: FakeProbe(runningChecks: 0))
         defer { rig.remove() }

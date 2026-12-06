@@ -64,7 +64,9 @@ final class StepRunnerRig {
         let appRunning = Shared(false)
         Self.stubSimctl(worktree.runner, companion: companion, running: appRunning)
         let provisioner = base.service.provisioner
-        let builds = BuildService(runner: worktree.runner, provisioner: provisioner, now: { Self.launchedAt })
+        // A config with a post-launch hook runs it through the fake runner after each launch.
+        let builds = BuildService(runner: worktree.runner, provisioner: provisioner, now: { Self.launchedAt },
+                                  hooks: HookRunner(runner: worktree.runner))
         let crashDir = worktree.root + "/DiagnosticReports"
         let watcher = CrashWatcher(probe: probe ?? RunningProbe(running: appRunning),
                                    locator: CrashReportLocator(directory: crashDir), sleep: Instant.sleep)
