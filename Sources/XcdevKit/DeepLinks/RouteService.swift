@@ -68,6 +68,7 @@ public struct RouteService: Sendable {
         try RouteErrors.checkScheme(url, registeredBy: app.built)        // the copy shares the build's URL schemes
         try RouteErrors.checkPlatform(url, for: app.product)
         let running = try await app.host.runningPid(app.product)
+        if running == nil, let refusal = plan.notRunning { throw refusal }
         var delivered: Delivered
         if plan.cold, let host = app.host.launching(with: url) {
             let launching = PreparedApp(target: app.target, product: app.product, host: host, built: app.built)

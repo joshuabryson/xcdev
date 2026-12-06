@@ -5,8 +5,10 @@ import XcdevTestSupport
 
 /// A step runner over `SimulatorUIRig`: its UI service drives the `iphone` clone through one scripted companion on the
 /// sample screen, and its launches, links, and screenshots go through stubbed simctl calls. The config adds the step
-/// library tests' presets and routes, each route expecting an element of the sample screen, and `lost`, a route that
-/// restarts the app and expects an element that is not there. A class, so a test can pass `&rig.ctx` while it calls
+/// library tests' presets and routes, each route expecting an element of the sample screen but `item`, whose link
+/// brings up the sample app's touch screen and which expects its canvas, and `lost`, a route that restarts the app and
+/// expects an element that is not there. The app runs from its first launch, or from `appRunning.set(true)`, until a
+/// test stops it: `ps` and the crash watch both see that. A class, so a test can pass `&rig.ctx` while it calls
 /// `rig.runner`.
 final class StepRunnerRig {
     static let yaml = SimulatorUIRig.yaml + "\n" + """
@@ -15,7 +17,7 @@ final class StepRunnerRig {
       empty: { env: { EMPTY: "1" } }
     deeplinks:
       routes:
-        item: { description: Item, url: "app://item/{id}", params: { id: {} }, expect: "id:tapCount" }
+        item: { description: Item, url: "app://item/{id}", params: { id: {} }, expect: "id:touchCanvas" }
         fresh: { description: Fresh, url: "app://home", preset: seeded, expect: "id:tapCount" }
         login: { description: Login, launch: { args: [-login] }, expect: "id:tapCount" }
         reset: { description: Reset, run: ./reset.sh }
@@ -29,6 +31,8 @@ final class StepRunnerRig {
     let base: SimulatorUIRig
     let companion: ScriptedCompanion
     let runner: StepRunner
+    /// Whether the app is running, as `ps` and (unless a test gives its own probe) the crash watch see it.
+    let appRunning: Shared<Bool>
 
     var ctx: WorktreeContext {
         get { base.ctx }
@@ -47,9 +51,9 @@ final class StepRunnerRig {
     /// The `simctl launch` command lines, in order.
     var launches: [String] { worktree.runner.commandLines.filter { $0.contains("simctl launch ") } }
 
-    /// `probe` answers each launch's crash watch: by default the app keeps running. `yaml` replaces the config, and
-    /// `companion` the sample screen's.
-    init(yaml: String = StepRunnerRig.yaml, probe: FakeProbe = FakeProbe(),
+    /// `probe` answers each crash watch: by default it sees `appRunning`. `yaml` replaces the config, and `companion`
+    /// the sample screen's.
+    init(yaml: String = StepRunnerRig.yaml, probe: FakeProbe? = nil,
          companion: ScriptedCompanion? = nil) throws {
         let companion = try companion ?? ScriptedCompanion()
         let base = try SimulatorUIRig([companion], yaml: yaml)
@@ -57,32 +61,45 @@ final class StepRunnerRig {
         // A launch finds the project before it starts the app.
         try FileManager.default.createDirectory(atPath: worktree.root + "/App.xcodeproj",
                                                 withIntermediateDirectories: true)
-        Self.stubSimctl(worktree.runner)
+        let appRunning = Shared(false)
+        Self.stubSimctl(worktree.runner, companion: companion, running: appRunning)
         let provisioner = base.service.provisioner
         let builds = BuildService(runner: worktree.runner, provisioner: provisioner, now: { Self.launchedAt })
         let crashDir = worktree.root + "/DiagnosticReports"
-        let watcher = CrashWatcher(probe: probe, locator: CrashReportLocator(directory: crashDir), sleep: Instant.sleep)
+        let watcher = CrashWatcher(probe: probe ?? RunningProbe(running: appRunning),
+                                   locator: CrashReportLocator(directory: crashDir), sleep: Instant.sleep)
         let apps = RunService(builds: builds, watcher: watcher, sleep: Instant.sleep)
         let media = MediaService(provisioner: provisioner, detached: base.detached, currentDirectory: worktree.root,
                                  sleep: Instant.sleep)
         self.base = base
         self.companion = companion
+        self.appRunning = appRunning
         self.crashDir = crashDir
         runner = StepRunner(ui: base.service, apps: apps, routes: { RouteService(apps: apps, arrival: $0) },
                             media: media)
     }
 
-    /// The app's container, where `ps` would list its process; the rig's `ps` lists none, so the app is never
-    /// running before a launch.
+    /// The app's container, where `ps` lists its process while it runs.
     static let container = "/sims/U1/data/Containers/Bundle/Application/AB12/SampleApp.app"
 
-    private static func stubSimctl(_ fake: FakeProcessRunner) {
+    /// The crash watch's view of the app: alive while `running` says so.
+    private struct RunningProbe: ProcessProbing {
+        let running: Shared<Bool>
+        func isRunning(_ pid: Int32) -> Bool { running.value }
+    }
+
+    private static func stubSimctl(_ fake: FakeProcessRunner, companion: ScriptedCompanion, running: Shared<Bool>) {
         fake.stub(["xcrun", "simctl", "get_app_container"], stdout: container + "\n")
-        fake.stub(["xcrun", "simctl", "openurl"])
+        fake.stub(["ps"]) { _ in ProcessOutput(stdout: running.value ? "  \(pid) \(container)/SampleApp\n" : "") }
+        fake.stub(["xcrun", "simctl", "openurl"]) { inv in
+            if inv.arguments.last?.hasPrefix("app://item/") == true { try companion.show("touch") }
+            return ProcessOutput()
+        }
         fake.stub(["xcrun", "simctl", "terminate"])
         fake.stub(["xcrun", "simctl", "launch"]) { inv in
             try "SampleApp launched\n".write(toFile: String(inv.arguments[3].dropFirst("--stdout=".count)),
                                              atomically: true, encoding: .utf8)
+            running.set(true)
             return ProcessOutput(stdout: "dev.xcdev.SampleApp: \(pid)\n")
         }
         fake.stub(["xcrun", "simctl", "io"]) { inv in

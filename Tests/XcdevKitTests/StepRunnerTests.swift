@@ -96,62 +96,6 @@ import XcdevTestSupport
         #expect(rig.launches.count == 1)
     }
 
-    @Test func aRestartingFirstOpenRunsBeforeTheBatch() async throws {
-        let rig = try StepRunnerRig()
-        defer { rig.remove() }
-        let outcome = try await rig.runner.run(try rig.plan("open fresh\nexpect id:tapCount\n"), device: nil,
-                                               relaunch: true, in: &rig.ctx)
-        #expect(outcome.failure == nil && outcome.done.map(\.line) == [1, 2])
-        #expect(rig.launches.count == 1 && rig.launches.first?.hasSuffix(" -seed") == true)
-        // The route's look takes the lock on its own, so the batch that follows is a second client.
-        #expect(rig.made.value.count == 2)
-    }
-
-    @Test func aRestartingOpenWhoseAppCrashesIsStartFailed() async throws {
-        let rig = try StepRunnerRig(probe: FakeProbe(runningChecks: 0))
-        defer { rig.remove() }
-        let report = try rig.writeCrashReport()
-        let outcome = try await rig.runner.run(try rig.plan("open fresh\nexpect id:tapCount\n"), device: nil,
-                                               relaunch: true, in: &rig.ctx)
-        let failure = try #require(outcome.failure)
-        #expect(failure.kind == .startFailed && failure.file == "<stdin>" && failure.line == 1)
-        #expect(failure.text == "open fresh")
-        expectCrash(failure.error, report: report, log: try rig.lastAppLog())
-        #expect(outcome.done.isEmpty)
-    }
-
-    @Test func aRestartingOpenWhoseArrivalFailsIsUnreachable() async throws {
-        let rig = try StepRunnerRig()
-        defer { rig.remove() }
-        let outcome = try await rig.runner.run(try rig.plan("open lost\nexpect id:tapCount\n"), device: nil,
-                                               relaunch: true, in: &rig.ctx)
-        let failure = try #require(outcome.failure)
-        #expect(failure.kind == .unreachable && failure.line == 1 && failure.error.code == .waitTimeout)
-        #expect(outcome.done.isEmpty && rig.launches.count == 1)
-    }
-
-    @Test func anOpenInTheBatchWhoseAppCrashesCarriesTheCrash() async throws {
-        let rig = try StepRunnerRig(probe: FakeProbe(runningChecks: 0))
-        defer { rig.remove() }
-        let report = try rig.writeCrashReport()
-        let outcome = try await rig.runner.run(try rig.plan("tap id:gearButton\nopen item id=3\n"), device: nil,
-                                               relaunch: false, in: &rig.ctx)
-        let failure = try #require(outcome.failure)
-        #expect(failure.kind == .unreachable && failure.line == 2 && outcome.done.map(\.line) == [1])
-        expectCrash(failure.error, report: report, log: try rig.lastAppLog())
-    }
-
-    @Test func anOpenInsideTheBatchLooksThroughTheBatch() async throws {
-        let rig = try StepRunnerRig()
-        defer { rig.remove() }
-        let outcome = try await rig.runner.run(try rig.plan("tap id:gearButton\nopen item id=3\n"), device: nil,
-                                               relaunch: false, in: &rig.ctx)
-        #expect(outcome.failure == nil && outcome.done.map(\.line) == [1, 2])
-        let links = rig.worktree.runner.commandLines.filter { $0.contains("simctl openurl ") }
-        #expect(links.count == 1 && links.first?.hasSuffix(" app://item/3") == true)
-        #expect(rig.made.value.count == 1)
-    }
-
     @Test func stepsRunInOneBatch() async throws {
         let rig = try StepRunnerRig()
         defer { rig.remove() }

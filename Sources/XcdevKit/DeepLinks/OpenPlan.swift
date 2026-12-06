@@ -6,6 +6,9 @@ public struct OpenOptions: Sendable {
     public var cold: Bool
     /// `--dry-run`: say what would be sent, and send nothing.
     public var dryRun: Bool
+    /// Set for a link that only the running app may take (a step file's `open` after its first step): an app that is
+    /// not running is this error, and is never started. Nil starts it, as `xcd open` does.
+    var notRunning: XcdError?
 
     public init(device: String? = nil, preset: String? = nil, cold: Bool = false, dryRun: Bool = false) {
         self.device = device
@@ -26,6 +29,8 @@ struct OpenPlan: Sendable {
     let cold: Bool
     /// How the app is started when xcd starts it: the preset's arguments and environment, then a launch route's.
     let launch: LaunchPlan
+    /// What a link finds when the app is not running, when it must not start it.
+    let notRunning: XcdError?
 
     init(_ route: ResolvedRoute, _ options: OpenOptions, onMac: Bool, config: XcdevConfig) throws {
         let kind = route.delivery.kind
@@ -36,6 +41,7 @@ struct OpenPlan: Sendable {
         }
         self.route = route
         requestedDevice = options.device
+        notRunning = options.notRunning
         preset = options.preset ?? route.preset
         cold = options.cold && kind == .url
         if cold, let preset, !onMac {

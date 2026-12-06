@@ -26,6 +26,12 @@ final class ScriptedCompanion: CompanionCalls {
     /// The recording that answers now.
     private var recording: FakeCompanionCalls { screen.withLock { $0 } }
 
+    /// From now on the recording of `screen` answers, as when the app went to another screen.
+    func show(_ screen: String) throws {
+        let recording = try FakeCompanionCalls(recording: Fixture.url("Idb/\(screen)"))
+        self.screen.withLock { $0 = recording }
+    }
+
     /// Every call, in order.
     var calls: [FakeCompanionCalls.Call] { log.withLock { $0 } }
 

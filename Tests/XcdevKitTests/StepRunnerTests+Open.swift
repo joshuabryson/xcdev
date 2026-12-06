@@ -1,0 +1,135 @@
+import Foundation
+import Testing
+import XcdevTestSupport
+@testable import XcdevKit
+
+/// `open` lines in a step run: a leading one runs before the batch, and one that restarts the app takes the relaunch's
+/// place; one inside the batch only sends to the running app.
+extension StepRunnerTests {
+    @Test func aRestartingFirstOpenRunsBeforeTheBatch() async throws {
+        let rig = try StepRunnerRig()
+        defer { rig.remove() }
+        let outcome = try await rig.runner.run(try rig.plan("open fresh\nexpect id:tapCount\n"), device: nil,
+                                               relaunch: true, in: &rig.ctx)
+        #expect(outcome.failure == nil && outcome.done.map(\.line) == [1, 2])
+        #expect(rig.launches.count == 1 && rig.launches.first?.hasSuffix(" -seed") == true)
+        // The route's look takes the lock on its own, so the batch that follows is a second client.
+        #expect(rig.made.value.count == 2)
+    }
+
+    @Test func aRestartingOpenWhoseAppCrashesIsStartFailed() async throws {
+        let rig = try StepRunnerRig(probe: FakeProbe(runningChecks: 0))
+        defer { rig.remove() }
+        let report = try rig.writeCrashReport()
+        let outcome = try await rig.runner.run(try rig.plan("open fresh\nexpect id:tapCount\n"), device: nil,
+                                               relaunch: true, in: &rig.ctx)
+        let failure = try #require(outcome.failure)
+        #expect(failure.kind == .startFailed && failure.file == "<stdin>" && failure.line == 1)
+        #expect(failure.text == "open fresh")
+        expectCrash(failure.error, report: report, log: try rig.lastAppLog())
+        #expect(outcome.done.isEmpty)
+    }
+
+    @Test func aRestartingOpenWhoseArrivalFailsIsUnreachable() async throws {
+        let rig = try StepRunnerRig()
+        defer { rig.remove() }
+        let outcome = try await rig.runner.run(try rig.plan("open lost\nexpect id:tapCount\n"), device: nil,
+                                               relaunch: true, in: &rig.ctx)
+        let failure = try #require(outcome.failure)
+        #expect(failure.kind == .unreachable && failure.line == 1 && failure.error.code == .waitTimeout)
+        #expect(outcome.done.isEmpty && rig.launches.count == 1)
+    }
+
+    /// The link to the running app ends it.
+    @Test func anOpenInTheBatchWhoseAppCrashesCarriesTheCrash() async throws {
+        let rig = try StepRunnerRig()
+        defer { rig.remove() }
+        let report = try rig.writeCrashReport()
+        let running = rig.appRunning
+        rig.worktree.runner.stub(["xcrun", "simctl", "openurl"]) { _ in
+            running.set(false)
+            return ProcessOutput()
+        }
+        let outcome = try await rig.runner.run(try rig.plan("tap id:gearButton\nopen item id=3\n"), device: nil,
+                                               relaunch: true, in: &rig.ctx)
+        let failure = try #require(outcome.failure)
+        #expect(failure.kind == .unreachable && failure.line == 2 && outcome.done.map(\.line) == [1])
+        expectCrash(failure.error, report: report, log: try rig.lastAppLog())
+        #expect(rig.launches.count == 1)
+    }
+
+    @Test func anOpenInsideTheBatchLooksThroughTheBatch() async throws {
+        let rig = try StepRunnerRig()
+        defer { rig.remove() }
+        rig.appRunning.set(true)
+        let outcome = try await rig.runner.run(try rig.plan("tap id:gearButton\nopen item id=3\n"), device: nil,
+                                               relaunch: false, in: &rig.ctx)
+        #expect(outcome.failure == nil && outcome.done.map(\.line) == [1, 2])
+        let links = rig.worktree.runner.commandLines.filter { $0.contains("simctl openurl ") }
+        #expect(links.count == 1 && links.first?.hasSuffix(" app://item/3") == true)
+        #expect(rig.made.value.count == 1 && rig.launches.isEmpty)
+    }
+
+    /// The tap ends the app. The `open` after it fails and never starts the app again: a fresh start would hide the
+    /// crash, and the route's arrival would then pass.
+    @Test func anOpenInsideTheBatchNeverStartsAStoppedApp() async throws {
+        let running = Shared<Shared<Bool>?>(nil)
+        let companion = try ScriptedCompanion { call in
+            if case .hid = call { running.value?.set(false) }
+            return nil
+        }
+        let rig = try StepRunnerRig(companion: companion)
+        defer { rig.remove() }
+        running.set(rig.appRunning)
+        let outcome = try await rig.runner.run(try rig.plan("tap id:gearButton\nopen item id=3\n"), device: nil,
+                                               relaunch: true, in: &rig.ctx)
+        let failure = try #require(outcome.failure)
+        #expect(failure.kind == .unreachable && failure.line == 2 && outcome.done.map(\.line) == [1])
+        #expect(failure.error.code == .appCrashed)
+        #expect(failure.error.message == "the app was not running when this line began, so the route was not opened")
+        #expect(failure.error.details == ["an open after the first step sends to the running app and never starts it"])
+        #expect(failure.error.next
+            == "an earlier step may have ended the app: check its logs with `xcd logs`, then run the steps again")
+        #expect(rig.launches.count == 1 && failure.tree != nil)
+        #expect(!rig.worktree.runner.commandLines.contains { $0.contains("simctl openurl ") })
+    }
+
+    /// A first `open` that does not restart the app runs before the batch too: it starts an app that is not running
+    /// there, with no `ui` lock held, so a post-launch hook may run `xcd ui`.
+    @Test func aPlainFirstOpenRunsBeforeTheBatch() async throws {
+        let rig = try StepRunnerRig()
+        defer { rig.remove() }
+        _ = try await rig.base.service.provisioner.ensure("iphone", in: &rig.ctx)
+        let lock = try rig.base.files().uiLock
+        let held = Shared<[Bool]>([])
+        let companion = rig.companion
+        rig.worktree.runner.stub(["xcrun", "simctl", "openurl"]) { _ in
+            held.change { $0.append(FileLock.isHeld(at: lock)) }
+            try companion.show("touch")
+            return ProcessOutput()
+        }
+        let outcome = try await rig.runner.run(try rig.plan("open item id=3\nexpect id:touchCanvas\n"), device: nil,
+                                               relaunch: false, in: &rig.ctx)
+        #expect(outcome.failure == nil && outcome.done.map(\.line) == [1, 2])
+        #expect(held.value == [false] && rig.launches.count == 1)
+        // The route's look takes the lock on its own, so the batch that follows is a second client.
+        #expect(rig.made.value.count == 2)
+    }
+
+    /// The first `open` found the app up, and its link ended it: the route did not arrive, and nothing was started.
+    @Test func aPlainFirstOpenWhoseLinkEndsTheRunningAppIsUnreachable() async throws {
+        let rig = try StepRunnerRig()
+        defer { rig.remove() }
+        rig.appRunning.set(true)
+        let running = rig.appRunning
+        rig.worktree.runner.stub(["xcrun", "simctl", "openurl"]) { _ in
+            running.set(false)
+            return ProcessOutput()
+        }
+        let outcome = try await rig.runner.run(try rig.plan("open item id=3\nexpect id:touchCanvas\n"), device: nil,
+                                               relaunch: false, in: &rig.ctx)
+        let failure = try #require(outcome.failure)
+        #expect(failure.kind == .unreachable && failure.line == 1 && failure.error.code == .appCrashed)
+        #expect(outcome.done.isEmpty && rig.launches.isEmpty)
+    }
+}
