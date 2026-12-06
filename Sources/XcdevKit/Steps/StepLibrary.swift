@@ -73,11 +73,26 @@ public struct StepLibrary: Sendable {
             let message = "'\(name)' is not a name: use lower case letters, digits, and -, with / between folders"
             return (nil, [StepIssue(file: path, line: nil, message: message)])
         }
-        guard let text = try? String(contentsOfFile: absolute(path), encoding: .utf8) else {
-            return (nil, [StepIssue(file: path, line: nil, message: "the file can't be read")])
+        let text: String
+        switch contents(of: path) {
+        case .success(let read): text = read
+        case .failure(let found): return (nil, found.issues)
         }
         let (file, issues) = await StepFileReader.read(text, file: path, name: name, kind: kind, parse: parse)
         return (file, issues)
+    }
+
+    /// The text of the file at `path` (relative), or the problem that kept it from being read, in the words
+    /// `xcd ui steps` uses for its own file.
+    private func contents(of path: String) -> Result<String, StepIssues> {
+        func refused(_ message: String) -> Result<String, StepIssues> {
+            .failure(StepIssues([StepIssue(file: path, line: nil, message: message)]))
+        }
+        let full = absolute(path)
+        guard FileManager.default.fileExists(atPath: full) else { return refused("no such file") }
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: full)) else { return refused("could not be read") }
+        guard let text = String(data: data, encoding: .utf8) else { return refused("could not be read as UTF-8 text") }
+        return .success(text)
     }
 
     /// Every `.steps` file under the kind's folder, as a name, sorted. A name that isn't valid is still listed.

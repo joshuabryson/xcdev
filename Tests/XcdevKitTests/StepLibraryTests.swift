@@ -238,6 +238,28 @@ import Testing
         #expect(found == ["xcdev/paths/b.steps:2: open: no route named 'nowhere' in .xcdev.yml"])
     }
 
+    /// A file that is missing, that is not UTF-8 text, or that can't be read at all says so in the words `xcd ui steps`
+    /// uses for its own file.
+    @Test func aFileThatCannotBeReadSaysWhy() async throws {
+        let lib = try library(["xcdev/journeys/j.steps": "from home\nexpect id:x\n",
+                               "xcdev/journeys/folder.steps/inner.txt": "a folder, not a file",
+                               "xcdev/paths/other.steps": "wait id:o\n",
+            ])
+        let notText = Data("wait id:x ".utf8) + Data([0xC3, 0x28])
+        try notText.write(to: URL(fileURLWithPath: lib.worktreeRoot + "/xcdev/paths/home.steps"))
+        func issues(_ result: Result<StepFile, StepIssues>) -> [String] {
+            guard case .failure(let found) = result else { return ["read"] }
+            return found.issues.map(\.text)
+        }
+        #expect(issues(await lib.file(.journey, named: "nope")) == ["xcdev/journeys/nope.steps: no such file"])
+        #expect(issues(await lib.file(.journey, named: "folder")) == ["xcdev/journeys/folder.steps: could not be read"])
+        guard case .failure(let found) = await lib.plan(.journey, named: "j", config: try config) else {
+            Issue.record("the plan was accepted")
+            return
+        }
+        #expect(found.issues.map(\.text) == ["xcdev/paths/home.steps: could not be read as UTF-8 text"])
+    }
+
     @Test func aFolderNamedLikeAStepFileIsNotListed() throws {
         let lib = try library(["xcdev/paths/x.steps/inner.txt": "no", "xcdev/paths/cart.steps": "wait id:c\n",
             ])
