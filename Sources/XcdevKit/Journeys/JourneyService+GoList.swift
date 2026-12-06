@@ -58,16 +58,15 @@ extension JourneyService {
     static func refusal(_ path: ReviewedFile, in review: LockReview) -> XcdError {
         let causes = review.causes(of: path)
         let overriding = causes.filter { $0.status == .overridden }
+        let overrideSaid = JourneyRunReport.overridden(overriding, trackedMissing: review.trackedMissing)
         let approvals = causes.filter { $0.status == .changed || $0.status == .deleted }
         switch path.status {
         case .blocked where !overriding.isEmpty || !approvals.isEmpty:
             let message = "path \(path.name) is blocked: " + path.because.joined(separator: ", ")
-            let next = overriding.isEmpty ? JourneyRunReport.approveNext(approvals)
-                                          : JourneyRunReport.overridden(overriding).next
+            let next = overriding.isEmpty ? JourneyRunReport.approveNext(approvals) : overrideSaid.next
             return XcdError(.approvalNeeded, message, next: next)
         case .overridden where !overriding.isEmpty:
-            let said = JourneyRunReport.overridden(overriding)
-            return XcdError(.approvalNeeded, said.message, next: said.next)
+            return XcdError(.approvalNeeded, overrideSaid.message, next: overrideSaid.next)
         default:
             return XcdError(.approvalNeeded, "path \(path.name) is \(path.status.rawValue)",
                             next: "try your edit with `xcd ui steps \(StepLibrary.folder)/paths/\(path.name).steps`, "

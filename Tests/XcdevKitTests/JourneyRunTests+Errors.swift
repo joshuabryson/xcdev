@@ -5,7 +5,8 @@ import XcdevTestSupport
 
 /// What an error does to a run (Ruling S): the environment's error stops it, any other fails only its journey,
 /// labelled by where it came from. Two runs in one worktree never interleave (Ruling T), and two guarantees: the fresh
-/// start is the app's start for the steps, and a flagged lock fails a named run of another journey.
+/// start is the app's start for the steps, and a flagged lock fails a named run of another journey. An `.xcdev.yml`
+/// that doesn't read alone is named as the cause.
 extension JourneyRunTests {
     /// An error that is not an `XcdError`, as a bug in xcd would throw.
     struct Unexpected: Error {}
@@ -117,6 +118,26 @@ extension JourneyRunTests {
         #expect(stopped.kind == .startFailed && stopped.line == 1 && stopped.error.code == .appCrashed)
         #expect(rig.steps.launches.count == 1)
         #expect(!rig.fake.commandLines.contains { $0.contains("simctl openurl ") })
+    }
+
+    /// `.xcdev.yml` alone is missing, so every subject in use is overridden: the run says to fix the file, not to
+    /// remove an override that isn't there, and `go` says the same of a path that uses a preset.
+    @Test func aTrackedConfigThatDoesNotReadAloneSaysToFixIt() async throws {
+        let rig = try JourneyRig()
+        defer { rig.remove() }
+        try rig.journey("a", Self.passing)
+        try rig.write("xcdev/paths/cart.steps", "preset seeded\nwait id:tapCount\n")
+        try FileManager.default.removeItem(atPath: rig.root + "/" + ConfigLoader.fileName)
+        let missing = XcdError(.approvalNeeded, ".xcdev.yml is missing or invalid on its own, so the journeys that use "
+                                   + "presets, routes, or the hook can't run",
+                               next: "fix .xcdev.yml so it reads without .xcdev.local.yml")
+        let report = try await rig.run()
+        #expect(report.results.map(\.status) == [.overridden] && report.failure == missing)
+        let before = rig.fake.commandLines.count
+        await #expect(throws: missing) {
+            try await rig.service.go("cart", device: nil, parse: StepTestParser.parse, in: &rig.ctx)
+        }
+        #expect(!rig.fake.commandLines.dropFirst(before).contains { $0.contains("simctl") })
     }
 
     /// A hand-written `approved` line for journey `a` fails a run that names only `b`.

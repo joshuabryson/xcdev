@@ -36,6 +36,9 @@ public struct LockReview: Sendable {
     var uses: [String: Set<String>] = [:]
     /// The paths, journeys, presets, routes and hook whose removal from the lock is flagged, files first, each sorted.
     var removed: [(kind: LockEntry.Kind, name: String)] = []
+    /// `.xcdev.yml` alone is missing or does not read, so nothing can be fingerprinted from it and every subject in
+    /// use is overridden.
+    var trackedMissing = false
 
     public func status(_ kind: LockEntry.Kind, _ name: String) -> ReviewedFile? {
         (files + subjects).first { $0.kind == kind && $0.name == name }

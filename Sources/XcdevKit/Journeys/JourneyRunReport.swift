@@ -67,6 +67,8 @@ public struct JourneyRunReport: Reportable {
     public let notes: [String]
     public let device: String
     public let worktree: String
+    /// `.xcdev.yml` alone is missing or invalid, so every subject in use is overridden (`LockReview.trackedMissing`).
+    var trackedMissing = false
 
     private enum CodingKeys: String, CodingKey {
         case results, paths, subjects, flagged, waiting, partial, build, notes, device, worktree
@@ -134,8 +136,8 @@ public struct JourneyRunReport: Reportable {
         let failed = ran.filter { $0.result == .failed }
         if !failed.isEmpty {
             return XcdError(.journeyFailed, "\(failed.count) of \(ran.count) journeys failed",
-                            next: "fix what each failure shows: unreachable means the way in moved, check_failed "
-                                + "means the feature or the check is wrong",
+                            next: "fix what each failure shows (xcd guide journeys says what each kind means); a "
+                                + "committed journey or path changes only with the user's approval",
                             details: approvals.map(\.message))
         }
         if let first = approvals.first {
@@ -170,7 +172,7 @@ public struct JourneyRunReport: Reportable {
                              Self.approveNext(waiting)))
         }
         let overridden = subjects.filter { $0.status == .overridden }
-        if !overridden.isEmpty { problems.append(Self.overridden(overridden)) }
+        if !overridden.isEmpty { problems.append(Self.overridden(overridden, trackedMissing: trackedMissing)) }
         return problems
     }
 
@@ -179,8 +181,14 @@ public struct JourneyRunReport: Reportable {
         "ask the user to run `xcd journey approve \(waiting.map(\.key).joined(separator: " "))` in their own terminal"
     }
 
-    /// What the run says of the subjects `.xcdev.local.yml` redefines.
-    static func overridden(_ subjects: [ReviewedFile]) -> (message: String, next: String) {
+    /// What the run says of the subjects `.xcdev.local.yml` redefines; with `trackedMissing`, every subject in use is
+    /// overridden because `.xcdev.yml` doesn't read alone, which is what to fix.
+    static func overridden(_ subjects: [ReviewedFile], trackedMissing: Bool) -> (message: String, next: String) {
+        if trackedMissing {
+            return (".xcdev.yml is missing or invalid on its own, so the journeys that use presets, routes, or the "
+                        + "hook can't run",
+                    "fix .xcdev.yml so it reads without .xcdev.local.yml")
+        }
         let names = subjects.map { "\($0.kind.rawValue) \($0.name)" }.joined(separator: ", ")
         let (verb, them) = subjects.count == 1 ? ("is", "it") : ("are", "them")
         return ("\(names) \(verb) redefined in .xcdev.local.yml, so the journeys that use \(them) can't run",

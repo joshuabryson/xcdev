@@ -7,8 +7,8 @@ import Testing
 /// precedence; JSON carries one object for the run.
 @Suite struct JourneyRunReportTests {
     static let keychain = "keychain items survive a fresh start: the simulator keeps them when an app is removed"
-    static let failedNext = "fix what each failure shows: unreachable means the way in moved, check_failed means the "
-        + "feature or the check is wrong"
+    static let failedNext = "fix what each failure shows (xcd guide journeys says what each kind means); a committed "
+        + "journey or path changes only with the user's approval"
 
     static let checkFailure: StepFailure = {
         let error = XcdError(.checkFailed, "id:rememberMe's value is \"0\", not \"1\"", next: "look at the element",

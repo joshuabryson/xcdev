@@ -43,7 +43,10 @@ import Testing
             "never touch xcdev/journeys.lock", "unreachable", "step_failed", "check_failed", "start_failed",
             "ask the user to run `xcd journey approve <kind>:<name>` in their own terminal",
             "`xcd journey approve --all`", "`xcd journey go <path>`", "`xcd journey list`",
-            "A named run is partial", "Keychain items survive",
+            "A named run is partial", "Keychain items survive", "`unused`", "refuses a path that does not run",
+            "then the run is `journey_failed`", "One `xcd journey run` or `xcd journey go` at a time",
+            "Commit the changes xcd makes to `xcdev/journeys.lock`", "says nothing about code changed since that build",
+            "finds the app stopped after the fresh start",
         ] {
             #expect(guide.contains(text), "the journeys guide doesn't say \(text)")
         }

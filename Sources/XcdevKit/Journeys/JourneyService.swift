@@ -88,7 +88,8 @@ public struct JourneyService: Sendable {
         }
         return JourneyRunReport(results: results, paths: scope.paths, subjects: scope.subjects,
                                 flagged: review.flagged, waiting: scope.waiting, partial: scope.partial, build: build,
-                                notes: notes + [Self.keychainNote], device: deviceName, worktree: ctx.state.name)
+                                notes: notes + [Self.keychainNote], device: deviceName, worktree: ctx.state.name,
+                                trackedMissing: review.trackedMissing)
     }
 
     /// Reviews `xcdev/journeys.lock` against the step files, git and the user's approval log, writing what the review

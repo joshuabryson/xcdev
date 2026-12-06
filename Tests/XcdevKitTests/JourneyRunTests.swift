@@ -35,8 +35,8 @@ import XcdevTestSupport
         let report = try await rig.run()
         let failure = try #require(report.failure)
         #expect(failure.code == .journeyFailed && failure.message == "1 of 2 journeys failed")
-        #expect(failure.next == "fix what each failure shows: unreachable means the way in moved, check_failed means "
-                    + "the feature or the check is wrong")
+        #expect(failure.next == "fix what each failure shows (xcd guide journeys says what each kind means); a "
+                    + "committed journey or path changes only with the user's approval")
         #expect(report.results.map(\.result) == [.failed, .passed])
         let stopped = try #require(report.results.first?.failure)
         #expect(stopped.kind == .checkFailed && stopped.tree != nil && stopped.screenshot != nil)

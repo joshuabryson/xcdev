@@ -49,6 +49,7 @@ struct LockReviewer: Sendable {
         review.added += subjects.added
         review.files = settle(review.files, usage: usage, subjects: review.subjects)
         review.uses = usage.journeyKeys
+        review.trackedMissing = tracked == nil
         guard read.unreadable.isEmpty else {
             review.added = []
             return review
@@ -153,7 +154,9 @@ struct LockReviewer: Sendable {
     private func firstVersion(of file: StepFileID) async throws -> String {
         guard let commit = try await git.firstCommit(touching: [file.path]),
               let data = try await git.file(file.path, at: commit) else {
-            throw XcdError(.internalError, "git has \(file.path) at HEAD but shows no first version of it")
+            throw XcdError(.internalError, "git has \(file.path) at HEAD but shows no first version of it",
+                           next: "check its history with `git log --oneline -- \(file.path)`: if that lists a "
+                               + "commit, this is a bug in xcd; please report it")
         }
         return Fingerprints.of(data)
     }
