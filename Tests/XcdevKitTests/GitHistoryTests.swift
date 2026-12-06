@@ -49,6 +49,55 @@ import XcdevTestSupport
         #expect(try await git.committed(under: "xcdev") == ["xcdev/journeys/kept.steps"])
     }
 
+    @Test func aRenamedFileIsListedAsDeleted() async throws {
+        let project = try TempProject.make(config: "version: 1\n")
+        defer { project.remove() }
+        try project.write("x\n", to: "xcdev/journeys/old.steps")
+        try project.commit("Add old")
+        try project.git("mv", "xcdev/journeys/old.steps", "xcdev/journeys/new.steps")
+        try project.commit("Rename old")
+        let git = history(project)
+        #expect(try await git.deletedInHistory(under: "xcdev") == ["xcdev/journeys/old.steps"])
+    }
+
+    /// Both parents have the file, and the merge commit itself removes it.
+    @Test func aFileDeletedInAMergeIsListed() async throws {
+        let project = try TempProject.make(config: "version: 1\n")
+        defer { project.remove() }
+        try project.write("x\n", to: "xcdev/journeys/gone.steps")
+        try project.commit("Add gone")
+        try project.git("checkout", "-q", "-b", "side")
+        try project.write("y\n", to: "side.txt")
+        try project.commit("Side")
+        try project.git("checkout", "-q", "main")
+        try project.write("z\n", to: "main.txt")
+        try project.commit("Main")
+        try project.git("merge", "-q", "--no-ff", "--no-commit", "side")
+        try project.git("rm", "-q", "xcdev/journeys/gone.steps")
+        try project.commit("Merge side")
+        let git = history(project)
+        #expect(try await git.deletedInHistory(under: "xcdev") == ["xcdev/journeys/gone.steps"])
+    }
+
+    /// A branch that added and removed a file merges with no change under the folder, which git's default
+    /// history simplification would skip.
+    @Test func aFileDeletedOnAMergedBranchIsListed() async throws {
+        let project = try TempProject.make(config: "version: 1\n")
+        defer { project.remove() }
+        try project.git("checkout", "-q", "-b", "side")
+        try project.write("x\n", to: "xcdev/journeys/brief.steps")
+        try project.commit("Add brief")
+        try FileManager().removeItem(atPath: project.root + "/xcdev/journeys/brief.steps")
+        try project.commit("Remove brief")
+        try project.git("checkout", "-q", "main")
+        try project.write("z\n", to: "main.txt")
+        try project.commit("Main")
+        try project.git("merge", "-q", "--no-ff", "--no-commit", "side")
+        try project.commit("Merge side")
+        let git = history(project)
+        #expect(try await git.deletedInHistory(under: "xcdev") == ["xcdev/journeys/brief.steps"])
+    }
+
     @Test func commitsAreNewestFirstAndCapped() async throws {
         let project = try TempProject.make(config: "version: 1\n")
         defer { project.remove() }
