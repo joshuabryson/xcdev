@@ -258,7 +258,7 @@ extension StepRunner {
 
     /// The error's message and code, then the crash and its frames, the report's path, the app's last output, and
     /// its log, with a `next:` that says where to look and to run the steps again.
-    private static func ended(_ error: XcdError, crash: CrashReport?, log: String?, output: [String]?) -> XcdError {
+    static func ended(_ error: XcdError, crash: CrashReport?, log: String?, output: [String]?) -> XcdError {
         var details = error.details
         if let crash {
             details.append("crash: " + [crash.exception, crash.termination].compactMap { $0 }.joined(separator: ", "))

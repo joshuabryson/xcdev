@@ -58,6 +58,15 @@ public struct Completions: Sendable {
         return await config()?.routes.keys.sorted() ?? []
     }
 
+    /// The project's journeys whose names are step names, for `xcd journey run`. Listing them reads no step lines.
+    public func journeys() async -> [String] {
+        guard let location = await location() else { return [] }
+        let library = StepLibrary(worktreeRoot: location.worktreeRoot) { _ in
+            throw XcdError(.internalError, "listing journeys reads no step lines")
+        }
+        return library.names(.journey).filter(StepLibrary.isName)
+    }
+
     /// This project's worktrees, by name, from the registry.
     public func worktrees() async -> [String] {
         guard let location = await location(),

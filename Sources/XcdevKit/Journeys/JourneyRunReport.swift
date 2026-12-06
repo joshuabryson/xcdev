@@ -1,0 +1,174 @@
+import Foundation
+
+/// One journey of a run: passed or failed, with its failure and how long it took, or not run, with why.
+public struct JourneyResult: Codable, Sendable {
+    public let name: String
+    public let status: JourneyStatus
+    public let result: Outcome
+    /// From its fresh start to its last step; nil when it did not run.
+    public let ms: Int?
+    public let failure: StepFailure?
+    /// What blocks or overrides it, as the lock review names it; for a journey not run because the build failed, that.
+    public let because: [String]
+
+    public enum Outcome: String, Codable, Sendable { case passed, failed, notRun = "not_run" }
+}
+
+/// The build a run used: one it made, the latest one recorded (`--no-build`), or one that failed, in which case no
+/// journey ran.
+public enum BuildFacts: Encodable, Sendable {
+    case built
+    case notBuilt(finishedAt: Date?)
+    case failed(BuildReport)
+
+    private enum CodingKeys: String, CodingKey { case built, finishedAt, failed }
+
+    /// `{built: true}`, `{built: false, finishedAt: <date or null>}`, or `{built: false, failed: <the build>}`.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .built:
+            try container.encode(true, forKey: .built)
+        case .notBuilt(let finishedAt):
+            try container.encode(false, forKey: .built)
+            try container.encode(finishedAt, forKey: .finishedAt)
+        case .failed(let build):
+            try container.encode(false, forKey: .built)
+            try container.encode(build, forKey: .failed)
+        }
+    }
+
+    /// Its lines in the report: one, or the failed build's own report.
+    var lines: [String] {
+        switch self {
+        case .built: return ["build: built now"]
+        case .notBuilt(let finishedAt?): return ["build: the build of \(finishedAt.ISO8601Format()) (--no-build)"]
+        case .notBuilt(nil): return ["build: none recorded (--no-build)"]
+        case .failed(let build): return [build.text]
+        }
+    }
+}
+
+/// What `xcd journey run` found: each journey it covers, the paths and the presets, routes and hook they use, the
+/// lock's flags, what waits for the user's approval, and the build. Its failure follows the precedence: the build, then
+/// a journey that failed, then anything flagged, waiting or overridden.
+public struct JourneyRunReport: Reportable {
+    public let results: [JourneyResult]
+    public let paths: [ReviewedFile]
+    /// The presets, routes and hook in use.
+    public let subjects: [ReviewedFile]
+    public let flagged: [String]
+    public let waiting: [ReviewedFile]
+    /// For a named run: the journeys named, of every journey in the project.
+    public let partial: (ran: Int, of: Int)?
+    public let build: BuildFacts
+    public let notes: [String]
+    public let device: String
+    public let worktree: String
+
+    private enum CodingKeys: String, CodingKey {
+        case results, paths, subjects, flagged, waiting, partial, build, notes, device, worktree
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(results, forKey: .results)
+        try container.encode(paths, forKey: .paths)
+        try container.encode(subjects, forKey: .subjects)
+        try container.encode(flagged, forKey: .flagged)
+        try container.encode(waiting, forKey: .waiting)
+        try container.encodeIfPresent(partial.map { PartialRun(ran: $0.ran, total: $0.of) }, forKey: .partial)
+        try container.encode(build, forKey: .build)
+        try container.encode(notes, forKey: .notes)
+        try container.encode(device, forKey: .device)
+        try container.encode(worktree, forKey: .worktree)
+    }
+
+    public var envelopeWorktree: String? { worktree }
+
+    public var text: String {
+        let count = { (outcome: JourneyResult.Outcome) in self.results.filter { $0.result == outcome }.count }
+        let took = DurationText.format(.milliseconds(results.compactMap(\.ms).reduce(0, +)))
+        let counts = "\(count(.passed)) passed, \(count(.failed)) failed, \(count(.notRun)) not run"
+        var lines = ["journeys on \(device): \(counts) (\(took))"]
+        lines += results.flatMap(Self.lines(of:))
+        if !paths.isEmpty {
+            lines.append("paths: " + paths.map { "\($0.name) \($0.status.rawValue)" }.joined(separator: " · "))
+        }
+        lines += flagged.map { "flagged: " + $0 }
+        if let partial { lines.append("partial: \(partial.ran) of \(partial.of) journeys") }
+        lines += build.lines
+        lines += notes.map { "note: " + $0 }
+        return lines.joined(separator: "\n")
+    }
+
+    /// A journey's line, with the failure block of `xcd ui steps` under a failed one.
+    private static func lines(of result: JourneyResult) -> [String] {
+        let took = DurationText.format(.milliseconds(result.ms ?? 0))
+        let waiting = "waiting for the user's approval"
+        switch result.result {
+        case .passed:
+            return ["  passed  \(result.name)  \(result.status.rawValue)  \(took)"]
+        case .failed:
+            let block = result.failure.map { UIStepsReport.lines(of: $0, start: "the fresh start") } ?? []
+            return ["  failed  \(result.name)  \(result.status.rawValue)  \(took)"] + block.map { "    " + $0 }
+        case .notRun:
+            let why = result.because.isEmpty ? waiting : result.because.joined(separator: ", ")
+            return ["  not run  \(result.name)  \(result.status.rawValue): \(why)"]
+        }
+    }
+
+    public var failure: XcdError? {
+        if case .failed(let build) = build {
+            return XcdError(.buildFailed, build.failure?.message ?? "build failed",
+                            next: "fix the errors and re-run `xcd journey run`")
+        }
+        let approvals = approvalProblems
+        let ran = results.filter { $0.result != .notRun }
+        let failed = ran.filter { $0.result == .failed }
+        if !failed.isEmpty {
+            return XcdError(.journeyFailed, "\(failed.count) of \(ran.count) journeys failed",
+                            next: "fix what each failure shows: unreachable means the way in moved, check_failed "
+                                + "means the feature or the check is wrong",
+                            details: approvals.map(\.message))
+        }
+        guard let first = approvals.first else { return nil }
+        return XcdError(.approvalNeeded, first.message, next: first.next,
+                        details: approvals.dropFirst().map(\.message))
+    }
+
+    /// What waits for the user or a fix, first what `approve --all` clears with the rest: the flags, then what is
+    /// waiting for approval, then what `.xcdev.local.yml` redefines.
+    private var approvalProblems: [(message: String, next: String)] {
+        var problems: [(message: String, next: String)] = []
+        if !flagged.isEmpty {
+            problems.append(("\(JourneyLock.file) has entries xcd did not write",
+                             "ask the user to run `xcd journey approve --all` in their own terminal"))
+        }
+        if !waiting.isEmpty {
+            let names = waiting.map { "\($0.kind.rawValue) \($0.name)" }.joined(separator: ", ")
+            let keys = waiting.map(\.key).joined(separator: " ")
+            problems.append(("\(waiting.count) waiting for the user's approval: \(names)",
+                             "ask the user to run `xcd journey approve \(keys)` in their own terminal"))
+        }
+        let overridden = subjects.filter { $0.status == .overridden }
+        if !overridden.isEmpty {
+            let names = overridden.map { "\($0.kind.rawValue) \($0.name)" }.joined(separator: ", ")
+            let (verb, them) = overridden.count == 1 ? ("is", "it") : ("are", "them")
+            let message = "\(names) \(verb) redefined in .xcdev.local.yml, so the journeys that use \(them) can't run"
+            problems.append((message, "remove the override from .xcdev.local.yml, or ask the user"))
+        }
+        return problems
+    }
+}
+
+/// A named run's journeys, of every journey: `{"ran": n, "of": m}`.
+private struct PartialRun: Encodable {
+    let ran: Int
+    let total: Int
+
+    private enum CodingKeys: String, CodingKey {
+        case ran
+        case total = "of"
+    }
+}

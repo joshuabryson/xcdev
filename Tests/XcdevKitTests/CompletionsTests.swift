@@ -52,6 +52,18 @@ import XcdevTestSupport
         #expect(await completions.routes(["xcd", "open"], at: 2) == ["item", "settings/about"])  // nothing typed yet
     }
 
+    /// `xcd journey run` takes journey names: those that can run, in folders too.
+    @Test func offersJourneyNames() async throws {
+        let project = try TempProject.make(config: Self.config)
+        defer { project.remove() }
+        for file in ["cart.steps", "shop/checkout.steps", "Bad Name.steps", "notes.txt"] {
+            try project.write("expect id:x\n", to: "xcdev/journeys/" + file)
+        }
+        try project.write("wait id:x\n", to: "xcdev/paths/home.steps")
+        #expect(await completions(project).journeys() == ["cart", "shop/checkout"])
+        #expect(await completions(project, from: project.base).journeys().isEmpty)
+    }
+
     @Test func includesTheLocalConfig() async throws {
         let project = try TempProject.make(config: Self.config)
         defer { project.remove() }

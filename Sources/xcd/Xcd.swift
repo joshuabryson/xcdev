@@ -13,9 +13,10 @@ struct Xcd: AsyncParsableCommand {
         subcommands: [
             BuildCommand.self, TestCommand.self, RunCommand.self, LogsCommand.self, CleanCommand.self,
             InstallCommand.self, UninstallCommand.self, LaunchCommand.self, TerminateCommand.self, OpenCommand.self,
-            XcodeCommand.self, WorktreeCommand.self, SimCommand.self, UICommand.self, ConfigCommand.self,
-            ContextCommand.self, InitCommand.self, GuideCommand.self, DoctorCommand.self, PruneCommand.self,
-            LintCommand.self, FormatCommand.self, RecordWindowCommand.self, WatchDeviceCommand.self,
+            XcodeCommand.self, WorktreeCommand.self, SimCommand.self, UICommand.self, JourneyCommand.self,
+            ConfigCommand.self, ContextCommand.self, InitCommand.self, GuideCommand.self, DoctorCommand.self,
+            PruneCommand.self, LintCommand.self, FormatCommand.self, RecordWindowCommand.self,
+            WatchDeviceCommand.self,
         ]
     )
 

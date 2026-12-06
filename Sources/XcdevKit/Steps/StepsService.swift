@@ -82,13 +82,14 @@ public struct UIStepsReport: Reportable {
         return lines.joined(separator: "\n")
     }
 
-    /// Where the run stopped, why, and the evidence. The renderer adds the error's `next:`.
-    private static func lines(of failure: StepFailure) -> [String] {
+    /// Where the run stopped, why, and the evidence; `start` names what a failure with no line failed at. The
+    /// renderer adds the error's `next:`.
+    static func lines(of failure: StepFailure, start: String = "the relaunch") -> [String] {
         var lines: [String]
         if let file = failure.file, let line = failure.line {
             lines = ["  ✗ \(file):\(line)  \(failure.text ?? "")"]
         } else {
-            lines = ["  ✗ the relaunch"]
+            lines = ["  ✗ " + start]
         }
         lines.append("failed (\(failure.kind.rawValue)): \(failure.error.message)")
         lines += failure.error.details.map { "  " + $0 }

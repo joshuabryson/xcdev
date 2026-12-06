@@ -111,6 +111,14 @@ public struct Services: Sendable {
                                                routes: { RouteService(apps: apps, arrival: $0, output: output) },
                                                media: media))
     }
+    /// `xcd journey`: as for `steps`, an `open` looks for its route's `expect` through the UI service the step runs on;
+    /// git runs for the lock review.
+    public var journeys: JourneyService {
+        let (apps, output) = (apps, output)
+        return JourneyService(builds: builds, apps: apps, ui: ui, media: media,
+                              routes: { RouteService(apps: apps, arrival: $0, output: output) }, runner: runner,
+                              globalPaths: globalPaths)
+    }
     public var projectCommands: ProjectCommandRunner {
         ProjectCommandRunner(builds: builds, output: output, environment: environment)
     }
