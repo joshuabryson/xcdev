@@ -44,21 +44,24 @@ import XcdevTestSupport
         #expect(report.text.contains("\n    failed (check_failed): "))
     }
 
-    /// One journey's error never stops the others: the first journey's install fails, and the second still runs.
+    /// One journey's error that is not the environment's never stops the others: the first journey's post-launch hook
+    /// fails (exit 1), and the second still runs. (An install that fails is the environment's: see
+    /// `anEnvironmentErrorAtTheFreshStartStopsTheRun`.)
     @Test func aFreshStartThatThrowsFailsOnlyItsJourney() async throws {
-        let rig = try JourneyRig()
+        let rig = try JourneyRig(yaml: StepRunnerRig.yaml + "\nhooks:\n  post-launch: ./settle.sh\n")
         defer { rig.remove() }
         try rig.journey("a", Self.passing)
         try rig.journey("b", Self.passing)
-        let installs = Counter()
-        rig.fake.stub(["xcrun", "simctl", "install"]) { _ in
-            installs.increment() == 1 ? ProcessOutput(exitCode: 1, stderr: "Install failed\n") : ProcessOutput()
+        let hooks = Counter()
+        rig.fake.stub(["sh", "-c", "./settle.sh"]) { _ in
+            hooks.increment() == 1 ? ProcessOutput(exitCode: 1, stderr: "settle failed\n") : ProcessOutput()
         }
         let report = try await rig.run()
         #expect(report.failure?.code == .journeyFailed && report.failure?.message == "1 of 2 journeys failed")
         #expect(report.results.map(\.result) == [.failed, .passed])
         let stopped = try #require(report.results.first?.failure)
         #expect(stopped.kind == .startFailed && stopped.line == nil && stopped.file == nil)
+        #expect(stopped.error.code == .hookFailed && report.results.first?.source == "the fresh start")
         #expect(report.text.contains("\n      ✗ the fresh start\n    failed (start_failed): "))
     }
 

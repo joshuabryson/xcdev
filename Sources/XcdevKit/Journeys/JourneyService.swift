@@ -34,12 +34,21 @@ public struct JourneyService: Sendable {
     /// The runner each journey's steps run on, after the journey's fresh start.
     var steps: StepRunner { StepRunner(ui: ui, apps: apps, routes: routes, media: media, now: now) }
 
-    /// Runs every journey, or the ones `names` names, in name order. A Mac device, a project with no journeys, an
-    /// unknown name, and journeys or paths with problems are refused before anything is built or written. Then the
-    /// lock is reviewed, the app is built once (unless `noBuild`), and each journey that can run starts from a fresh
-    /// app. One journey's failure, or an error starting it, never stops the next; only cancellation stops the run.
+    /// Runs every journey, or the ones `names` names, in name order, holding the worktree's run lock (refused as busy
+    /// while another run or go holds it). A Mac device, a project with no journeys, an unknown name, and journeys or
+    /// paths with problems are refused before anything is built or written. Then the lock is reviewed, the app is
+    /// built once (unless `noBuild`), and each journey that can run starts from a fresh app. One journey's failure
+    /// never stops the next; cancellation and the environment's errors stop the run (`failure(_:at:)`).
     public func run(_ names: [String], noBuild: Bool, device: String?, parse: @escaping StepCommandParser,
                     in ctx: inout WorktreeContext) async throws -> JourneyRunReport {
+        try await holdingTheRunLock(worktreeRoot: ctx.location.worktreeRoot) {
+            try await runHoldingTheLock(names, noBuild: noBuild, device: device, parse: parse, in: &ctx)
+        }
+    }
+
+    private func runHoldingTheLock(_ names: [String], noBuild: Bool, device: String?,
+                                   parse: @escaping StepCommandParser,
+                                   in ctx: inout WorktreeContext) async throws -> JourneyRunReport {
         let deviceName = try ui.provisioner.deviceName(device, config: ctx.config)
         if ctx.config.allDevices[deviceName]?.isMac == true {
             throw XcdError(.platformUnsupported, "step files run on iOS simulators only for now",
@@ -71,7 +80,7 @@ public struct JourneyService: Sendable {
                 let ran = try await run(name, plan, device: device, notes: &notes, in: &ctx)
                 results.append(JourneyResult(name: name, status: status.status,
                                              result: ran.failure == nil ? .passed : .failed, ms: ran.ms,
-                                             failure: ran.failure, because: []))
+                                             failure: ran.failure?.failure, because: [], source: ran.failure?.source))
             } else {
                 results.append(JourneyResult(name: name, status: status.status, result: .notRun, ms: nil,
                                              failure: nil, because: status.because))
@@ -100,10 +109,10 @@ public struct JourneyService: Sendable {
     }
 
     /// Starts the journey from a fresh app and runs its steps, then turns the device back to portrait when a step
-    /// turned it, a turn that fails being a note. An `XcdError` from the start or the steps is the journey's failure;
-    /// anything else, cancellation included, is thrown. The failure, and how long the journey took.
+    /// turned it, a turn that fails being a note. What the start or the steps throw is sorted by `failure(_:at:)`. The
+    /// failure, and how long the journey took.
     private func run(_ name: String, _ plan: StepPlan, device: String?, notes: inout [String],
-                     in ctx: inout WorktreeContext) async throws -> (failure: StepFailure?, ms: Int) {
+                     in ctx: inout WorktreeContext) async throws -> (failure: JourneyFailure?, ms: Int) {
         let began = now()
         let failure = try await attempt(plan, device: device, in: &ctx)
         if Self.rotates(plan) {
@@ -122,24 +131,41 @@ public struct JourneyService: Sendable {
     }
 
     /// The fresh start, launching the app unless the first step's `open` restarts it, then the steps, told the app was
-    /// started. A start that fails or throws fails the journey with no line.
+    /// started. A start that fails fails the journey with no line, at `the fresh start`; what the start or the steps
+    /// throw is sorted by `failure(_:at:)`.
     private func attempt(_ plan: StepPlan, device: String?,
-                         in ctx: inout WorktreeContext) async throws -> StepFailure? {
+                         in ctx: inout WorktreeContext) async throws -> JourneyFailure? {
         do {
             let started = try await apps.freshStart(device: device, preset: plan.preset,
                                                     launch: !plan.restartsAtStart, in: &ctx)
             if let report = started, let error = report.failure {
                 let ended = StepRunner.ended(error, crash: report.crash, log: report.appLog, output: report.appOutput)
-                return StepFailure(.startFailed, at: nil, error: ended)
+                return JourneyFailure(failure: StepFailure(.startFailed, at: nil, error: ended),
+                                      source: JourneyFailure.freshStart)
             }
-        } catch let error as XcdError {
-            return StepFailure(.startFailed, at: nil, error: error)
+        } catch {
+            return try Self.failure(error, at: JourneyFailure.freshStart)
         }
         do {
-            return try await steps.run(plan, device: device, start: .started, in: &ctx).failure
-        } catch let error as XcdError {
-            return StepFailure(.startFailed, at: nil, error: error)
+            let failure = try await steps.run(plan, device: device, start: .started, in: &ctx).failure
+            return failure.map { JourneyFailure(failure: $0, source: $0.line == nil ? JourneyFailure.run : nil) }
+        } catch {
+            return try Self.failure(error, at: JourneyFailure.run)
         }
+    }
+
+    /// An error from a journey's fresh start or its steps, sorted as Ruling S says. Cancellation is thrown. So is an
+    /// `XcdError` whose code exits 3, the environment's (a busy clone, a companion that won't start, a simulator that
+    /// fails an install): every later journey would meet it too, so it stops the run as the run's own error. An
+    /// interrupt stops the run that way, since no command starts once the handler has fired. Any other error is the
+    /// journey's failure with no line, at `source`; one that is not an `XcdError` is a bug in xcd, said as the
+    /// renderer says one.
+    static func failure(_ error: any Error, at source: String) throws -> JourneyFailure {
+        if error is CancellationError { throw error }
+        if let error = error as? XcdError, error.code.exitCode == 3 { throw error }
+        let said = error as? XcdError
+            ?? XcdError(.internalError, "\(error)", next: "this is a bug in xcd; please report it")
+        return JourneyFailure(failure: StepFailure(.startFailed, at: nil, error: said), source: source)
     }
 
     /// Whether a step turns the device.
@@ -148,6 +174,37 @@ public struct JourneyService: Sendable {
             if case .action(.rotate) = step.line.step { return true }
             return false
         }
+    }
+}
+
+/// A journey's failure, and what it failed at when no line asks for it.
+struct JourneyFailure {
+    static let freshStart = "the fresh start"
+    /// An error the step runner threw.
+    static let run = "the run"
+
+    let failure: StepFailure
+    /// `freshStart` or `run` for a failure with no line; nil for one on a line.
+    let source: String?
+}
+
+/// One `xcd journey run` or `xcd journey go` at a time in a worktree (Ruling T), so one's fresh start never lands in
+/// another's steps. The `ui` lock stays free meanwhile, so a post-launch hook may run `xcd ui`.
+extension JourneyService {
+    static let busy = XcdError(.runnerFailed, "another xcd journey run or go is running in this worktree",
+                               next: "wait for it to finish, then run again")
+
+    /// `<worktree>/.xcdev/journey-run.lock`.
+    static func runLock(worktreeRoot: String) -> String {
+        WorktreePaths(root: worktreeRoot).stateDirectory + "/journey-run.lock"
+    }
+
+    /// Runs `body` holding the run lock, making `.xcdev/` when needed; refused as busy while another holds it.
+    func holdingTheRunLock<T: Sendable>(worktreeRoot: String, _ body: () async throws -> T) async throws -> T {
+        guard let done = try await FileLock.withLockIfFree(at: Self.runLock(worktreeRoot: worktreeRoot), body) else {
+            throw Self.busy
+        }
+        return done
     }
 }
 

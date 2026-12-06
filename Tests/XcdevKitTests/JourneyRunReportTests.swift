@@ -66,6 +66,7 @@ import Testing
             tree:
               app dev.xcdev.SampleApp
               e1 button "Gear"
+            next: look at the element
           not run  c  changed: waiting for the user's approval
           not run  d  blocked: path home (changed)
         paths: home changed · sign-in approved
@@ -111,6 +112,40 @@ import Testing
             "1 waiting for the user's approval: journey a",
             "preset seeded, route item are redefined in .xcdev.local.yml, so the journeys that use them can't run",
         ])
+    }
+
+    /// Each failed journey's own `next:` ends its block: the run's `next:` is one line for every failure.
+    @Test func eachFailureEndsWithItsOwnNext() {
+        let crash = XcdError(.appCrashed, "SampleApp crashed 0.4s after launch",
+                             next: "fix the crash (its report: /r/a.ips), then run the steps again",
+                             details: ["report: /r/a.ips"])
+        let failure = StepFailure(kind: .startFailed, file: nil, line: nil, text: nil, error: crash, tree: nil,
+                                  screenshot: nil, notes: [])
+        var result = Self.result("a", .new, .failed, ms: 500, failure: failure)
+        result.source = "the fresh start"
+        #expect(Self.report(results: [result]).text == """
+        journeys on iphone: 0 passed, 1 failed, 0 not run (0.5s)
+          failed  a  new  0.5s
+              ✗ the fresh start
+            failed (start_failed): SampleApp crashed 0.4s after launch
+              report: /r/a.ips
+            next: fix the crash (its report: /r/a.ips), then run the steps again
+        build: built now
+        note: \(Self.keychain)
+        """)
+    }
+
+    /// The pass guard: a journey that did not run, with nothing waiting, flagged or overridden to say why, still
+    /// fails the run.
+    @Test func aJourneyThatDidNotRunFailsTheRunWithNoOtherCause() throws {
+        let results = [
+            Self.result("a", .new, .passed, ms: 900),
+            Self.result("b", .blocked, .notRun, because: ["path home (changed)"]),
+        ]
+        let report = Self.report(results: results)
+        let failure = try #require(report.failure)
+        #expect(failure.code == .approvalNeeded && failure.message == "journey b did not run (blocked)")
+        #expect(failure.next == "see why with `xcd journey list`")
     }
 
     @Test func aPassingRunHasNoFailure() {

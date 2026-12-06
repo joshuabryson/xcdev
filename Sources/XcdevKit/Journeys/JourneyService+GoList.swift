@@ -2,11 +2,19 @@ import Foundation
 
 /// `xcd journey go` and `xcd journey list`.
 extension JourneyService {
-    /// Relaunches the app and runs the path `xcdev/paths/<path>.steps`, leaving the app on its screen. It navigates;
-    /// it checks nothing. A path whose status doesn't run (changed, deleted, blocked, overridden) is refused before
-    /// anything is touched. A flagged lock is a note, since the path itself is not in question.
+    /// Relaunches the app and runs the path `xcdev/paths/<path>.steps`, leaving the app on its screen, holding the
+    /// worktree's run lock as `run` does. It navigates; it checks nothing. A path whose status doesn't run (changed,
+    /// deleted, blocked, overridden) is refused before anything is touched. A flagged lock is a note, since the path
+    /// itself is not in question.
     public func go(_ path: String, device: String?, parse: @escaping StepCommandParser,
                    in ctx: inout WorktreeContext) async throws -> UIStepsReport {
+        try await holdingTheRunLock(worktreeRoot: ctx.location.worktreeRoot) {
+            try await goHoldingTheLock(path, device: device, parse: parse, in: &ctx)
+        }
+    }
+
+    private func goHoldingTheLock(_ path: String, device: String?, parse: @escaping StepCommandParser,
+                                  in ctx: inout WorktreeContext) async throws -> UIStepsReport {
         let deviceName = try ui.provisioner.deviceName(device, config: ctx.config)
         if ctx.config.allDevices[deviceName]?.isMac == true {
             throw XcdError(.platformUnsupported, "step files run on iOS simulators only for now",

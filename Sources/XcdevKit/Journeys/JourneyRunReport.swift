@@ -10,6 +10,8 @@ public struct JourneyResult: Codable, Sendable {
     public let failure: StepFailure?
     /// What blocks or overrides it, as the lock review names it; for a journey not run because the build failed, that.
     public let because: [String]
+    /// What a failure with no line failed at: `the fresh start`, or `the run` for an error the step runner threw.
+    var source: String?
 
     public enum Outcome: String, Codable, Sendable { case passed, failed, notRun = "not_run" }
 }
@@ -51,7 +53,7 @@ public enum BuildFacts: Encodable, Sendable {
 
 /// What `xcd journey run` found: each journey it covers, the paths and the presets, routes and hook they use, the
 /// lock's flags, what waits for the user's approval, and the build. Its failure follows the precedence: the build, then
-/// a journey that failed, then anything flagged, waiting or overridden.
+/// a journey that failed, then anything flagged, waiting or overridden, then a journey that did not run.
 public struct JourneyRunReport: Reportable {
     public let results: [JourneyResult]
     public let paths: [ReviewedFile]
@@ -102,7 +104,8 @@ public struct JourneyRunReport: Reportable {
         return lines.joined(separator: "\n")
     }
 
-    /// A journey's line, with the failure block of `xcd ui steps` under a failed one.
+    /// A journey's line, with the failure block of `xcd ui steps` under a failed one, ending with the failure's own
+    /// `next:`.
     private static func lines(of result: JourneyResult) -> [String] {
         let took = DurationText.format(.milliseconds(result.ms ?? 0))
         let waiting = "waiting for the user's approval"
@@ -110,7 +113,10 @@ public struct JourneyRunReport: Reportable {
         case .passed:
             return ["  passed  \(result.name)  \(result.status.rawValue)  \(took)"]
         case .failed:
-            let block = result.failure.map { UIStepsReport.lines(of: $0, start: "the fresh start") } ?? []
+            var block = result.failure.map {
+                UIStepsReport.lines(of: $0, start: result.source ?? JourneyFailure.freshStart)
+            } ?? []
+            if let next = result.failure?.error.next { block.append("next: " + next) }
             return ["  failed  \(result.name)  \(result.status.rawValue)  \(took)"] + block.map { "    " + $0 }
         case .notRun:
             let why = result.because.isEmpty ? waiting : result.because.joined(separator: ", ")
@@ -132,9 +138,22 @@ public struct JourneyRunReport: Reportable {
                                 + "means the feature or the check is wrong",
                             details: approvals.map(\.message))
         }
-        guard let first = approvals.first else { return nil }
-        return XcdError(.approvalNeeded, first.message, next: first.next,
-                        details: approvals.dropFirst().map(\.message))
+        if let first = approvals.first {
+            return XcdError(.approvalNeeded, first.message, next: first.next,
+                            details: approvals.dropFirst().map(\.message))
+        }
+        return notRun
+    }
+
+    /// The pass guard: a run passes only when every journey it covers ran. The lock review never leaves a journey
+    /// unrun with nothing waiting, flagged or overridden to say why; this keeps a pass from hiding one if it did.
+    private var notRun: XcdError? {
+        let said = results.filter { $0.result == .notRun }.map {
+            "journey \($0.name) did not run (\($0.status.rawValue))"
+        }
+        guard let first = said.first else { return nil }
+        return XcdError(.approvalNeeded, first, next: "see why with `xcd journey list`",
+                        details: Array(said.dropFirst()))
     }
 
     /// What waits for the user or a fix, first what `approve --all` clears with the rest: the flags, then what is
