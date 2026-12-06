@@ -1,9 +1,11 @@
 import Foundation
 
-/// Compares the step files in the working tree with `xcdev/journeys.lock`, git history and the user's approval log
-/// (spec §9). It gives each path and journey a status, flags the lock's entries that xcd did not write, puts back the
-/// entry of a recorded file whose line is gone, and adds an `unreviewed` entry for each committed file that has no
-/// record. `git.root` is `library.worktreeRoot`.
+/// Compares the step files in the working tree, and the presets, routes and hook they use, with `xcdev/journeys.lock`,
+/// git history and the user's approval log (spec §9). It gives each a status, flags the lock's entries that xcd did
+/// not write, puts back the entry of a recorded definition whose line is gone, and adds an `unreviewed` entry for each
+/// committed file, and each subject a committed file uses, that has no record. Presets, routes and the hook are
+/// fingerprinted from `tracked` (`.xcdev.yml` alone, nil when it is missing or invalid alone). `git.root` is
+/// `library.worktreeRoot`.
 struct LockReviewer: Sendable {
     let git: GitHistory
     let log: ApprovalLog
@@ -18,11 +20,12 @@ struct LockReviewer: Sendable {
         let read = try JourneyLock.load(worktreeRoot: library.worktreeRoot)
         let records = log.records()
         let known = try await knownFiles()
-        let missing = missingEntries(read, records: records, known: known)
+        let usage = await usage(of: known, config: merged)
+        let missing = missingEntries(read, records: records, known: known, used: Set(usage.users.keys))
         var lock = read
         for entry in missing.restored { lock[entry.kind, entry.name] = entry }
         var review = LockReview(files: [], subjects: [],
-                                flagged: flags(read, records: records, removed: missing.removed), added: [])
+                                flagged: flags(read, records: records, removed: missing.labels), added: [])
         let locked = lock.entries.compactMap { StepFileID($0.kind, $0.name) }
         let removed = Set(missing.removed)
         for file in known.tree.union(locked).sorted() {
@@ -30,6 +33,13 @@ struct LockReviewer: Sendable {
             review.files.append(ReviewedFile(kind: file.kind, name: file.name, status: status, because: []))
             if let entry { review.added.append(entry) }
         }
+        let context = SubjectContext(usage: usage, lock: lock, removed: Set(missing.removedSubjects),
+                                     tracked: tracked, merged: merged)
+        let subjects = try await judgeSubjects(in: context)
+        review.subjects = subjects.reviewed
+        review.added += subjects.added
+        review.files = settle(review.files, usage: usage, subjects: review.subjects)
+        review.uses = usage.journeyKeys
         guard read.unreadable.isEmpty else {
             review.added = []
             return review
@@ -51,31 +61,49 @@ struct LockReviewer: Sendable {
         return KnownFiles(tree: Set(tree), committed: Set(committed), inHistory: Set(committed + deleted))
     }
 
-    /// Recorded paths and journeys this checkout's history knows that are missing from the lock with no deletion
-    /// approved. One in the working tree gets its entry back from its newest record that is not a deletion, so an
-    /// edit or a return to an older version still reads changed. One gone from the working tree, or whose record has
-    /// no fingerprint to put back, was removed without the user's approval.
-    private func missingEntries(_ lock: JourneyLock, records: [ApprovalRecord], known: KnownFiles) -> MissingEntries {
-        let missing = Set(records.compactMap { StepFileID($0.kind, $0.name) }).filter {
-            lock[$0.kind, $0.name] == nil && known.inHistory.contains($0)
-                && !log.deletionApproved(kind: $0.kind, name: $0.name, in: records)
+    /// Recorded definitions missing from the lock with no deletion approved: the paths and journeys this checkout's
+    /// history knows, and the presets, routes and hook in use. A file in the working tree, or a subject in use, gets
+    /// its entry back from its newest record that is not a deletion, never from a first version, so an edit or a
+    /// return to an older version still reads changed. A file gone from the working tree, or a definition whose record
+    /// has no fingerprint to put back, was removed without the user's approval.
+    private func missingEntries(_ lock: JourneyLock, records: [ApprovalRecord], known: KnownFiles,
+                                used: Set<SubjectID>) -> MissingEntries {
+        func missing(_ kind: LockEntry.Kind, _ name: String) -> Bool {
+            lock[kind, name] == nil && records.contains { $0.kind == kind && $0.name == name }
+                && !log.deletionApproved(kind: kind, name: name, in: records)
         }
-        var found = MissingEntries(restored: [], removed: [])
-        for file in missing.sorted() {
-            let newest = records.last { $0.kind == file.kind && $0.name == file.name && $0.state != .deleted }
-            if known.tree.contains(file), let newest, let fingerprint = newest.fingerprint {
-                let state: LockEntry.State = newest.state == .approved ? .approved : .unreviewed
-                found.restored.append(LockEntry(fingerprint: fingerprint, state: state, kind: file.kind,
-                                                name: file.name))
+        var found = MissingEntries()
+        let files = Set(records.compactMap { StepFileID($0.kind, $0.name) }).filter {
+            known.inHistory.contains($0) && missing($0.kind, $0.name)
+        }
+        for file in files.sorted() {
+            if known.tree.contains(file), let entry = newestEntry(file.kind, file.name, in: records) {
+                found.restored.append(entry)
             } else {
                 found.removed.append(file)
+            }
+        }
+        for subject in used.filter({ missing($0.kind, $0.name) }).sorted() {
+            if let entry = newestEntry(subject.kind, subject.name, in: records) {
+                found.restored.append(entry)
+            } else {
+                found.removedSubjects.append(subject)
             }
         }
         return found
     }
 
-    /// Lines that are not lines xcd writes, entries no record matches, and entries removed without approval.
-    private func flags(_ lock: JourneyLock, records: [ApprovalRecord], removed: [StepFileID]) -> [String] {
+    /// The entry the newest record that is not a deletion gives; nil when there is none, or it has no fingerprint.
+    private func newestEntry(_ kind: LockEntry.Kind, _ name: String, in records: [ApprovalRecord]) -> LockEntry? {
+        guard let newest = records.last(where: { $0.kind == kind && $0.name == name && $0.state != .deleted }),
+              let fingerprint = newest.fingerprint else { return nil }
+        return LockEntry(fingerprint: fingerprint, state: newest.state == .approved ? .approved : .unreviewed,
+                         kind: kind, name: name)
+    }
+
+    /// Lines that are not lines xcd writes, entries no record matches, and entries removed without approval, each
+    /// removal named `<kind> <name>`.
+    private func flags(_ lock: JourneyLock, records: [ApprovalRecord], removed: [String]) -> [String] {
         let file = JourneyLock.file
         let unreadable = lock.unreadable.map { "\(file):\($0) is not a line xcd writes" }
         let unrecorded = lock.entries.filter { !log.matches($0, in: records) }.map {
@@ -83,7 +111,7 @@ struct LockReviewer: Sendable {
                 + "and the user never approved that on this Mac"
         }
         return unreadable + unrecorded + removed.map {
-            "\($0.kind.rawValue) \($0.name) was removed from \(file), but its deletion was never approved"
+            "\($0) was removed from \(file), but its deletion was never approved"
         }
     }
 
@@ -123,7 +151,7 @@ struct LockReviewer: Sendable {
 }
 
 /// A path or journey file, by kind and name.
-private struct StepFileID: Hashable, Comparable {
+struct StepFileID: Hashable, Comparable {
     let kind: LockEntry.Kind
     let name: String
 
@@ -145,20 +173,21 @@ private struct StepFileID: Hashable, Comparable {
     /// The file below the worktree root.
     var path: String { "\(Self.folder(kind))/\(name).steps" }
 
+    /// `"<kind>:<name>"`, as `LockEntry.key` spells it.
+    var key: String { "\(kind.rawValue):\(name)" }
+
     private static func folder(_ kind: LockEntry.Kind) -> String {
         StepLibrary.folder + (kind == .path ? "/paths" : "/journeys")
     }
 
     /// Paths first, then journeys, each by name, as the lock lists them.
     static func < (one: StepFileID, two: StepFileID) -> Bool {
-        let order = LockEntry.Kind.allCases
-        let (first, second) = (order.firstIndex(of: one.kind) ?? 0, order.firstIndex(of: two.kind) ?? 0)
-        return first == second ? one.name < two.name : first < second
+        (one.kind.rank, one.name) < (two.kind.rank, two.name)
     }
 }
 
 /// What the working tree and git hold of the step files.
-private struct KnownFiles {
+struct KnownFiles {
     let tree: Set<StepFileID>
     /// Committed at `HEAD`.
     let committed: Set<StepFileID>
@@ -166,10 +195,15 @@ private struct KnownFiles {
     let inHistory: Set<StepFileID>
 }
 
-/// Recorded paths and journeys missing from the lock with no deletion approved.
+/// Recorded definitions missing from the lock with no deletion approved.
 private struct MissingEntries {
-    /// Entries put back from the log, for files in the working tree.
-    var restored: [LockEntry]
+    /// Entries put back from the log, for files in the working tree and subjects in use.
+    var restored: [LockEntry] = []
     /// Files whose removal is flagged, sorted.
-    var removed: [StepFileID]
+    var removed: [StepFileID] = []
+    /// Subjects in use whose removal is flagged, sorted.
+    var removedSubjects: [SubjectID] = []
+
+    /// `<kind> <name>` of each removal flagged, files first.
+    var labels: [String] { removed.map { "\($0.kind.rawValue) \($0.name)" } + removedSubjects.map(\.label) }
 }

@@ -27,7 +27,7 @@ extension LockReviewerTests {
         #expect(review.flagged.isEmpty && review.added.isEmpty)
         let restored = try entry(.journey, "j", in: rig)
         #expect(restored?.state == .approved && restored?.fingerprint == LockReviewRig.fingerprint("expect id:b\n"))
-        #expect(rig.log.records().count == 2)
+        #expect(rig.log.records().count == 3)
     }
 
     @Test func aRecreatedFileAfterAnApprovedDeletionIsNew() async throws {
@@ -59,7 +59,7 @@ extension LockReviewerTests {
         #expect(review.status(.journey, "j")?.status == .approved)
         #expect(review.added.isEmpty && review.flagged.isEmpty)
         #expect(try entry(.journey, "j", in: rig)?.state == .approved)
-        #expect(rig.log.records().count == 2)
+        #expect(rig.log.records().count == 3)
     }
 
     /// The user approved v2; writing v1 back and deleting the line must not make v1 run as unreviewed.
@@ -108,9 +108,9 @@ extension LockReviewerTests {
         try await rig.log.append([elsewhere], now: LockReviewRig.when)
         let review = try await rig.review()
         #expect(review.status(.journey, "j")?.status == .unreviewed)
-        #expect(review.flagged.isEmpty && review.added.isEmpty)
+        #expect(review.flagged.isEmpty && review.added.map(\.key) == ["hook:post-launch"])
         #expect(try entry(.journey, "j", in: rig) == elsewhere)
-        #expect(rig.log.records().count == 1)
+        #expect(rig.log.records().count == 2)
     }
 
     /// A rename deletes the old name, so removing the old name's line is a removal the user never approved.
@@ -167,6 +167,7 @@ extension LockReviewerTests {
             "journey j was removed from xcdev/journeys.lock, but its deletion was never approved",
         ])
         #expect(review.status(.journey, "j")?.status == .changed)
-        #expect(review.added.isEmpty && rig.lockText == nil)
+        #expect(review.added.map(\.key) == ["hook:post-launch"])
+        #expect(try entry(.journey, "j", in: rig) == nil)
     }
 }

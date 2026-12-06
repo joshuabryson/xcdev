@@ -72,6 +72,19 @@ import Testing
             == Fingerprints.of(Data("command:\n/usr/bin/true\nscript:\nnone\n".utf8)))
     }
 
+    /// For the hook as a commit holds it, the script is named from the command's first word alone, below the root.
+    @Test func theHooksScriptPathComesFromItsFirstWord() {
+        let root = "/work/app"
+        #expect(Fingerprints.scriptPath(command: "./scripts/after.sh -q", worktreeRoot: root) == "scripts/after.sh")
+        #expect(Fingerprints.scriptPath(command: "scripts/../tools/run.sh", worktreeRoot: root) == "tools/run.sh")
+        #expect(Fingerprints.scriptPath(command: "/work/app/scripts/a.sh", worktreeRoot: root) == "scripts/a.sh")
+        #expect(Fingerprints.scriptPath(command: "../outside.sh", worktreeRoot: root) == nil)
+        #expect(Fingerprints.scriptPath(command: "/usr/bin/true", worktreeRoot: root) == nil)
+        #expect(Fingerprints.scriptPath(command: nil, worktreeRoot: root) == nil)
+        let none = Fingerprints.of(Data("command:\nx\nscript:\nnone\n".utf8))
+        #expect(Fingerprints.hook(command: "x", script: nil) == none)
+    }
+
     @Test func aSymlinkOutOfTheRepoIsNotRead() throws {
         let root = try makeRoot()
         defer { try? FileManager.default.removeItem(atPath: (root as NSString).deletingLastPathComponent) }

@@ -26,7 +26,8 @@ import Testing
         try rig.commit()
         let review = try await rig.review()
         #expect(review.status(.journey, "j")?.status == .changed)
-        #expect(review.added.map(\.key) == ["journey:j"] && review.added.first?.state == .unreviewed)
+        #expect(review.added.map(\.key) == ["journey:j", "hook:post-launch"])
+        #expect(review.added.first?.state == .unreviewed)
         #expect(try JourneyLock.load(worktreeRoot: rig.root)[.journey, "j"]?.fingerprint
                 == Fingerprints.of(Data("tap id:a\nexpect id:b\n".utf8)))
         #expect(rig.log.matches(try #require(review.added.first), in: rig.log.records()))
@@ -48,12 +49,13 @@ import Testing
         try rig.write("xcdev/journeys/j.steps", "expect id:b\n")
         try rig.commit()
         let first = try await rig.review()
-        #expect(first.status(.journey, "j")?.status == .unreviewed && first.added.count == 1)
+        #expect(first.status(.journey, "j")?.status == .unreviewed)
+        #expect(first.added.map(\.key) == ["journey:j", "hook:post-launch"])
         let lock = rig.lockText
         let second = try await rig.review()
         #expect(second.status(.journey, "j")?.status == .unreviewed)
         #expect(second.added.isEmpty && second.flagged.isEmpty)
-        #expect(rig.lockText == lock && rig.log.records().count == 1)
+        #expect(rig.lockText == lock && rig.log.records().count == 2)
     }
 
     @Test func anApprovedFileThatChangesIsChanged() async throws {
@@ -129,7 +131,8 @@ import Testing
         let review = try await rig.review()
         #expect(named(review.files) == ["path home", "journey j"])
         #expect(review.files.map(\.status) == [.new, .new])
-        #expect(review.added.isEmpty && review.flagged.isEmpty && review.subjects.isEmpty)
+        #expect(review.added.isEmpty && review.flagged.isEmpty)
+        #expect(described(review.subjects) == ["hook post-launch new"])
         #expect(rig.lockText == nil && rig.log.records().isEmpty)
     }
 
@@ -152,7 +155,7 @@ import Testing
         try rig.commit()
         _ = try await rig.review()
         let text = try #require(rig.lockText)
-        try rig.writeLock(text.replacingOccurrences(of: "unreviewed", with: "approved  "))
+        try rig.writeLock(text.replacingOccurrences(of: "unreviewed  journey j", with: "approved    journey j"))
         let review = try await rig.review()
         #expect(review.flagged == [
             "xcdev/journeys.lock has journey j as approved, and the user never approved that on this Mac",
@@ -183,7 +186,7 @@ import Testing
         _ = try await rig.review()
         try rig.writeLock(try #require(rig.lockText) + "<<<<<<< HEAD\n")
         let review = try await rig.review()
-        #expect(review.flagged == ["xcdev/journeys.lock:3 is not a line xcd writes"])
+        #expect(review.flagged == ["xcdev/journeys.lock:4 is not a line xcd writes"])
         #expect(review.status(.journey, "j")?.status == .unreviewed)
     }
 
@@ -250,7 +253,7 @@ import Testing
         try rig.commit()
         let review = try await rig.review()
         #expect(named(review.files) == ["journey cart/badge"])
-        #expect(review.added.map(\.key) == ["journey:cart/badge"])
+        #expect(review.added.map(\.key) == ["journey:cart/badge", "hook:post-launch"])
         #expect(try JourneyLock.load(worktreeRoot: rig.root).unreadable.isEmpty)
     }
 
