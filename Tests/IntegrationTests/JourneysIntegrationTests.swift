@@ -106,7 +106,7 @@ struct JourneysIntegrationTests {
                     "the failure's screenshot is not on disk: \(shot)")
 
             // A committed edit to `taps` is a change nobody approved.
-            try project.write(taps + "expect id:tapCount label~\"taps\"\n", to: "xcdev/journeys/taps.steps")
+            try project.write(taps + "# edited\n", to: "xcdev/journeys/taps.steps")
             try commit(project, "Change the journey", paths: ["xcdev/journeys/taps.steps"])
             let changed = try await idb.xcd(["journey", "run", "--no-build"], project, timeout: .seconds(1800))
             let notRun = try #require(result("taps", in: changed), "no result for taps\n\(changed.said)")
@@ -156,7 +156,7 @@ struct JourneysIntegrationTests {
         #expect(run.exitCode == 2 && run.errorCode == "usage", "\(run.said)")
         #expect(run.errorMessage == "xcd journey approve is the user's command: it runs only in their own terminal",
                 "\(run.said)")
-        #expect(run.errorNext == "ask the user to run `xcd journey approve --all` in their own terminal",
+        #expect(run.errorNext == "ask the user to run `xcd journey approve --all` in their terminal",
                 "\(run.said)")
     }
 
