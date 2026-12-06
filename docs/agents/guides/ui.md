@@ -66,6 +66,68 @@ An action on an element waits up to `--timeout` (default 2s; 10s for `wait`) for
 - **A foldable (iPhone Duo)** opens and closes with `xcd sim fold open|half|closed`, which set the hinge to 0°, 90°, and 180°; `xcd sim fold --angle <degrees>` sets any angle from 0° to 180°. `xcd sim fold` alone reports the posture, the angle, the active display, and the orientation. The hinge goes through idb's companion, like `xcd ui`, and `xcd sim fold` waits up to 5 s for the simulator to report an angle within 5° of the one asked for, and the display that angle lights; another angle is reported `unverified`, with the angle the simulator shows. 0°, 90°, and 180° verify on both runtimes; on iOS 27.2 other angles rest about 5 % of the travel short and can report `unverified`. `xcd ui rotate` on the Duo goes through idb's companion like any device. Nothing comes to the foreground. A device without a hinge is refused with `platform_unsupported`; a fold that fails is `posture_failed`, whose details say what the simulator showed.
 - Add `--json` to any command for one JSON object: the tree's elements, or an action's `element`, `x`, `y`, and `tree`.
 
+## Step files
+
+A step file holds several `xcd ui` steps, and `xcd ui steps` runs them in one go.
+
+- **A step** is one line: an `xcd ui` command without the `xcd ui`. The commands are `tap`, `long-press`, `type`, `swipe`, `button`, `rotate`, and `wait`, plus `expect`, `open`, `preset`, and `from`.
+- **Blank lines** are skipped. A line whose first non-blank character is `#` is a comment. A `#` anywhere else is text.
+- **Quotes** work as in a shell: single quotes keep everything, double quotes keep everything but `\"` and `\\`, and a backslash outside quotes makes the next character literal. Nothing is expanded: no `$`, no globs, no `~`.
+- **A step names an element, never a point or a ref.** A point (`@x,y`) taps whatever is there, and a ref (`e4`, `ref:e4`) belongs to one tree. Use `id:`, `label:`, or `label~`.
+- **Refused when the file is read:** points, refs, `swipe --from` and `--to`, the run options (`--tree`, `--json`, `--device`, `--worktree`, `--bundle`), `-h` and `--help`, and any first word that is not a step. The steps command itself takes only `--device`, `--json`, and `--worktree`.
+- **A run option's word is refused anywhere in a step line**, even as typed text, since the command would read it as the option.
+- **Every problem is listed at once**, with the file and line. The command exits with 2 and `steps_invalid`. Nothing touches the simulator until the file reads cleanly.
+
+### Checks
+
+`expect <target> [condition]` waits until the condition holds, and fails when it does not.
+
+| Condition | Holds when |
+|---|---|
+| none | The element is on screen. |
+| `gone` | No element matches. |
+| `value "text"` | The value is exactly the text: `expect <target> value "text"`. |
+| `value~"text"` | The value contains the text, in any case. |
+| `label "text"` | The label is exactly the text. |
+| `enabled`, `disabled` | The element is enabled, or not. |
+| `selected`, `unselected` | The element is selected, or not. |
+
+- `expect` takes `--role`, `--index`, `--timeout`, and `--system`.
+- The default timeout is 5s (2s for an action, 10s for `wait`). Any timeout is cut to 120s.
+- A state check needs exactly one match. Two matches fail as ambiguous, even when one is off screen.
+- A failed check is `check_failed` (exit 1), and the message says what the element held. An ambiguous target, an alert, or a lost connection keep the ui commands' own errors.
+
+### Starting state and routes
+
+- `preset <name>` names a preset from `.xcdev.yml`. It may appear once, before any step.
+- `from <path>` must be the first step line (blank and comment lines may come before it). It runs `xcdev/paths/<path>.steps` first.
+- **A path** is a file `xcdev/paths/<name>.steps`. A name uses lower case letters, digits, and `-`, with `/` between folders. A path must end with a `wait` or an `expect` that shows it arrived.
+- With `preset` or `from`, `xcd ui steps` relaunches the app first, with the preset.
+- `open <route> [name=value ...]` goes to a route from `.xcdev.yml`. It takes a route name, never a URL.
+- A route that restarts the app (one with a preset, or a launch route) may only be the first step.
+- A route that runs a project script is refused.
+
+### Running
+
+- `xcd ui steps <file>` runs the file. `-` reads the steps from stdin. It takes `--device`, `--json`, and `--worktree`.
+- It runs on iOS simulators only for now: a Mac device is refused with `platform_unsupported`.
+- It runs every step in one process, on one connection.
+- It stops at the first failure. It shows the failing line, the error, the tree, and the path of a screenshot.
+- It exits with the failing step's own code.
+- A failure is one of `unreachable`, `step_failed`, `check_failed`, or `start_failed`.
+- A run of `xcd ui steps` is never a journey pass.
+
+This file signs in and checks the welcome text:
+
+```
+# sign in
+type "me@example.com" --into id:email
+type "hunter2" --into id:password --submit
+tap "label:Sign In"
+expect id:welcome
+expect id:welcome value~"welcome back"
+```
+
 ## On a Mac
 
 The same loop drives the Mac build of the app, with the app hidden: `xcd run --device mac` starts it with no window on the desktop, and the loop below works on it there; the commands a Mac cannot do are listed in the bullets and refuse with a reason and an alternative. Nothing takes focus or moves the pointer. `xcd launch --device mac --show` starts it visible and in front, for a person who asks to watch: `--show` takes the person's keyboard focus at every launch, so never use it to get past something the hidden app cannot do. The bullets say what to do instead.

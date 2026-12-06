@@ -73,6 +73,13 @@ import Testing
         }
     }
 
+    @Test func theUIGuideDescribesStepFiles() throws {
+        let guide = try Guides.guide("ui").markdown
+        for text in ["## Step files", "`xcd ui steps`", "expect <target> value \"", "never a point or a ref"] {
+            #expect(guide.contains(text), "the ui guide doesn't say \(text)")
+        }
+    }
+
     /// What idb's companion cannot do on a simulator: type outside a US keyboard (and the way round it), press the
     /// action and camera buttons, or paste; and installing it is the user's call, with all three lines.
     @Test func uiGuideSaysWhatTheSimulatorDriverCannotDo() throws {
