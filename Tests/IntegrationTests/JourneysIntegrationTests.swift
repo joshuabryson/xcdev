@@ -150,6 +150,37 @@ struct JourneysIntegrationTests {
         }
     }
 
+    /// One journey adds a keychain item; a second, run on its own after it, finds the item on launch without adding
+    /// it, since the simulator keeps an app's keychain items when the app is removed (the note on every run report).
+    /// The first needs the app signed: unsigned, every keychain call fails with -34018.
+    @Test(.timeLimit(.minutes(30))) func keychainItemsSurviveAFreshStart() async throws {
+        try await withJourneys { project in
+            try writeJourneys(project, paths: [:], journeys: [
+                "keychain-add": """
+                preset probe
+                wait id:keychainButton
+                tap id:keychainButton
+                expect id:keychainState label "keychain: yes"
+
+                """,
+                "keychain-kept": """
+                preset probe
+                wait id:keychainState
+                expect id:keychainState label "keychain: yes"
+
+                """,
+            ])
+            try commit(project, "Add the journeys")
+            let added = try await idb.xcdOK(["journey", "run", "keychain-add"], project, timeout: .seconds(1800))
+            let kept = try await idb.xcdOK(["journey", "run", "keychain-kept", "--no-build"], project,
+                                           timeout: .seconds(1800))
+            for (name, run) in [("keychain-add", added), ("keychain-kept", kept)] {
+                let entry = try #require(result(name, in: run), "no result for \(name)\n\(run.said)")
+                #expect(entry["result"] as? String == "passed", "\(run.said)")
+            }
+        }
+    }
+
     /// With no terminal on stdin or stdout, `approve` refuses before reading anything. No simulator is needed.
     @Test(.timeLimit(.minutes(5))) func approveRefusesWithoutATerminal() async throws {
         let project = try Self.journeyProject()

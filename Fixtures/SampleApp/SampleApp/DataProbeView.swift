@@ -47,9 +47,9 @@ struct DataProbeView: View {
 }
 
 /// Reads and writes what the probe screen shows. Each keychain call prints its status to the app's output, so a
-/// failure can be told apart from an item that is not there. The project builds with `CODE_SIGNING_ALLOWED = NO`,
-/// so the app has no `application-identifier` entitlement and every keychain call fails with
-/// errSecMissingEntitlement (-34018): `keychainState` reads `keychain: no` until the app target is signed.
+/// failure can be told apart from an item that is not there. The app target is signed ad hoc (`CODE_SIGN_IDENTITY =
+/// "-"`, no team), which gives it the `application-identifier` entitlement the keychain needs; unsigned, every
+/// keychain call fails with errSecMissingEntitlement (-34018).
 enum DataProbe {
     static let countKey = "probeCount"
     static let service = "dev.xcdev.SampleApp.probe"
