@@ -17,6 +17,8 @@ struct JourneysIntegrationTests {
     /// Each `ui` line kind once, with its options: the check of `StepCommands.parse` against the real parsers.
     @Test(.timeLimit(.minutes(30))) func everyStepLineKindRuns() async throws {
         try await idb.withApp(.iphone) { project in
+            // `button home` from an app shows the Home Screen page that holds the app's icon (the last page for an
+            // app just installed), not the page with Settings, so the wait looks for the Home Screen itself.
             let file = try writeSteps("""
             tap id:gearButton --timeout 3s
             expect id:tapCount label "taps: 1"
@@ -28,7 +30,7 @@ struct JourneysIntegrationTests {
             rotate landscape-left
             rotate portrait
             button home
-            wait label:Settings --system --timeout 5s
+            wait "id:Home screen icons" --system --timeout 5s
             """, in: project)
             let run = try await idb.xcdOK(["ui", "steps", file], project)
             let steps = run.data["steps"] as? [Any] ?? []
