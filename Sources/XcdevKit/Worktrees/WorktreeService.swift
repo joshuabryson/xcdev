@@ -49,8 +49,11 @@ public struct WorktreeService: Sendable {
 
     var registry: Registry { Registry(paths: globalPaths) }
 
+    /// `worktrees.root` with `{project}` filled in: a leading `~/` is the home folder (as for `ui.media.dir`), and a
+    /// relative path is under the project root.
     public func worktreesDirectory(for ctx: WorktreeContext) -> String {
-        let template = ctx.config.worktreesRoot.replacingOccurrences(of: "{project}", with: ctx.location.projectName)
+        var template = ctx.config.worktreesRoot.replacingOccurrences(of: "{project}", with: ctx.location.projectName)
+        if template.hasPrefix("~/") { template = NSHomeDirectory() + template.dropFirst(1) }
         let absolute = template.hasPrefix("/") ? template : ctx.location.projectRoot + "/" + template
         return URL(fileURLWithPath: absolute).standardizedFileURL.path
     }

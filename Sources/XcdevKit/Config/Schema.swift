@@ -97,7 +97,7 @@ public enum ConfigSchema {
                  + "    env: { API_ENV: staging }"),
         SchemaField("worktrees", .object("Worktree settings.", [
             SchemaField("root", .string("Directory for new worktrees, relative to the project root. {project} expands "
-                                            + "to the project directory name."),
+                                            + "to the project directory name. A leading ~/ is the home folder."),
                         default: "../{project}.worktrees", example: "worktrees:\n  root: \"../{project}.worktrees\""),
         ]), example: "worktrees:\n  root: \"../{project}.worktrees\""),
         SchemaField("logs", .object("Log settings.", [

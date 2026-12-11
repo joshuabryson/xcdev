@@ -40,3 +40,14 @@ If the project has a `.swiftlint.yml` that would let SwiftLint search `.xcdev/`,
 | `sim` | `idle`: how long a booted clone may go without an xcd command before it shuts itself down (default `10m`; `off` keeps it booted). `--idle` on `run`, `test`, and `sim boot` overrides it for one command. | The user wants simulators to stay booted longer, or shut down sooner, or never. |
 
 Per-machine overrides go in `.xcdev.local.yml`, which is merged over `.xcdev.yml`.
+
+## Your own settings for every project
+
+The user's own `~/.config/xcdev/config.yml` (`$XCDEV_HOME/config.yml` when `XCDEV_HOME` is set) holds defaults for every project xcd runs in, such as a hook a tool installed once needs. xcd merges it first, then `.xcdev.yml`, then `.xcdev.local.yml`. Each later file wins, so the project always wins over the user's file.
+
+- It may hold `version` (1, optional), `xcode`, `worktrees.root`, `logs.maxFollow`, `sim.idle`, `ui.media.dir`, `ui.record.maxDuration`, and any key under `hooks`. Any other setting is a `config_invalid` error that names the file.
+- A project hook of the same name replaces the user's. To switch a user hook off in one project, set it to `""` in that project's `.xcdev.local.yml`, for example `hooks: { pre-build: "" }`.
+- On a branch with no `.xcdev.yml` of its own, xcd uses the main checkout's without the project's hooks. The user's hooks still run there, except one the project also sets, and except `post-worktree-create`, which waits, as the project's does, until the branch has its own `.xcdev.yml`.
+- Paths in it mean what they mean in `.xcdev.yml`: relative to the project root, and hooks run from the worktree. Use absolute paths, or `~/` for `worktrees.root` and `ui.media.dir`.
+- `xcd config show` lists the files merged on its `# merged:` line.
+- The file is the user's own. Never edit it: when xcd reports a problem with it, or with a hook it sets, ask the user.
