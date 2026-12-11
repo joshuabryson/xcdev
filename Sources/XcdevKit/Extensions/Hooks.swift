@@ -44,28 +44,56 @@ public struct HookRunner: Sendable {
         let environment = context.environment.merging(["XCD_HOOK": hook.rawValue]) { $1 }
         let invocation = Invocation("/bin/sh", ["-c", command], environment: environment,
                                     workingDirectory: context.worktree, timeout: timeout, outputFile: log)
+        let userFile = config.hooks.flatMap { $0.fromUserFile.contains(hook) ? $0.userFile : nil }
         let result: ProcessOutput
         do {
             result = try await runner.run(invocation)
         } catch var error as XcdError where error.code == .timeout {
             error.message = "the \(hook.rawValue) hook timed out after \(DurationText.format(timeout))"
-            error.details = ["hook: \(command)", "log: \(log)"]
-            error.next = "make hooks.\(hook.rawValue) in .xcdev.yml finish sooner, then re-run"
+            error.details = Self.origin(userFile) + ["hook: \(command)", "log: \(log)"]
+            error.next = userFile.map { Self.userNext(for: hook, userFile: $0) }
+                ?? "make hooks.\(hook.rawValue) in .xcdev.yml finish sooner, then re-run"
             throw error
         }
         guard result.succeeded else {
-            throw Self.failure(of: hook, command: command, exitCode: result.exitCode, log: log)
+            throw Self.failure(of: hook, command: command, exitCode: result.exitCode, log: log, userFile: userFile)
         }
         return log
     }
 
-    /// `hook_failed` for a hook that exited with `exitCode`, with the last lines of its log.
-    static func failure(of hook: HookName, command: String, exitCode: Int32, log: String) -> XcdError {
+    /// `hook_failed` for a hook that exited with `exitCode`, with the last lines of its log. `userFile` is the user
+    /// settings file the hook came from, or nil for a project's hook.
+    static func failure(of hook: HookName, command: String, exitCode: Int32, log: String,
+                        userFile: String? = nil) -> XcdError {
         let tail = ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "")
             .split(separator: "\n").map(String.init).suffix(20)
-        return XcdError(.hookFailed, "the \(hook.rawValue) hook failed (exit \(exitCode))",
-                        next: next(for: hook, exitCode: exitCode),
-                        details: ["hook: \(command)", "log: \(log)"] + tail)
+        let advice = userFile.flatMap { exitCode == 126 ? nil : userNext(for: hook, userFile: $0) }
+            ?? next(for: hook, exitCode: exitCode)
+        return XcdError(.hookFailed, "the \(hook.rawValue) hook failed (exit \(exitCode))", next: advice,
+                        details: origin(userFile) + ["hook: \(command)", "log: \(log)"] + tail)
+    }
+
+    static let userOrigin = "set in the user settings file: "
+    static let userNextStart = "this hook is set in the user's own settings file"
+
+    /// The detail line that says a hook came from the user settings file.
+    static func origin(_ userFile: String?) -> [String] {
+        userFile.map { [userOrigin + $0] } ?? []
+    }
+
+    /// What a failing hook from the user settings file says: an agent asks the user, or switches it off here.
+    static func userNext(for hook: HookName, userFile: String) -> String {
+        "\(userNextStart) (\(userFile)): ask the user to fix it, or switch it off "
+            + "for this project with `hooks.\(hook.rawValue): \"\"` in .xcdev.local.yml"
+    }
+
+    /// For a failure of a hook from the user settings file, its `next:` with `clause` added (a caller's own advice
+    /// in place of the project-hook text it would write); nil for a project's hook. The `chmod +x` advice (exit 126)
+    /// is kept as it is.
+    static func userAdvice(_ error: XcdError, adding clause: String) -> String? {
+        guard error.details.first?.hasPrefix(userOrigin) == true else { return nil }
+        guard let next = error.next, next.hasPrefix(userNextStart) else { return error.next }
+        return next + clause
     }
 
     /// 126 and 127 are the shell's "not executable" and "not found".

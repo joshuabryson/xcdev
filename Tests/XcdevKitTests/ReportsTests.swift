@@ -160,4 +160,13 @@ import Testing
         #   iphone: iPhone 18 Pro, iOS 27.0 (U1)
         """))
     }
+
+    @Test func configShowListsTheFilesMergedBeforeThePins() throws {
+        let config = try ConfigLoader.parse(main: "version: 1\nproject: App.xcodeproj\n")
+        let text = ConfigReport(config: config, worktree: state,
+                                sources: ["/u/config.yml", "/p/.xcdev.yml", "/p/.xcdev.local.yml"]).text
+        #expect(text.contains("\n# merged: /u/config.yml, /p/.xcdev.yml, /p/.xcdev.local.yml\n"
+                                  + "# pinned in worktree 'feat':\n"))
+        #expect(!ConfigReport(config: config, worktree: state).text.contains("# merged:"))
+    }
 }

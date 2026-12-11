@@ -154,16 +154,20 @@ public struct SimReport: Reportable {
 public struct ConfigReport: Reportable {
     public let config: XcdevConfig
     public let worktree: WorktreeState
+    /// The files `config` was merged from, in merge order (`WorktreeContext.configSources`).
+    public let sources: [String]
 
-    public init(config: XcdevConfig, worktree: WorktreeState) {
+    public init(config: XcdevConfig, worktree: WorktreeState, sources: [String] = []) {
         self.config = config
         self.worktree = worktree
+        self.sources = sources
     }
 
     public var text: String {
         let encoder = YAMLEncoder()
         encoder.options.sortKeys = true
         var lines = [((try? encoder.encode(config)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)]
+        if !sources.isEmpty { lines.append("# merged: " + sources.joined(separator: ", ")) }
         lines.append("# pinned in worktree '\(worktree.name)':")
         if let xcode = worktree.xcode {
             lines.append("#   xcode: \(xcode.version) (\(xcode.build)) \(xcode.path)")

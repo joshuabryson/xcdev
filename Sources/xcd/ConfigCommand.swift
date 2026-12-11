@@ -10,13 +10,14 @@ struct ConfigCommand: AsyncParsableCommand {
 
     struct Show: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Print the merged config (.xcdev.yml + .xcdev.local.yml) and this worktree's pinned values.")
+            abstract: "Print the merged config (your ~/.config/xcdev/config.yml + .xcdev.yml + .xcdev.local.yml) "
+                + "and this worktree's pinned values.")
         @OptionGroup var options: GlobalOptions
 
         func run() async throws {
             try await Emit.run("config show", options) { services in
                 let ctx = try await services.open(worktree: options.worktree, runsPendingHook: false)
-                return ConfigReport(config: ctx.config, worktree: ctx.state)
+                return ConfigReport(config: ctx.config, worktree: ctx.state, sources: ctx.configSources)
             }
         }
     }

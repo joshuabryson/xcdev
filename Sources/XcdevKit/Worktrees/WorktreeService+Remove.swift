@@ -85,9 +85,10 @@ extension WorktreeService {
             let log = error.details.first { $0.hasPrefix("log: ") }.map { " (" + $0 + ")" } ?? ""
             if force { return [error.message + "; removed anyway because of --force" + log] }
             if error.code == .hookFailed {
-                error.next = "fix hooks.pre-worktree-remove (its output is in the log), "
-                    + "then re-run `xcd wt remove \(entry.name)`;"
+                let rerun = "then re-run `xcd wt remove \(entry.name)`;"
                     + " `--force` removes it without the hook succeeding, discarding any uncommitted changes"
+                error.next = HookRunner.userAdvice(error, adding: ", " + rerun)
+                    ?? "fix hooks.pre-worktree-remove (its output is in the log), " + rerun
             }
             error.details.append("the worktree was kept")
             throw error

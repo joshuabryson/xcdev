@@ -168,4 +168,56 @@ import XcdevTestSupport
         #expect(error?.details.first == "hook: sleep 10")
         #expect(error?.details.last == "the app is still running (pid 4242); stop it with `xcd terminate`")
     }
+
+    /// The error of a `pre-build` hook from a config with the user settings file `/u/config.yml` holding `user`.
+    func failure(project: String = "", user: String, timeout: Duration = .seconds(1800)) async throws -> XcdError {
+        let ctx = try worktree.context(BuildServiceTests.config + project, container: "App.xcodeproj")
+        let config = try ConfigLoader.parse(main: BuildServiceTests.config + project,
+                                            user: UserSettingsFile(path: "/u/config.yml", text: user))
+        return try await #require(throws: XcdError.self) {
+            try await hooks(timeout: timeout).run(.preBuild, config: config,
+                                                  context: ContextInfo.build(ctx: ctx, device: "iphone"),
+                                                  logs: ctx.paths)
+        }
+    }
+
+    static let userNext = "this hook is set in the user's own settings file (/u/config.yml): ask the user to fix "
+        + #"it, or switch it off for this project with `hooks.pre-build: ""` in .xcdev.local.yml"#
+
+    @Test func aFailingUserHookSaysItIsTheUsersAndHowToSwitchItOff() async throws {
+        defer { worktree.remove() }
+        let error = try await failure(user: "hooks:\n  pre-build: 'exit 3'\n")
+        #expect(error.code == .hookFailed)
+        #expect(error.details.first == "set in the user settings file: /u/config.yml")
+        #expect(error.details.dropFirst().first == "hook: exit 3")
+        #expect(error.next == Self.userNext)
+    }
+
+    @Test func aUserHookThatIsNotExecutableKeepsTheChmodAdvice() async throws {
+        defer { worktree.remove() }
+        let script = worktree.root + "/slim.sh"
+        try FileManager.default.createDirectory(atPath: worktree.root, withIntermediateDirectories: true)
+        try "#!/bin/sh\nexit 0\n".write(toFile: script, atomically: true, encoding: .utf8)
+        let error = try await failure(user: "hooks:\n  pre-build: \"'\(script)'\"\n")
+        #expect(error.message == "the pre-build hook failed (exit 126)")
+        #expect(error.next == "the hook's script is not executable; run `chmod +x` on it, then re-run")
+        #expect(error.details.first == "set in the user settings file: /u/config.yml")
+    }
+
+    @Test func aUserHookThatTimesOutSaysItIsTheUsers() async throws {
+        defer { worktree.remove() }
+        let error = try await failure(user: "hooks:\n  pre-build: sleep 10\n", timeout: .milliseconds(300))
+        #expect(error.code == .timeout)
+        #expect(error.details.first == "set in the user settings file: /u/config.yml")
+        #expect(error.next == Self.userNext)
+    }
+
+    @Test func aProjectHookFailureIsWordedAsToday() async throws {
+        defer { worktree.remove() }
+        let error = try await failure(project: "\nhooks:\n  pre-build: 'exit 3'\n",
+                                      user: "hooks:\n  pre-build: ./slim.sh\n")
+        #expect(error.next
+                == "fix the hook (its output is in the log), or remove hooks.pre-build from .xcdev.yml, then re-run")
+        #expect(!error.details.contains { $0.hasPrefix("set in the user settings file") })
+    }
 }

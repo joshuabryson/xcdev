@@ -48,8 +48,8 @@ extension WorktreeService {
         guard var error = error as? XcdError else { return error }
         switch error.code {
         case .hookFailed:
-            error.next = "fix hooks.post-worktree-create (its output is in the log), "
-                + "then re-run `xcd wt create \(name)`"
+            error.next = HookRunner.userAdvice(error, adding: ", then re-run `xcd wt create \(name)`")
+                ?? "fix hooks.post-worktree-create (its output is in the log), then re-run `xcd wt create \(name)`"
         case .configInvalid:
             error.next = "fix .xcdev.yml on branch '\(name)', then re-run `xcd wt create \(name)`"
         default:

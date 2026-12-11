@@ -94,7 +94,8 @@ struct FirstUseSetup: Sendable {
                 try await hooks.run(.postWorktreeCreate, config: own,
                                     context: .worktree(state, config: own, output: hooks.output), logs: ctx.paths)
             } catch var error as XcdError where error.code == .hookFailed {
-                error.next = Self.failedNext
+                error.next = HookRunner.userAdvice(error, adding: ". The next xcd command at which the worktree has "
+                                                       + "no uncommitted changes runs it again") ?? Self.failedNext
                 throw error
             }
             state = try WorktreeStateStore.load(ctx.paths) ?? state
