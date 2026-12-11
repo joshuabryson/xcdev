@@ -5,21 +5,57 @@ public enum ConfigLoader {
     public static let fileName = ".xcdev.yml"
     public static let localFileName = ".xcdev.local.yml"
 
-    public static func parse(main: String, local: String? = nil) throws -> XcdevConfig {
-        let mainNode = try compose(main, file: fileName)
-        var node = mainNode
+    /// The merged config: the user settings file, then `.xcdev.yml`, then `.xcdev.local.yml`; each later file wins.
+    public static func parse(main: String, local: String? = nil, user: UserSettingsFile? = nil) throws -> XcdevConfig {
+        try layered(main: main, local: local, user: user, dropsProjectHooks: false).config
+    }
 
-        // Validate and merge local file separately to attribute errors correctly
+    /// `parse`, and, with `dropsProjectHooks` (a borrowed `.xcdev.yml`), without the hooks either project file sets,
+    /// nor the user's hooks of those names. `droppedHooks` says whether a project file had a `hooks:` section.
+    static func layered(main: String, local: String?, user: UserSettingsFile?,
+                        dropsProjectHooks: Bool) throws -> (config: XcdevConfig, droppedHooks: Bool) {
+        var mainNode = try compose(main, file: fileName)
+        // Validate the local file separately to attribute errors correctly
+        var localNode: Node?
         if let local {
-            let localNode = try compose(local, file: localFileName)
-            let localIssues = SchemaValidator.validate(localNode, against: ConfigSchema.v1, checkRequired: false)
+            let node = try compose(local, file: localFileName)
+            let localIssues = SchemaValidator.validate(node, against: ConfigSchema.v1, checkRequired: false)
             guard localIssues.isEmpty else { throw invalid(localIssues, file: localFileName) }
-            node = NodeMerge.merge(mainNode, localNode)
+            localNode = node
         }
+        var userNode: Node?
+        if let user {
+            let next = UserSettings.next(user.path)
+            let node = try compose(user.text, file: user.path, next: next)
+            let userIssues = UserSettings.issues(node)
+            guard userIssues.isEmpty else { throw invalid(userIssues, file: user.path, next: next) }
+            // The user file's version describes the user file; it never stands in for the project's.
+            userNode = removing(["version"], from: node)
+        }
+        let projectHooks = hookNames(in: mainNode).union(localNode.map(hookNames) ?? [])
+        let droppedHooks = dropsProjectHooks && (hasHooks(mainNode) || localNode.map(hasHooks) == true)
+        if dropsProjectHooks {
+            mainNode = removing(["hooks"], from: mainNode)
+            localNode = localNode.map { removing(["hooks"], from: $0) }
+            userNode = userNode.map { removingHooks(projectHooks, from: $0) }
+        }
+        var node = userNode.map { NodeMerge.merge($0, mainNode) } ?? mainNode
+        if let localNode { node = NodeMerge.merge(node, localNode) }
 
+        var config = try decoded(node, hasLocal: local != nil)
+        let fromUser = userNode.map(hookNames).map { $0.subtracting(projectHooks) } ?? []
+        if !fromUser.isEmpty {
+            config.hooks?.fromUserFile = fromUser
+            config.hooks?.userFile = user?.path
+        }
+        return (config, droppedHooks)
+    }
+
+    /// The merged `node`, checked against the schema, decoded, and checked for meaning.
+    private static func decoded(_ node: Node, hasLocal: Bool) throws -> XcdevConfig {
         let structural = SchemaValidator.validate(node, against: ConfigSchema.v1)
         guard structural.isEmpty else {
-            throw invalid(structural, file: local != nil ? "\(fileName) + \(localFileName)" : fileName)
+            throw invalid(structural, file: hasLocal ? "\(fileName) + \(localFileName)" : fileName)
         }
 
         let config: XcdevConfig
@@ -30,9 +66,33 @@ public enum ConfigLoader {
         }
         let semantic = semanticIssues(config)
         guard semantic.isEmpty else {
-            throw invalid(semantic, file: local != nil ? "\(fileName) + \(localFileName)" : fileName)
+            throw invalid(semantic, file: hasLocal ? "\(fileName) + \(localFileName)" : fileName)
         }
         return config
+    }
+
+    /// The hook names a config node's `hooks:` section sets.
+    private static func hookNames(in node: Node) -> Set<HookName> {
+        Set(node.mapping?["hooks"]?.mapping?.keys.compactMap { $0.string.flatMap(HookName.init(rawValue:)) } ?? [])
+    }
+
+    private static func hasHooks(_ node: Node) -> Bool {
+        node.mapping?["hooks"] != nil
+    }
+
+    /// `node` without the top-level `keys`.
+    private static func removing(_ keys: Set<String>, from node: Node) -> Node {
+        guard let mapping = node.mapping else { return node }
+        return .mapping(Node.Mapping(mapping.filter { !keys.contains($0.key.string ?? "") }.map { ($0.key, $0.value) }))
+    }
+
+    /// `node` without the `names` under `hooks:`, and without `hooks:` when nothing is left in it.
+    private static func removingHooks(_ names: Set<HookName>, from node: Node) -> Node {
+        guard let mapping = node.mapping, let hooks = mapping["hooks"]?.mapping else { return node }
+        let kept = hooks.filter { HookName(rawValue: $0.key.string ?? "").map { !names.contains($0) } ?? true }
+        guard !kept.isEmpty else { return removing(["hooks"], from: node) }
+        let keptHooks = Node.mapping(Node.Mapping(kept.map { ($0.key, $0.value) }))
+        return .mapping(Node.Mapping(mapping.map { ($0.key, $0.key.string == "hooks" ? keptHooks : $0.value) }))
     }
 
     /// What a project with no `.xcdev.yml` is told to do.
@@ -181,17 +241,18 @@ public enum ConfigLoader {
         }
     }
 
-    private static func compose(_ yaml: String, file: String) throws -> Node {
+    private static func compose(_ yaml: String, file: String, next: String? = nil) throws -> Node {
         do {
             return try Yams.compose(yaml: yaml) ?? .mapping(Node.Mapping([]))
         } catch {
-            throw XcdError(.configInvalid, "\(file) is not valid YAML", next: "fix the YAML syntax in \(file)",
+            throw XcdError(.configInvalid, "\(file) is not valid YAML", next: next ?? "fix the YAML syntax in \(file)",
                            details: ["\(error)"])
         }
     }
 
-    private static func invalid(_ issues: [ConfigIssue], file: String = ConfigLoader.fileName) -> XcdError {
-        let nextMsg = "fix \(file), then run `xcd config show`"
+    private static func invalid(_ issues: [ConfigIssue], file: String = ConfigLoader.fileName,
+                                next: String? = nil) -> XcdError {
+        let nextMsg = next ?? "fix \(file), then run `xcd config show`"
         return XcdError(.configInvalid, "\(file) is invalid (\(issues.count) problem\(issues.count == 1 ? "" : "s"))",
                  next: nextMsg, details: issues.map(\.line))
     }

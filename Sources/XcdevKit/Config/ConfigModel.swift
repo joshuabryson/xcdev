@@ -144,6 +144,10 @@ public struct HookCommands: Codable, Sendable, Equatable {
     public var preBuild: String?
     public var postLaunch: String?
     public var preWorktreeRemove: String?
+    /// The hooks whose command came from the user settings file (no project file set them). Not read from YAML.
+    public var fromUserFile: Set<HookName> = []
+    /// The user settings file's path, when `fromUserFile` is not empty. Not read from YAML.
+    public var userFile: String?
 
     enum CodingKeys: String, CodingKey {
         case postWorktreeCreate = "post-worktree-create"
