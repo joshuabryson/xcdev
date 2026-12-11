@@ -81,10 +81,12 @@ public struct HookRunner: Sendable {
         userFile.map { [userOrigin + $0] } ?? []
     }
 
-    /// What a failing hook from the user settings file says: an agent asks the user, or switches it off here.
+    /// What a failing hook from the user settings file says: an agent asks the user, or switches it off here. xcd
+    /// reads the worktree's own `.xcdev.local.yml` in place of the main checkout's, never both, so it says so.
     static func userNext(for hook: HookName, userFile: String) -> String {
         "\(userNextStart) (\(userFile)): ask the user to fix it, or switch it off "
-            + "for this project with `hooks.\(hook.rawValue): \"\"` in .xcdev.local.yml"
+            + "for this project with `hooks.\(hook.rawValue): \"\"` in .xcdev.local.yml; a worktree's own "
+            + ".xcdev.local.yml replaces the main checkout's, so copy in any of that file's lines to keep"
     }
 
     /// For a failure of a hook from the user settings file, its `next:` with `clause` added (a caller's own advice

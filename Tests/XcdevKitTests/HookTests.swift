@@ -182,7 +182,8 @@ import XcdevTestSupport
     }
 
     static let userNext = "this hook is set in the user's own settings file (/u/config.yml): ask the user to fix "
-        + #"it, or switch it off for this project with `hooks.pre-build: ""` in .xcdev.local.yml"#
+        + #"it, or switch it off for this project with `hooks.pre-build: ""` in .xcdev.local.yml; a worktree's own "#
+        + ".xcdev.local.yml replaces the main checkout's, so copy in any of that file's lines to keep"
 
     @Test func aFailingUserHookSaysItIsTheUsersAndHowToSwitchItOff() async throws {
         defer { worktree.remove() }
