@@ -12,10 +12,10 @@ import XcdevTestSupport
     @Test func openingAWorktreeMergesTheUserFileAndListsTheFiles() async throws {
         let project = try TempProject.make(config: BorrowedConfigTests.config)
         defer { project.remove() }
-        try project.write("hooks:\n  post-launch: ./note.sh\n", to: "config.yml", in: project.home)
+        try project.write("hooks:\n  pre-worktree-remove: ./bye.sh\n", to: "config.yml", in: project.home)
         try project.write("xcode: beta\n", to: ".xcdev.local.yml")
         let ctx = try await service(project).open(from: project.root)
-        #expect(ctx.config.hooks?.postLaunch == "./note.sh")
+        #expect(ctx.config.hooks?.preWorktreeRemove == "./bye.sh")
         #expect(ctx.config.xcode == "beta")
         #expect(ctx.configSources == [
             project.home + "/config.yml", project.root + "/.xcdev.yml", project.root + "/.xcdev.local.yml",
@@ -60,13 +60,13 @@ import XcdevTestSupport
     @Test func aBranchWithoutConfigRunsOnlyTheUserHooksTheProjectDoesNotSet() async throws {
         let project = try TempProject.make(config: BorrowedConfigTests.config)
         defer { project.remove() }
-        try project.write("hooks: { pre-build: ./slim.sh, post-launch: ./note.sh }\n", to: "config.yml",
+        try project.write("hooks: { pre-build: ./slim.sh, pre-worktree-remove: ./bye.sh }\n", to: "config.yml",
                           in: project.home)
         let path = try BorrowedConfigTests.worktreeWithoutConfig(project)
         let svc = service(project)
         let ctx = try await svc.open(from: path)
         #expect(ctx.config.hooks?.preBuild == nil)
-        #expect(ctx.config.hooks?.postLaunch == "./note.sh")
+        #expect(ctx.config.hooks?.preWorktreeRemove == "./bye.sh")
         #expect(ctx.configSources == [project.home + "/config.yml", project.root + "/.xcdev.yml"])
         #expect(svc.notes.all.first?.hasSuffix("its hooks don't run here until this branch has its own") == true)
     }

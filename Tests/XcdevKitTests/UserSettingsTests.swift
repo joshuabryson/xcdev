@@ -23,12 +23,13 @@ import Testing
     @Test func theProjectWinsAndTheLocalFileWinsOverBoth() throws {
         let config = try ConfigLoader.parse(
             main: Self.project + "sim: { idle: 5m }\nhooks: { pre-build: ./gen.sh }\n", local: "xcode: beta\n",
-            user: user("xcode: latest\nsim: { idle: 30m }\nhooks: { pre-build: ./slim.sh, post-launch: ./note.sh }\n"))
+            user: user("xcode: latest\nsim: { idle: 30m }\n"
+                           + "hooks: { pre-build: ./slim.sh, pre-worktree-remove: ./bye.sh }\n"))
         #expect(config.sim?.idle == "5m")
         #expect(config.xcode == "beta")
         #expect(config.hooks?.preBuild == "./gen.sh")
-        #expect(config.hooks?.postLaunch == "./note.sh")
-        #expect(config.hooks?.fromUserFile == [.postLaunch])
+        #expect(config.hooks?.preWorktreeRemove == "./bye.sh")
+        #expect(config.hooks?.fromUserFile == [.preWorktreeRemove])
     }
 
     // Review Focus 4
@@ -39,10 +40,52 @@ import Testing
         #expect(config.hooks?.fromUserFile == [])
     }
 
-    // Review Focus 2
-    @Test(arguments: ["", "# notes only\n"])
-    func anEmptyOrCommentOnlyUserFileChangesNothing(text: String) throws {
+    // Review Focus 2, and a file holding only its version, which is removed before the merge
+    @Test(arguments: ["", "# notes only\n", "version: 1\n"])
+    func aUserFileWithNoSettingsChangesNothing(text: String) throws {
         #expect(try ConfigLoader.parse(main: Self.project, user: user(text)) == ConfigLoader.parse(main: Self.project))
+    }
+
+    @Test func theUserFilesVersionNeverStandsInForTheProjects() throws {
+        let error = try #require(throws: XcdError.self) {
+            try ConfigLoader.parse(main: "project: App.xcodeproj\n", user: user("version: 1\n"))
+        }
+        #expect(error.code == .configInvalid)
+        #expect(error.message.hasPrefix(".xcdev.yml "))
+        #expect(error.details.contains { $0.hasPrefix("version") })
+    }
+
+    static let postLaunchRefusal = "hooks.post-launch: can't be set in the user settings file; journeys fingerprint "
+        + "it from the project's .xcdev.yml, so set it there"
+
+    // Every fresh start runs post-launch, and the journeys lock reads it from .xcdev.yml alone.
+    @Test(arguments: [
+        "hooks: { post-launch: ./note.sh }\n", "hooks: { post-launch: \"\" }\n", "hooks:\n  post-launch:\n",
+        "hooks:\n  \"post-launch\": ./note.sh\n", "hooks: { pre-build: ./slim.sh, post-launch: ./note.sh }\n",
+    ])
+    func aUserPostLaunchHookIsRefusedInAnyForm(text: String) throws {
+        let error = try #require(throws: XcdError.self) {
+            try ConfigLoader.parse(main: Self.project, user: user(text))
+        }
+        #expect(error.code == .configInvalid)
+        #expect(error.message == Self.path + " is invalid (1 problem)")
+        #expect(error.details == [Self.postLaunchRefusal])
+        #expect(error.next == Self.next)
+    }
+
+    @Test func aUserPostLaunchHookIsRefusedWhenTheProjectSetsItToo() throws {
+        let error = try #require(throws: XcdError.self) {
+            try ConfigLoader.parse(main: Self.project + "hooks: { post-launch: ./mine.sh }\n",
+                                   user: user("hooks: { post-launch: ./note.sh }\n"))
+        }
+        #expect(error.details == [Self.postLaunchRefusal])
+    }
+
+    // A hook added to xcd later fails here until someone decides whether the user file may set it.
+    @Test(arguments: HookName.allCases.filter { $0 != .postLaunch })
+    func theUserFileMaySetEveryOtherHook(hook: HookName) throws {
+        let config = try ConfigLoader.parse(main: Self.project, user: user("hooks: { \(hook.rawValue): ./tool.sh }\n"))
+        #expect(config.hooks?.fromUserFile == [hook])
     }
 
     @Test func aProjectSettingInTheUserFileIsRefusedNamingTheFile() throws {
@@ -85,12 +128,14 @@ import Testing
     // Review Focus 5
     @Test func aBorrowedConfigDropsTheProjectsHooksAndTheUserHooksTheProjectSets() throws {
         let result = try ConfigLoader.layered(
-            main: Self.project + "hooks: { pre-build: ./gen.sh }\n", local: "hooks: { post-launch: ./mine.sh }\n",
-            user: user("hooks: { pre-build: ./slim.sh, post-launch: ./note.sh, pre-worktree-remove: ./bye.sh }\n"),
+            main: Self.project + "hooks: { pre-build: ./gen.sh }\n",
+            local: "hooks: { post-worktree-create: ./mine.sh }\n",
+            user: user("hooks: { pre-build: ./slim.sh, post-worktree-create: ./setup.sh, "
+                           + "pre-worktree-remove: ./bye.sh }\n"),
             dropsProjectHooks: true)
         #expect(result.droppedHooks)
         #expect(result.config.hooks?.preBuild == nil)
-        #expect(result.config.hooks?.postLaunch == nil)
+        #expect(result.config.hooks?.postWorktreeCreate == nil)
         #expect(result.config.hooks?.preWorktreeRemove == "./bye.sh")
         #expect(result.config.hooks?.fromUserFile == [.preWorktreeRemove])
     }

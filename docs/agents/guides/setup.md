@@ -45,9 +45,9 @@ Per-machine overrides go in `.xcdev.local.yml`, which is merged over `.xcdev.yml
 
 The user's own `~/.config/xcdev/config.yml` (`$XCDEV_HOME/config.yml` when `XCDEV_HOME` is set) holds defaults for every project xcd runs in, such as a hook a tool installed once needs. xcd merges it first, then `.xcdev.yml`, then `.xcdev.local.yml`. Each later file wins, so the project always wins over the user's file.
 
-- It may hold `version` (1, optional), `xcode`, `worktrees.root`, `logs.maxFollow`, `sim.idle`, `ui.media.dir`, `ui.record.maxDuration`, and any key under `hooks`. Any other setting is a `config_invalid` error that names the file.
+- It may hold `version` (1, optional), `xcode`, `worktrees.root`, `logs.maxFollow`, `sim.idle`, `ui.media.dir`, `ui.record.maxDuration`, and the hooks `post-worktree-create`, `pre-build`, and `pre-worktree-remove`. Any other setting is a `config_invalid` error that names the file. `hooks.post-launch` is refused even when empty: journeys fingerprint it from the project's `.xcdev.yml`, so it goes there.
 - A project hook of the same name replaces the user's. To switch a user hook off in one project, set it to `""` in that project's `.xcdev.local.yml`, for example `hooks: { pre-build: "" }`.
-- On a branch with no `.xcdev.yml` of its own, xcd uses the main checkout's without the project's hooks. The user's hooks still run there, except one the project also sets, and except `post-worktree-create`, which waits, as the project's does, until the branch has its own `.xcdev.yml`.
+- On a branch with no `.xcdev.yml` of its own, xcd uses the main checkout's without the project's hooks. The user's hooks still run there, except one the project also sets, and except `post-worktree-create`, which follows the project's: in a checkout xcd first meets on such a branch, it waits until the branch has its own `.xcdev.yml`; `xcd wt create` of such a branch runs neither the project's nor the user's.
 - Paths in it mean what they mean in `.xcdev.yml`: relative to the project root, and hooks run from the worktree. Use absolute paths, or `~/` for `worktrees.root` and `ui.media.dir`.
 - `xcd config show` lists the files merged on its `# merged:` line.
 - The file is the user's own. Never edit it: when xcd reports a problem with it, or with a hook it sets, ask the user.

@@ -14,10 +14,19 @@ public struct UserSettingsFile: Sendable, Equatable {
 
 /// What the user settings file may hold, and its checks. A project's own setting always wins over it.
 enum UserSettings {
-    /// The settings the user file may hold, as dotted paths. `hooks` stands for every key under it.
+    /// The settings the user file may hold, as dotted paths. Each hook is named, so a hook added later is refused
+    /// here until someone decides; one that every fresh start runs needs the refusal `post-launch` has.
     static let allowedKeys = [
         "version", "xcode", "worktrees.root", "logs.maxFollow", "sim.idle", "ui.media.dir", "ui.record.maxDuration",
-        "hooks",
+        "hooks.post-worktree-create", "hooks.pre-build", "hooks.pre-worktree-remove",
+    ]
+
+    /// Why a setting is refused, where the usual "set it in the project's .xcdev.yml" doesn't say enough. Journeys
+    /// fingerprint `post-launch` from `.xcdev.yml` alone, and every fresh start runs it: a user hook would leave every
+    /// journey `overridden`.
+    static let refusals = [
+        "hooks.post-launch": "can't be set in the user settings file; journeys fingerprint it from the project's "
+            + "\(ConfigLoader.fileName), so set it there",
     ]
 
     /// The user file at `path`: nil for no path or no file there. A file that can't be read as UTF-8 text (a folder
@@ -60,7 +69,8 @@ enum UserSettings {
             let keyPath = path.isEmpty ? key : path + "." + key
             if allowedKeys.contains(keyPath) { return [] }
             guard allowedKeys.contains(where: { $0.hasPrefix(keyPath + ".") }) else {
-                let message = "can't be set in the user settings file; set it in the project's \(ConfigLoader.fileName)"
+                let message = refusals[keyPath]
+                    ?? "can't be set in the user settings file; set it in the project's \(ConfigLoader.fileName)"
                 return [ConfigIssue(path: keyPath, message: message)]
             }
             guard case .object(_, let inner) = field.node, let section = value.mapping else { return [] }
