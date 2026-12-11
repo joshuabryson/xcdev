@@ -2,13 +2,22 @@ import Foundation
 
 public struct GlobalPaths: Sendable, Equatable {
     public let base: String
+    /// The user's own settings file, merged under every project's `.xcdev.yml`. Only `live` without `XCDEV_HOME`
+    /// names the real `~/.config/xcdev/config.yml`; any other base keeps it at `<base>/config.yml`, so no test
+    /// reads it.
+    public let userSettingsFile: String
 
-    public init(base: String) { self.base = base }
+    public init(base: String, userSettingsFile: String? = nil) {
+        self.base = base
+        self.userSettingsFile = userSettingsFile ?? base + "/config.yml"
+    }
 
-    /// `XCDEV_HOME` overrides the default `~/Library/Application Support/xcdev` (used by tests).
+    /// `XCDEV_HOME` overrides the default `~/Library/Application Support/xcdev` and `~/.config/xcdev/config.yml`
+    /// (used by tests).
     public static func live(environment: [String: String] = ProcessInfo.processInfo.environment) -> GlobalPaths {
         if let custom = environment["XCDEV_HOME"], !custom.isEmpty { return GlobalPaths(base: custom) }
-        return GlobalPaths(base: NSHomeDirectory() + "/Library/Application Support/xcdev")
+        return GlobalPaths(base: NSHomeDirectory() + "/Library/Application Support/xcdev",
+                           userSettingsFile: NSHomeDirectory() + "/.config/xcdev/config.yml")
     }
 
     public var registryFile: String { base + "/registry.json" }

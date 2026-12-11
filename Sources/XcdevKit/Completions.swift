@@ -89,6 +89,7 @@ public struct Completions: Sendable {
 
     private func config() async -> XcdevConfig? {
         guard let location = await location() else { return nil }
-        return try? ConfigLoader.checkout(worktreeRoot: location.worktreeRoot, projectRoot: location.projectRoot).config
+        return try? ConfigLoader.checkout(worktreeRoot: location.worktreeRoot, projectRoot: location.projectRoot,
+                                          userFile: globalPaths.userSettingsFile).config
     }
 }

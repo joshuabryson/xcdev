@@ -137,7 +137,7 @@ import XcdevTestSupport
         #expect(try String(contentsOfFile: project.root + "/.gitignore", encoding: .utf8)
                 == "build/\n.xcdev\n# xcdev: per-worktree build state and per-machine overrides\n"
                     + ".xcdev.local.yml\n.xcdev-media/\n")
-        let config = try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root)
+        let config = try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root, userFile: nil)
         #expect(config.project == "SampleApp.xcodeproj" && config.defaultDevice == "iphone")
         #expect(config.allDevices.keys.sorted() == ["iphone"])
         #expect(report.text.hasSuffix("next: run `xcd config show` to check the result, then `xcd doctor`"))
@@ -162,7 +162,8 @@ import XcdevTestSupport
         let forced = try await service.write(answers: ["devices.default": "iPhone 17 Pro"], force: true,
                                              from: project.root)
         #expect(forced.status == .written)
-        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root).allDevices["iphone"]?.type
+        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root,
+                                      userFile: nil).allDevices["iphone"]?.type
                 == "iPhone 17 Pro")
     }
 
@@ -172,7 +173,7 @@ import XcdevTestSupport
         let plan = try await service.plan(from: project.root)
         #expect(plan.decisions.first?.key == "project")
         _ = try await service.write(answers: ["project": "SampleApp.xcodeproj"], force: false, from: project.root)
-        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root).project
+        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root, userFile: nil).project
                 == "SampleApp.xcodeproj")
         let error = await #expect(throws: XcdError.self) {
             try await service.write(answers: ["project": "Nope.xcodeproj"], force: true, from: project.root)

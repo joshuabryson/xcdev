@@ -130,13 +130,14 @@ import Testing
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(atPath: dir) }
 
-        let missing = #expect(throws: XcdError.self) { try ConfigLoader.load(worktreeRoot: dir, projectRoot: dir) }
+        let missing = #expect(throws: XcdError.self) { try ConfigLoader.load(worktreeRoot: dir, projectRoot: dir,
+                                                                             userFile: nil) }
         #expect(missing?.code == .configMissing)
         #expect(missing?.next == "this project isn't set up for xcd yet: follow `xcd guide setup`, which asks the user")
 
         try "version: 1\nproject: A.xcodeproj\n".write(toFile: dir + "/.xcdev.yml", atomically: true, encoding: .utf8)
         try "xcode: beta\n".write(toFile: dir + "/.xcdev.local.yml", atomically: true, encoding: .utf8)
-        #expect(try ConfigLoader.load(worktreeRoot: dir, projectRoot: dir).xcode == "beta")
+        #expect(try ConfigLoader.load(worktreeRoot: dir, projectRoot: dir, userFile: nil).xcode == "beta")
     }
 
     @Test func versionTypeError() {

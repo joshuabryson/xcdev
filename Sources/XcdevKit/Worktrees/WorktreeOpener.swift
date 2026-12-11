@@ -20,7 +20,8 @@ struct WorktreeOpener: Sendable {
             }
             location = ProjectLocation(projectRoot: location.projectRoot, worktreeRoot: root)
         }
-        let loaded = try ConfigLoader.checkout(worktreeRoot: location.worktreeRoot, projectRoot: location.projectRoot)
+        let loaded = try ConfigLoader.checkout(worktreeRoot: location.worktreeRoot, projectRoot: location.projectRoot,
+                                               userFile: service.globalPaths.userSettingsFile)
         if let note = loaded.note { service.notes.add(note) }
         let state = if let saved = try WorktreeStateStore.load(WorktreePaths(root: location.worktreeRoot)) {
             saved
@@ -29,6 +30,7 @@ struct WorktreeOpener: Sendable {
         }
         var ctx = WorktreeContext(location: location, config: loaded.config, state: state,
                                   borrowedConfig: loaded.borrowedFrom)
+        ctx.configSources = loaded.sources
         if runsPendingHook { ctx.state = try await FirstUseSetup(service: service).runPendingHook(ctx) }
         return ctx
     }

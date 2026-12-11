@@ -46,7 +46,8 @@ public struct ExternalCommands: Sendable {
         do {
             let location = try await WorktreeLocator(runner: services.runner).locate(from: services.currentDirectory)
             return try ConfigLoader.checkout(worktreeRoot: location.worktreeRoot,
-                                             projectRoot: location.projectRoot).config
+                                             projectRoot: location.projectRoot,
+                                             userFile: services.globalPaths.userSettingsFile).config
         } catch let error as XcdError where error.code == .notInProject || error.code == .configMissing {
             return nil
         }

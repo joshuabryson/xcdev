@@ -67,13 +67,15 @@ extension WorktreeService {
         }
     }
 
-    /// Runs the doomed worktree's own `pre-worktree-remove` from inside it. A failure (or an invalid config) keeps
-    /// the worktree, unless `force`, which returns it as a warning instead.
+    /// Runs the doomed worktree's own `pre-worktree-remove` from inside it: from its own config, or, when its branch
+    /// has none, from the borrowed one, which keeps only the user's hooks (nothing waits for this hook, unlike
+    /// `post-worktree-create`). A failure (or an invalid config) keeps the worktree, unless `force`, which returns it
+    /// as a warning instead.
     private func runPreRemoveHook(_ entry: RegistryEntry, force: Bool,
                                   in ctx: WorktreeContext) async throws -> [String] {
         guard let hooks, let state = try? WorktreeStateStore.load(WorktreePaths(root: entry.path)) else { return [] }
         do {
-            guard let config = try hookConfig(worktree: entry.path, projectRoot: ctx.location.projectRoot) else {
+            guard let config = try removeHookConfig(worktree: entry.path, projectRoot: ctx.location.projectRoot) else {
                 return []
             }
             try await hooks.run(.preWorktreeRemove, config: config,

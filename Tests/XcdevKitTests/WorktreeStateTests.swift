@@ -20,6 +20,12 @@ import Testing
         #expect(GlobalPaths.live(environment: [:]).base.hasSuffix("/Library/Application Support/xcdev"))
     }
 
+    @Test func theUserSettingsFileFollowsXcdevHome() {
+        #expect(GlobalPaths(base: "/tmp/h").userSettingsFile == "/tmp/h/config.yml")
+        #expect(GlobalPaths.live(environment: ["XCDEV_HOME": "/tmp/h"]).userSettingsFile == "/tmp/h/config.yml")
+        #expect(GlobalPaths.live(environment: [:]).userSettingsFile == NSHomeDirectory() + "/.config/xcdev/config.yml")
+    }
+
     @Test func worktreePathsLayout() {
         let paths = WorktreePaths(root: "/w")
         #expect(paths.stateFile == "/w/.xcdev/worktree.json")

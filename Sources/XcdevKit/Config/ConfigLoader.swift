@@ -101,14 +101,32 @@ public enum ConfigLoader {
     /// Reads `.xcdev.yml` from the worktree checkout (it is versioned with the branch) and
     /// `.xcdev.local.yml` from the worktree, falling back to the main checkout. `checkout(worktreeRoot:projectRoot:)`
     /// also borrows the main checkout's `.xcdev.yml` when the checkout's branch has none.
-    public static func load(worktreeRoot: String, projectRoot: String) throws -> XcdevConfig {
-        guard let main = try? String(contentsOfFile: worktreeRoot + "/" + fileName, encoding: .utf8) else {
+    /// `userFile` is the user settings file's path (`GlobalPaths.userSettingsFile`), merged under both.
+    public static func load(worktreeRoot: String, projectRoot: String, userFile: String?) throws -> XcdevConfig {
+        try loaded(worktreeRoot: worktreeRoot, projectRoot: projectRoot, userFile: userFile).config
+    }
+
+    /// `load`, with the files merged, in merge order.
+    static func loaded(worktreeRoot: String, projectRoot: String,
+                       userFile: String?) throws -> (config: XcdevConfig, sources: [String]) {
+        let mainPath = worktreeRoot + "/" + fileName
+        guard let main = try? String(contentsOfFile: mainPath, encoding: .utf8) else {
             throw XcdError(.configMissing, "no \(fileName) in \(worktreeRoot)", next: setUp)
         }
-        let local = [worktreeRoot, projectRoot].lazy
-            .compactMap { try? String(contentsOfFile: $0 + "/" + localFileName, encoding: .utf8) }
+        let local = localFile(worktreeRoot: worktreeRoot, projectRoot: projectRoot)
+        let user = try UserSettings.read(userFile)
+        let config = try layered(main: main, local: local?.text, user: user, dropsProjectHooks: false).config
+        return (config, [user?.path, mainPath, local?.path].compactMap { $0 })
+    }
+
+    /// The `.xcdev.local.yml` in the worktree, else in the main checkout.
+    static func localFile(worktreeRoot: String, projectRoot: String) -> (path: String, text: String)? {
+        [worktreeRoot, projectRoot].lazy
+            .compactMap { root in
+                let path = root + "/" + localFileName
+                return (try? String(contentsOfFile: path, encoding: .utf8)).map { (path, $0) }
+            }
             .first
-        return try parse(main: main, local: local)
     }
 
     static func semanticIssues(_ config: XcdevConfig) -> [ConfigIssue] {

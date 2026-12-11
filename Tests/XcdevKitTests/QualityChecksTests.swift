@@ -58,7 +58,7 @@ import XcdevTestSupport
         #expect(fixed.text.contains("fixed    quality-setup  \(Self.problem)  (\(Self.done))"))
         #expect(String(decoding: try JSONEncoder().encode(fixed.problems), as: UTF8.self).contains(Self.done))
         #expect(try config(project) == Self.base + "lint:\n  tool: swiftlint\n")
-        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root).lintSetup
+        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root, userFile: nil).lintSetup
                 == .swiftlint(path: nil, args: []))
         let after = await doctor(project).run(fix: false, checks: [QualitySetupCheck()], from: project.root)
         #expect(after.problems.isEmpty && after.text.contains("ok       quality-setup"))

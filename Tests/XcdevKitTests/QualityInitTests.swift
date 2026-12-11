@@ -65,12 +65,13 @@ extension InitServiceTests {
         let none = try await service.write(answers: [:], force: false, from: project.root)
         #expect(try String(contentsOfFile: project.root + "/.xcdev.yml", encoding: .utf8)
                     .contains("\nlint:\n  tool: none\n"))
-        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root).lintSetup == .off)
+        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root,
+                                      userFile: nil).lintSetup == .off)
         #expect(none.summary.contains("lint: none"))
 
         try project.write("included:\n  - App\n", to: ".swiftlint.yml")
         let found = try await service.write(answers: [:], force: true, from: project.root)
-        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root).lintSetup
+        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root, userFile: nil).lintSetup
                 == .swiftlint(path: nil, args: []))
         #expect(found.summary.contains("lint: swiftlint"))
         #expect(found.text.contains("\nlint: swiftlint\n"))
@@ -81,7 +82,7 @@ extension InitServiceTests {
         defer { project.remove() }
         _ = try await service.write(answers: ["lint.tool": "SwiftLint", "devices.watch": "none"], force: false,
                                     from: project.root)
-        let config = try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root)
+        let config = try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root, userFile: nil)
         #expect(config.lintSetup == .swiftlint(path: nil, args: []) && config.allDevices["watch"] == nil)
 
         let error = await #expect(throws: XcdError.self) {
@@ -89,7 +90,7 @@ extension InitServiceTests {
         }
         #expect(error?.code == .configInvalid && error?.message == "'swiftformat' is not an option for lint.tool")
         #expect(error?.next == "use one of: none, swiftlint")
-        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root)
+        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root, userFile: nil)
                 == config)       // nothing was written
     }
 

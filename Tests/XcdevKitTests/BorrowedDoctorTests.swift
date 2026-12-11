@@ -38,6 +38,6 @@ import XcdevTestSupport
         _ = try await BorrowedConfigTests().service(project).open(from: path)
         let registry = try Registry(paths: GlobalPaths(base: project.home)).entries()
         let entry = try #require(registry.first { $0.path.hasSuffix("/elsewhere/old") })
-        #expect(RecordingsCheck().limit(entry) == .seconds(1800))
+        #expect(RecordingsCheck().limit(entry, userFile: nil) == .seconds(1800))
     }
 }

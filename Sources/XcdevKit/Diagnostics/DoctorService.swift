@@ -317,7 +317,8 @@ public struct DoctorService: Sendable {
         let paths = WorktreePaths(root: location.worktreeRoot)
         do {
             let loaded = try ConfigLoader.checkout(worktreeRoot: location.worktreeRoot,
-                                                   projectRoot: location.projectRoot)
+                                                   projectRoot: location.projectRoot,
+                                                   userFile: globalPaths.userSettingsFile)
             if let note = loaded.note { Notes.current?.add(note) }
             return DoctorProject(location: location, config: loaded.config, configError: nil,
                                  state: try? WorktreeStateStore.load(paths), borrowedConfig: loaded.borrowedFrom)
@@ -345,7 +346,8 @@ public struct DoctorService: Sendable {
         }
         let projectRoots = Set(env.registry.map(\.projectRoot)).sorted()
         let mediaRoots = projectRoots.compactMap { root -> String? in
-            let config = try? ConfigLoader.load(worktreeRoot: root, projectRoot: root)
+            let config = try? ConfigLoader.load(worktreeRoot: root, projectRoot: root,
+                                                userFile: env.globalPaths.userSettingsFile)
             let template = config?.mediaDirTemplate ?? XcdevConfig.defaultMediaDir
             return MediaFolder.root(template: template, projectRoot: root)
         }

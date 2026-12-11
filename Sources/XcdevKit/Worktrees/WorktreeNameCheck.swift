@@ -33,11 +33,26 @@ extension WorktreeService {
                         next: "pick another name for the new worktree; ask the user before working in \(existing.path)")
     }
 
-    /// The checkout's own config, which its hooks (and their scripts) come from, or nil when it has no
-    /// .xcdev.yml. Never the caller's config: the hook's script may not exist on this checkout's branch.
+    /// The checkout's own config, which its hooks (and their scripts) come from, with the user settings file under it,
+    /// or nil when it has no .xcdev.yml. Never the caller's config: the hook's script may not exist on this checkout's
+    /// branch. Nil also leaves the user's worktree hooks waiting with the project's (`FirstUseSetup` runs a pending
+    /// `post-worktree-create` once the branch has its own .xcdev.yml).
     func hookConfig(worktree: String, projectRoot: String) throws -> XcdevConfig? {
         do {
-            return try ConfigLoader.load(worktreeRoot: worktree, projectRoot: projectRoot)
+            return try ConfigLoader.load(worktreeRoot: worktree, projectRoot: projectRoot,
+                                         userFile: globalPaths.userSettingsFile)
+        } catch let error as XcdError where error.code == .configMissing {
+            return nil
+        }
+    }
+
+    /// The config `pre-worktree-remove` runs from: the checkout's own, or, when its branch has none, the main
+    /// checkout's without the project's hooks (their scripts may not be on this branch), which keeps the user's.
+    /// Nil with no .xcdev.yml anywhere.
+    func removeHookConfig(worktree: String, projectRoot: String) throws -> XcdevConfig? {
+        do {
+            return try ConfigLoader.checkout(worktreeRoot: worktree, projectRoot: projectRoot,
+                                             userFile: globalPaths.userSettingsFile).config
         } catch let error as XcdError where error.code == .configMissing {
             return nil
         }

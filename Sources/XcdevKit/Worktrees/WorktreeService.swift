@@ -12,6 +12,8 @@ public struct WorktreeContext: Sendable {
     public var idleOverride: Int?
     /// Whether this command has checked the pinned Xcode against `xcode:` (`DeviceProvisioner.ensureXcode`).
     public var xcodePinChecked = false
+    /// The files `config` was merged from, in merge order (`CheckoutConfig.sources`). Set by `WorktreeOpener`.
+    public var configSources: [String] = []
 
     public init(location: ProjectLocation, config: XcdevConfig, state: WorktreeState,
                 xcodeOverride: XcodeInstall? = nil, borrowedConfig: String? = nil) {

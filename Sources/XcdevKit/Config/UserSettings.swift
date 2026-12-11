@@ -20,6 +20,16 @@ enum UserSettings {
         "hooks",
     ]
 
+    /// The user file at `path`: nil for no path or no file there. A file that can't be read as UTF-8 text (a folder
+    /// included) is `config_invalid`, never skipped: the user meant something by it.
+    static func read(_ path: String?) throws -> UserSettingsFile? {
+        guard let path, Disk.exists(path) else { return nil }
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else {
+            throw XcdError(.configInvalid, "\(path) could not be read as UTF-8 text", next: next(path))
+        }
+        return UserSettingsFile(path: path, text: text)
+    }
+
     /// What an agent is told about any problem with the user file at `path`.
     static func next(_ path: String) -> String {
         "\(path) is the user's own settings file: ask the user to fix it, then run `xcd config show`"

@@ -84,7 +84,8 @@ public struct BootedSimulatorsCheck: DoctorCheck {
         let leases = DeviceLeases(globalPaths: env.globalPaths)
         guard leases.load(udid) == nil else { return }
         let entry = recorder.entry
-        let config = try? ConfigLoader.checkout(worktreeRoot: entry.path, projectRoot: entry.projectRoot).config
+        let config = try? ConfigLoader.checkout(worktreeRoot: entry.path, projectRoot: entry.projectRoot,
+                                                userFile: env.globalPaths.userSettingsFile).config
         let bootedAt = await BootedSimulator.bootTimes([udid], env)[udid] ?? env.now
         try leases.save(DeviceLease(udid: udid, device: recorder.device, worktree: entry.name, worktreeRoot: entry.path,
                                     project: entry.project, developerDir: xcode?.developerDir, bootedAt: bootedAt,

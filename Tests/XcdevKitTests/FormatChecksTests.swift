@@ -32,7 +32,7 @@ import XcdevTestSupport
         #expect(fixed.problems.map(\.fixed) == [true] && fixed.failure == nil)
         #expect(fixed.text.contains("fixed    quality-setup  \(Self.problem)  (\(Self.done))"))
         #expect(try quality.config(project) == Self.base + "format:\n  tool: swiftformat\n")
-        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root).formatSetup
+        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root, userFile: nil).formatSetup
                 == .tool(.swiftFormat, path: nil, args: []))
         let again = await quality.doctor(project).run(fix: false, checks: [QualitySetupCheck()], from: project.root)
         #expect(again.problems.isEmpty)

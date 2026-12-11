@@ -94,18 +94,20 @@ extension InitServiceTests {
         let none = try await service.write(answers: [:], force: false, from: project.root)
         #expect(try String(contentsOfFile: project.root + "/.xcdev.yml", encoding: .utf8)
             .hasSuffix("\nlint:\n  tool: none\nformat:\n  tool: none\n"))
-        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root).formatSetup == .off)
+        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root,
+                                      userFile: nil).formatSetup == .off)
         #expect(none.summary.suffix(2) == ["lint: none", "format: none"])
 
         try project.write("--indent 4\n", to: ".swiftformat")
         let found = try await service.write(answers: [:], force: true, from: project.root)
-        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root).formatSetup
+        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root, userFile: nil).formatSetup
                 == .tool(.swiftFormat, path: nil, args: []))
         #expect(found.summary.last == "format: swiftformat" && found.text.contains("\nformat: swiftformat"))
 
         try project.write("{}\n", to: ".swift-format")  // both files: nothing is chosen
         _ = try await service.write(answers: [:], force: true, from: project.root)
-        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root).formatSetup == .off)
+        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root,
+                                      userFile: nil).formatSetup == .off)
     }
 
     @Test func anAnswerChoosesTheFormatterAndABadOneIsRefused() async throws {
@@ -113,7 +115,7 @@ extension InitServiceTests {
         defer { project.remove() }
         _ = try await service.write(answers: ["format.tool": "Swift-Format", "lint.tool": "swiftlint"], force: false,
                                     from: project.root)
-        let config = try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root)
+        let config = try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root, userFile: nil)
         #expect(config.formatSetup == .tool(.appleSwiftFormat, path: nil, args: [])
                 && config.lintSetup == .swiftlint(path: nil, args: []))
 
@@ -123,7 +125,7 @@ extension InitServiceTests {
         #expect(error?.code == .configInvalid && error?.message == "'prettier' is not an option for format.tool")
         #expect(error?.next == "use one of: none, swift-format, swiftformat")
         // Nothing was written.
-        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root) == config)
+        #expect(try ConfigLoader.load(worktreeRoot: project.root, projectRoot: project.root, userFile: nil) == config)
     }
 
     @Test func initOnAConfigWithoutTheFormatSectionSaysHowToAddIt() async throws {

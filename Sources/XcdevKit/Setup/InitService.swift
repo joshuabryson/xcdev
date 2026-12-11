@@ -109,7 +109,8 @@ public struct InitService: Sendable {
     /// What `init` reports when it keeps the .xcdev.yml that is there. It changes nothing then, so a .swiftlint.yml
     /// that has SwiftLint search .xcdev/ is a warning.
     func unchanged(path: String, root: String) -> InitReport {
-        let config = try? ConfigLoader.load(worktreeRoot: root, projectRoot: root)
+        let config = try? ConfigLoader.load(worktreeRoot: root, projectRoot: root,
+                                            userFile: globalPaths.userSettingsFile)
         let lint = SwiftLintConfig.load(in: root).flatMap { $0.searchesStateFolder ? $0 : nil }
         let warnings = (lint.map { [$0.warning(fixedBy: SwiftLintConfig.doctorFix)] } ?? [])
             + QualityInit.missingSections(config, in: root)

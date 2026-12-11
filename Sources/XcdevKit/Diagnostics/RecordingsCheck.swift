@@ -20,8 +20,9 @@ public struct RecordingsCheck: DoctorCheck {
         }
     }
 
-    func limit(_ entry: RegistryEntry) -> Duration {
-        let loaded = try? ConfigLoader.checkout(worktreeRoot: entry.path, projectRoot: entry.projectRoot)
+    func limit(_ entry: RegistryEntry, userFile: String?) -> Duration {
+        let loaded = try? ConfigLoader.checkout(worktreeRoot: entry.path, projectRoot: entry.projectRoot,
+                                                userFile: userFile)
         return loaded?.config.maxRecording ?? .seconds(600)
     }
 
@@ -38,11 +39,12 @@ public struct RecordingsCheck: DoctorCheck {
                                      action: .forgetRecording, fix: "delete the record (the video is kept)",
                                      subject: item.file, projectRoot: item.entry.projectRoot)
             }
-            guard age(item, env) > limit(item.entry) else { return nil }
+            let maxDuration = limit(item.entry, userFile: env.globalPaths.userSettingsFile)
+            guard age(item, env) > maxDuration else { return nil }
             return DoctorProblem(check: id,
                                  message: "\(owner) has been recording \(item.record.device) for "
                                      + "\(DurationText.format(age(item, env))), "
-                                     + "longer than ui.record.maxDuration (\(DurationText.format(limit(item.entry))))",
+                                     + "longer than ui.record.maxDuration (\(DurationText.format(maxDuration)))",
                                  action: .stopRecording, fix: "stop it; the video is kept at \(item.record.path)",
                                  subject: item.file, projectRoot: item.entry.projectRoot)
         }
@@ -51,7 +53,7 @@ public struct RecordingsCheck: DoctorCheck {
     public func inProgress(_ env: DoctorEnvironment) -> [String] {
         found(env).filter {
             env.detached.inspector.isRunning($0.record.process, marker: $0.record.marker)
-                && age($0, env) <= limit($0.entry)
+                && age($0, env) <= limit($0.entry, userFile: env.globalPaths.userSettingsFile)
         }.map { "\($0.entry.project)/\($0.entry.name) is recording \($0.record.device) to \($0.record.path)" }
     }
 
@@ -67,7 +69,8 @@ public struct RecordingsCheck: DoctorCheck {
             // The record may have been replaced since detect: stop only a recording that is still running and overdue.
             guard let item = found(env).first(where: { $0.file == file }),
                   env.detached.inspector.isRunning(record.process, marker: record.marker),
-                  age(Found(entry: item.entry, file: file, record: record), env) > limit(item.entry) else {
+                  age(Found(entry: item.entry, file: file, record: record), env)
+                      > limit(item.entry, userFile: env.globalPaths.userSettingsFile) else {
                 throw DoctorLeftAlone(note: "the \(record.device) recording in \(file) changed since doctor looked; "
                                           + "left alone")
             }
