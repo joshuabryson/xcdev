@@ -9,6 +9,8 @@ struct LogsCommand: AsyncParsableCommand {
     @Option(help: "How far back to look, e.g. 30s, 2m, 1h.") var since = "2m"
     @Option(help: "default, info, or debug.", completion: .list(["default", "info", "debug"])) var level = "info"
     @Option(help: "Only messages containing this text (case-insensitive).") var grep: String?
+    @Option(help: "Only messages logged under this category, e.g. sync (exact name, case-sensitive).")
+    var category: String?
     @Flag(help: "Stream new messages until --for elapses.") var follow = false
     @Option(name: .customLong("for"), help: "How long --follow streams (default 30s, at most logs.maxFollow).")
     var duration: String?
@@ -21,7 +23,7 @@ struct LogsCommand: AsyncParsableCommand {
         try await Emit.run("logs", options) { services in
             var ctx = try await services.open(worktree: options.worktree)
             let flags = LogFlags(device: device, since: since, level: level, grep: grep, follow: follow,
-                                 duration: duration, system: system, limit: limit, app: app)
+                                 duration: duration, system: system, limit: limit, app: app, category: category)
             let logOptions = try LogOptions.commandLine(flags, maxFollow: ctx.config.maxLogFollow)
             return try await services.logs.logs(logOptions, in: &ctx)
         }

@@ -56,6 +56,12 @@ struct BuildRunIntegrationTests {
                 if !found { try await Task.sleep(for: .seconds(1)) }
             }
             #expect(found)
+            // The app logs under the category "app": `log`'s own predicate matches it exactly.
+            let inCategory = try await svc.logs.logs(LogOptions(since: .seconds(300), category: "app"), in: &ctx)
+            #expect(inCategory.entries.contains { $0.message == "sample log line" })
+            #expect(inCategory.entries.allSatisfy { $0.category == "app" })
+            let otherCase = try await svc.logs.logs(LogOptions(since: .seconds(300), category: "App"), in: &ctx)
+            #expect(otherCase.entries.isEmpty)
             let streamed = try await svc.logs.logs(LogOptions(follow: .seconds(3)), in: &ctx)
             #expect(streamed.file != nil)
             let output = try await svc.logs.logs(LogOptions(appOutput: true), in: &ctx)

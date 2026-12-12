@@ -26,7 +26,7 @@ command, the project's own commands (from `.xcdev.yml`), and installed plugins.
 | Build | `xcd build [--device <name>] [--scheme <name>] [--warnings]` |
 | Test | `xcd test [--only Target/Class/test()] [--skip ...]` |
 | Run and watch for a crash | `xcd run [--preset <name>] [-- <app args>]` |
-| App output or unified log | `xcd logs --app`, `xcd logs [--since 2m] [--grep <text>] [--follow --for 30s]` |
+| App output or unified log | `xcd logs --app`, `xcd logs [--since 2m] [--grep <text>] [--category <name>] [--follow --for 30s]` |
 | Install, launch, stop | `xcd install`, `xcd launch`, `xcd terminate` |
 | Simulator | `xcd sim boot`, `xcd sim open`, `xcd sim erase` |
 | Finish with the device | When your work on the device is finished (the change is done, committed, or the investigation is over), run `xcd sim shutdown --all`. A clone nobody has used for 10 minutes shuts itself down; the next command boots it again in about 15 seconds, with the app still installed. |

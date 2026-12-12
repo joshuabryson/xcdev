@@ -51,6 +51,22 @@ import Testing
             try LogOptions.commandLine(LogFlags(follow: true, duration: "later"))
         }
         #expect(badFor?.message == "--for later is not a duration")
+        let appCategory = #expect(throws: XcdError.self) {
+            try LogOptions.commandLine(LogFlags(app: true, category: "sync"))
+        }
+        #expect(appCategory?.message == "--app output has no categories")
+        #expect(appCategory?.next == "drop --app to read the unified log, or match text with --grep")
+        for blank in ["", "  "] {
+            let emptyCategory = #expect(throws: XcdError.self) {
+                try LogOptions.commandLine(LogFlags(category: blank))
+            }
+            #expect(emptyCategory?.message == "--category needs a name")
+        }
+    }
+
+    @Test func aCategoryIsCarriedToTheLogOptions() throws {
+        #expect(try LogOptions.commandLine(LogFlags(category: "sync")).category == "sync")
+        #expect(try LogOptions.commandLine(LogFlags()).category == nil)
     }
 
     @Test func contextIncludesTheBuiltApp() throws {

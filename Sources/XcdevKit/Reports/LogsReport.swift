@@ -16,6 +16,8 @@ public struct LogsReport: Reportable {
     /// The app log (for --app) or the captured stream (for --follow).
     public let file: String?
     public let worktree: String
+    /// `--category`: the only category the entries were logged under.
+    public let category: String?
 
     public var text: String {
         let shown = source == .appOutput ? lines.count : entries.count
@@ -23,15 +25,19 @@ public struct LogsReport: Reportable {
             ? "line\(shown == 1 ? "" : "s") of app output"
             : "log entr\(shown == 1 ? "y" : "ies")"
         var header = shown == 0 && source == .unifiedLog ? "no log entries" : "\(shown) \(noun)"
-        header += "  process=\(processName) device=\(target) \(window)"
+        header += "  process=\(processName)"
+        if let category { header += " category=\(category)" }
+        header += " device=\(target) \(window)"
         if total > shown {
-            header += "  (showing the last \(shown) of \(total); narrow with --grep or --since, or raise --limit)"
+            let narrow = source == .unifiedLog ? "--grep, --category, or --since" : "--grep or --since"
+            header += "  (showing the last \(shown) of \(total); narrow with \(narrow), or raise --limit)"
         }
         var out = [header]
         if source == .appOutput, let file { out.append("file: \(file)") }
         out += source == .appOutput ? lines : entries.map(\.text)
         if source == .unifiedLog && entries.isEmpty {
             out.append("hint: Logger .debug messages need --level debug; Apple framework messages need --system")
+            if category != nil { out.append("hint: --category matches the exact name, upper and lower case included") }
         }
         return out.joined(separator: "\n")
     }

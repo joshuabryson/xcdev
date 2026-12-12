@@ -44,6 +44,37 @@ import XcdevTestSupport
         #expect(LogQuery.predicate(processName: "App", includeSystem: true) == #"process == "App""#)
     }
 
+    @Test func aCategoryIsMatchedExactlyInThePredicate() {
+        #expect(LogQuery.predicate(processName: "App", includeSystem: false, category: #"sy"nc\"#)
+                == #"process == "App" AND NOT (subsystem BEGINSWITH "com.apple.") AND category == "sy\"nc\\""#)
+        #expect(LogQuery.predicate(processName: "App", includeSystem: true, category: "sync")
+                == #"process == "App" AND category == "sync""#)
+        let pred = LogQuery.predicate(processName: "App", includeSystem: false, category: "sync")
+        #expect(LogQuery.arguments(LogOptions(follow: .seconds(5), category: "sync"), processName: "App")
+                == ["stream", "--style", "ndjson", "--level", "info", "--timeout", "5", "--predicate", pred])
+    }
+
+    @Test func aCategoryNarrowsTheSimulatorsLogAndHeadsTheReport() async throws {
+        defer { worktree.remove() }
+        fake.stub(["xcrun", "simctl", "spawn"], stdout: banner + Fixture.string("log-show.ndjson"))
+        var ctx = try context()
+        let report = try await service.logs(LogOptions(category: "app"), in: &ctx)
+        let call = try #require(fake.calls.first)
+        #expect(call.arguments.contains(LogQuery.predicate(processName: "SampleApp", includeSystem: false,
+                                                           category: "app")))
+        #expect(report.text.hasPrefix("3 log entries  process=SampleApp category=app device=iphone last 2m00s\n"))
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(report)) as? [String: Any]
+        #expect(json?["category"] as? String == "app")
+    }
+
+    @Test func noEntriesInACategorySaysTheNameMustMatchExactly() async throws {
+        defer { worktree.remove() }
+        fake.stub(["xcrun", "simctl", "spawn"], stdout: banner)
+        var ctx = try context()
+        let report = try await service.logs(LogOptions(category: "Sync"), in: &ctx)
+        #expect(report.text.hasSuffix("\nhint: --category matches the exact name, upper and lower case included"))
+    }
+
     @Test func showAndStreamArguments() {
         let pred = LogQuery.predicate(processName: "App", includeSystem: false)
         #expect(LogQuery.arguments(LogOptions(since: .seconds(90)), processName: "App")
@@ -70,6 +101,8 @@ import XcdevTestSupport
         #expect(call.environment["DEVELOPER_DIR"] == "/Applications/Xcode.app/Contents/Developer")
         #expect(report.entries.count == 3 && report.total == 3)
         #expect(report.text.hasPrefix("3 log entries  process=SampleApp device=iphone last 2m00s\n19:55:23.213 Info"))
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(report)) as? [String: Any]
+        #expect(json?.keys.contains("category") == false)
     }
 
     @Test func grepAndLimitNarrowTheOutput() async throws {
@@ -79,7 +112,8 @@ import XcdevTestSupport
         let report = try await service.logs(LogOptions(grep: "SAMPLE", limit: 1), in: &ctx)
         #expect(report.entries.map(\.message) == ["sample log line"] && report.total == 2)
         #expect(report.text.hasPrefix("1 log entry  process=SampleApp device=iphone last 2m00s  "
-                                      + "(showing the last 1 of 2; narrow with --grep or --since, or raise --limit)"))
+                                      + "(showing the last 1 of 2; narrow with --grep, --category, or --since, "
+                                      + "or raise --limit)"))
     }
 
     @Test func emptyResultsExplainWhereMessagesMightBe() async throws {

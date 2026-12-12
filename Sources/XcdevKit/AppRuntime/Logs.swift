@@ -17,9 +17,12 @@ public struct LogOptions: Sendable {
     public var limit: Int
     /// Show the latest launch's captured stdout/stderr instead of the unified log.
     public var appOutput: Bool
+    /// Only entries logged under this category, matched exactly (`category ==` in the log's own predicate).
+    public var category: String?
 
     public init(device: String? = nil, since: Duration = .seconds(120), level: LogLevel = .info, grep: String? = nil,
-                follow: Duration? = nil, includeSystem: Bool = false, limit: Int = 200, appOutput: Bool = false) {
+                follow: Duration? = nil, includeSystem: Bool = false, limit: Int = 200, appOutput: Bool = false,
+                category: String? = nil) {
         self.device = device
         self.since = since
         self.level = level
@@ -28,6 +31,7 @@ public struct LogOptions: Sendable {
         self.includeSystem = includeSystem
         self.limit = limit
         self.appOutput = appOutput
+        self.category = category
     }
 }
 
@@ -76,17 +80,23 @@ public enum LogParser {
 }
 
 public enum LogQuery {
-    /// The app's own messages; Apple framework subsystems only with `includeSystem`.
-    public static func predicate(processName: String, includeSystem: Bool) -> String {
-        let escaped = processName.replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-        let process = "process == \"\(escaped)\""
-        return includeSystem ? process : process + " AND NOT (subsystem BEGINSWITH \"com.apple.\")"
+    /// The app's own messages; Apple framework subsystems only with `includeSystem`; only `category`'s when given.
+    public static func predicate(processName: String, includeSystem: Bool, category: String? = nil) -> String {
+        var predicate = "process == \(quoted(processName))"
+        if !includeSystem { predicate += " AND NOT (subsystem BEGINSWITH \"com.apple.\")" }
+        if let category { predicate += " AND category == \(quoted(category))" }
+        return predicate
+    }
+
+    /// `text` as a predicate string literal.
+    private static func quoted(_ text: String) -> String {
+        "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
 
     /// Arguments after `log`: `show` for the recent past, or `stream` with its own `--timeout` when following.
     public static func arguments(_ options: LogOptions, processName: String) -> [String] {
-        let predicate = predicate(processName: processName, includeSystem: options.includeSystem)
+        let predicate = predicate(processName: processName, includeSystem: options.includeSystem,
+                                  category: options.category)
         if let follow = options.follow {
             let seconds = Int(DurationText.seconds(follow).rounded(.up))
             return [
@@ -149,7 +159,7 @@ public struct LogService: Sendable {
             ?? "last \(DurationText.format(options.since))"
         return LogsReport(source: .unifiedLog, entries: Array(entries.suffix(options.limit)), lines: [],
                           total: entries.count, processName: product.executableName, target: target, window: window,
-                          file: captureFile, worktree: ctx.state.name)
+                          file: captureFile, worktree: ctx.state.name, category: options.category)
     }
 
     /// `log` on this Mac for a Mac app, or inside the target's simulator clone.
@@ -190,7 +200,7 @@ public struct LogService: Sendable {
         if let grep = options.grep { lines = lines.filter { $0.localizedCaseInsensitiveContains(grep) } }
         return LogsReport(source: .appOutput, entries: [], lines: Array(lines.suffix(options.limit)),
                           total: lines.count, processName: launch.processName, target: launch.target,
-                          window: "latest launch", file: launch.appLog, worktree: ctx.state.name)
+                          window: "latest launch", file: launch.appLog, worktree: ctx.state.name, category: nil)
     }
 }
 
@@ -206,10 +216,12 @@ public struct LogFlags: Sendable {
     public var system: Bool
     public var limit: Int
     public var app: Bool
+    /// `--category`.
+    public var category: String?
 
     public init(device: String? = nil, since: String = "2m", level: String = "info", grep: String? = nil,
                 follow: Bool = false, duration: String? = nil, system: Bool = false, limit: Int = 200,
-                app: Bool = false) {
+                app: Bool = false, category: String? = nil) {
         self.device = device
         self.since = since
         self.level = level
@@ -219,13 +231,14 @@ public struct LogFlags: Sendable {
         self.system = system
         self.limit = limit
         self.app = app
+        self.category = category
     }
 }
 
 extension LogOptions {
     /// From `xcd logs` flags. `--follow` streams for `--for`, or by default for 30s but never longer than
     /// `maxFollow` (logs.maxFollow). An explicit `--for` is kept as given; LogService rejects one over the cap.
-    /// `--for` without `--follow` is a mistake.
+    /// `--for` without `--follow` is a mistake, and so is `--category` with `--app`: captured output has no categories.
     public static func commandLine(_ flags: LogFlags, maxFollow: Duration = .seconds(300)) throws -> LogOptions {
         guard let sinceDuration = try DurationText.option(flags.since, flag: "--since") else {
             throw XcdError(.usage, "--since needs a value", next: "use a duration like 30s, 5m, or 1h")
@@ -238,9 +251,19 @@ extension LogOptions {
             throw XcdError(.usage, "--for only applies with --follow", next: "pass --follow --for \(duration)")
         }
         guard flags.limit >= 1 else { throw XcdError(.usage, "--limit must be at least 1", next: "pass --limit 200") }
+        if let category = flags.category {
+            guard !category.trimmingCharacters(in: .whitespaces).isEmpty else {
+                throw XcdError(.usage, "--category needs a name", next: "pass the category the app logs under")
+            }
+            guard !flags.app else {
+                throw XcdError(.usage, "--app output has no categories",
+                               next: "drop --app to read the unified log, or match text with --grep")
+            }
+        }
         let followFor = flags.follow
             ? (try DurationText.option(flags.duration, flag: "--for") ?? min(.seconds(30), maxFollow)) : nil
         return LogOptions(device: flags.device, since: sinceDuration, level: logLevel, grep: flags.grep,
-                          follow: followFor, includeSystem: flags.system, limit: flags.limit, appOutput: flags.app)
+                          follow: followFor, includeSystem: flags.system, limit: flags.limit, appOutput: flags.app,
+                          category: flags.category)
     }
 }
