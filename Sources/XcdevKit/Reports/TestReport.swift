@@ -26,6 +26,8 @@ public struct TestReport: Reportable, ShowsWarnings {
     /// The log's last lines, when xcodebuild failed without reporting an error.
     public let logTail: [String]?
     public let worktree: String
+    /// True when xcodebuild itself crashed (exit 134) and no test had failed; nil otherwise.
+    public var xcodebuildCrashed: Bool?
     /// What xcd did around the run that the reader should know, e.g. that it stopped the UI driver.
     public var notes: [String] = []
     /// Every warning xcd knows for this scheme, device, and configuration.
@@ -67,12 +69,13 @@ public struct TestReport: Reportable, ShowsWarnings {
         let title: String
         switch outcome {
         case .passed: title = "tests passed"
-        case .failed: title = "tests failed"
+        case .failed: title = xcodebuildCrashed == true ? "tests did not finish: xcodebuild crashed" : "tests failed"
         case .buildFailed: title = "tests did not run: build failed"
         case .noTests: title = "no tests ran"
         }
         var lines = ["\(title)  scheme=\(scheme) device=\(targetSummary)  \(DurationText.format(.seconds(seconds)))"]
-        if outcome == .passed || outcome == .failed {
+        // A crash before the results were written leaves no counts to show.
+        if outcome == .passed || outcome == .failed, xcodebuildCrashed != true || counts.total > 0 {
             var summary = "passed=\(counts.passed) failed=\(counts.failed) skipped=\(counts.skipped)"
             if counts.expectedFailures > 0 { summary += " expected-failures=\(counts.expectedFailures)" }
             lines.append(summary)
@@ -89,7 +92,22 @@ public struct TestReport: Reportable, ShowsWarnings {
 
     public var envelopeWorktree: String? { worktree }
 
+    /// After xcodebuild crashed: what the results say about the tests, and how to go on. Without readable results xcd
+    /// can't tell whether a test failed first. Splitting by target helps only a run not narrowed already.
+    private var crashNext: String {
+        let tests = counts.total > 0
+            ? "this is a fault in Xcode, not in the tests that ran"
+            : "xcd couldn't read which tests ran, so check the log for failures"
+        let split = filtered
+            ? "" : "; if it crashes again, run one test target at a time with `xcd test --only <TestTarget>`"
+        return tests + "; re-run `xcd test`" + split
+    }
+
     public var failure: XcdError? {
+        if xcodebuildCrashed == true {
+            let code = BuildService.abortedExitCode
+            return XcdError(.testFailed, "xcodebuild crashed (exit \(code)) during the test run", next: crashNext)
+        }
         switch outcome {
         case .passed:
             return nil

@@ -234,6 +234,10 @@ public struct BuildService: Sendable {
         return try? BuildResults.parse(out.stdout)
     }
 
+    /// xcodebuild's status when it aborts itself (128 + SIGABRT), as on a failed internal assertion: a fault in Xcode,
+    /// not in the project. Xcode 27.2 did it mid-run on a package with two test targets.
+    static let abortedExitCode: Int32 = 134
+
     /// For failures without structured errors (bad scheme, destination, or arguments): xcodebuild's own
     /// `xcodebuild: error:` lines, or else one error plus the log's last 20 non-empty lines.
     static func fallbackErrors(logFile: String, exitCode: Int32) -> (errors: [Diagnostic], tail: [String]?) {
@@ -246,7 +250,8 @@ public struct BuildService: Sendable {
         }
         if !errors.isEmpty { return (errors, nil) }
         let tail = lines.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.suffix(20)
-        let failure = Diagnostic(.error, "xcodebuild failed (exit \(exitCode)) without reporting an error; "
+        let failed = exitCode == abortedExitCode ? "crashed" : "failed"
+        let failure = Diagnostic(.error, "xcodebuild \(failed) (exit \(exitCode)) without reporting an error; "
                                      + "the log's last lines follow")
         return ([failure], Array(tail))
     }

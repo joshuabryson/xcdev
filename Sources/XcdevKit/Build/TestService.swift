@@ -49,6 +49,7 @@ public struct TestService: Sendable {
                                 filtered: !options.only.isEmpty || !options.skip.isEmpty,
                                 exampleFilter: options.only.first, resultBundle: run.resultBundle, log: run.log,
                                 logTail: verdict.logTail, worktree: ctx.state.name)
+        report.xcodebuildCrashed = verdict.crashed ? true : nil
         report.notes = stopped.map {
             "\($0) first: these tests may drive the UI themselves; the next `xcd ui` command starts it again"
         } + SetupNotes.build(in: ctx.location.worktreeRoot)
@@ -94,24 +95,28 @@ public struct TestService: Sendable {
         var buildErrors: [Diagnostic] = []
         /// The log's last lines, when xcodebuild failed without reporting an error.
         var logTail: [String]?
+        /// xcodebuild itself crashed, and no test had failed.
+        var crashed = false
     }
 
     static func verdict(_ run: BuildService.ResultBundleRun, _ results: TestResults?) -> Verdict {
         let buildErrors = run.buildResults?.errors ?? []
         if !buildErrors.isEmpty { return Verdict(outcome: .buildFailed, buildErrors: buildErrors) }
+        let crashed = run.output.exitCode == BuildService.abortedExitCode
         if let results, results.counts.total > 0 {
             guard !run.output.succeeded, results.counts.failed == 0, results.failures.isEmpty else {
                 return Verdict(outcome: results.counts.failed > 0 || !run.output.succeeded ? .failed : .passed)
             }
             // The tests ran and none failed, yet xcodebuild failed (e.g. the test host crashed): say why.
             let (errors, tail) = BuildService.fallbackErrors(logFile: run.log, exitCode: run.output.exitCode)
-            return Verdict(outcome: .failed, buildErrors: errors, logTail: tail)
+            return Verdict(outcome: .failed, buildErrors: errors, logTail: tail, crashed: crashed)
         }
         guard !run.output.succeeded else { return Verdict(outcome: .noTests) }
-        // The build succeeded yet no test ran (e.g. the test host crashed at launch): not a build failure.
+        // The build succeeded yet no test ran (e.g. the test host crashed at launch): not a build failure. Nor is
+        // xcodebuild crashing before it wrote its results.
         let (errors, tail) = BuildService.fallbackErrors(logFile: run.log, exitCode: run.output.exitCode)
-        return Verdict(outcome: run.buildResults?.succeeded == true ? .failed : .buildFailed, buildErrors: errors,
-                       logTail: tail)
+        let built = crashed || run.buildResults?.succeeded == true
+        return Verdict(outcome: built ? .failed : .buildFailed, buildErrors: errors, logTail: tail, crashed: crashed)
     }
 
     /// nil when the bundle is missing or has no readable summary. A failure Xcode names by its file alone is looked
