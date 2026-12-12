@@ -93,7 +93,7 @@ public struct RunReport: Reportable {
             return nil
         case .buildFailed:
             return XcdError(.buildFailed, build?.failure?.message ?? "build failed",
-                            next: "fix the errors and re-run `xcd run`")
+                            next: Diagnostic.next(after: build?.errors ?? [], rerun: "xcd run"))
         case .crashed:
             return XcdError(.appCrashed, "the app crashed \(after) after launch",
                             next: "fix the crash (see the frames, app output, and report above), then re-run `xcd run`")

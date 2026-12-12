@@ -218,6 +218,22 @@ import Testing
         #expect(error?.details == ["sim.idle: 'soon' is not a duration like \"30s\", \"5m\", or \"1h\", or off"])
     }
 
+    @Test func buildSkipMacroValidationDefaultsOffAndALocalFileCanSetIt() throws {
+        #expect(try ConfigLoader.parse(main: Self.minimal).skipsMacroValidation == false)
+        let on = try ConfigLoader.parse(main: Self.minimal + "build:\n  skipMacroValidation: true\n")
+        #expect(on.skipsMacroValidation)
+        let local = try ConfigLoader.parse(main: Self.minimal, local: "build: { skipMacroValidation: true }\n")
+        #expect(local.skipsMacroValidation)
+    }
+
+    @Test func buildSkipMacroValidationMustBeTrueOrFalse() {
+        let error = #expect(throws: XcdError.self) {
+            try ConfigLoader.parse(main: Self.minimal + "build: { skipMacroValidation: sometimes }\n")
+        }
+        #expect(error?.code == .configInvalid)
+        #expect(error?.details == ["build.skipMacroValidation: expected true or false"])
+    }
+
     @Test func logsMaxFollowMustBeADuration() {
         let error = #expect(throws: XcdError.self) {
             try ConfigLoader.parse(main: "version: 1\nproject: A.xcodeproj\nlogs: { maxFollow: forever }")

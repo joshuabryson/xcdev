@@ -33,4 +33,17 @@ public struct Diagnostic: Codable, Sendable, Equatable {
         }
         return location + "\(severity.rawValue): " + message.replacingOccurrences(of: "\n", with: "\n    ")
     }
+
+    /// Xcode's refusal to build with a package macro nobody has enabled in Xcode, or one changed since it was.
+    /// A build tool plugin's refusal begins "Plugin" instead, and `build.skipMacroValidation` doesn't skip it.
+    var needsMacroApproval: Bool { message.hasPrefix("Macro ") && message.contains("must be enabled") }
+
+    /// The `next:` for a build that failed with `errors`, ending with `command` to run it again. Only the user can
+    /// approve a package's macros, so that refusal asks for them.
+    static func next(after errors: [Diagnostic], rerun command: String) -> String {
+        guard errors.contains(where: \.needsMacroApproval) else { return "fix the errors and re-run `\(command)`" }
+        return "ask the user to enable the macro in Xcode, or to set `build: { skipMacroValidation: true }` in "
+            + ".xcdev.yml (or in .xcdev.local.yml, for this Mac only) so builds skip Xcode's macro approval; "
+            + "then re-run `\(command)`"
+    }
 }

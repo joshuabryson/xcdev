@@ -110,7 +110,7 @@ public struct TestReport: Reportable, ShowsWarnings {
         case .buildFailed:
             return XcdError(.buildFailed,
                             "the tests did not build (\(buildErrors.count) error\(buildErrors.count == 1 ? "" : "s"))",
-                            next: "fix the errors and re-run `xcd test`")
+                            next: Diagnostic.next(after: buildErrors, rerun: "xcd test"))
         case .noTests:
             let example = (exampleFilter ?? "Target/testName").replacingOccurrences(of: "()", with: "") + "()"
             return XcdError(.testFailed, "no tests ran",

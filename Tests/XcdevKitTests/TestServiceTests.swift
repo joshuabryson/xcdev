@@ -12,12 +12,12 @@ import XcdevTestSupport
     static let runnerExitedLog = "Testing started\n"
         + "xcodebuild: error: The test runner exited with code -1 before finishing.\n** TEST FAILED **\n"
 
-    func run(_ outcome: FakeXcodebuild.Outcome,
-             _ options: TestOptions = TestOptions()) async throws -> (TestReport, FakeXcodebuild) {
+    func run(_ outcome: FakeXcodebuild.Outcome, _ options: TestOptions = TestOptions(),
+             config: String = BuildServiceTests.config) async throws -> (TestReport, FakeXcodebuild) {
         _ = try FakeSimulators(runner: fake, catalogJSON: Fixture.string("simctl-list.json"))
         let xcodebuild = FakeXcodebuild(runner: fake)
         xcodebuild.onRun(outcome)
-        var ctx = try worktree.context(BuildServiceTests.config, container: "App.xcodeproj")
+        var ctx = try worktree.context(config, container: "App.xcodeproj")
         let builds = BuildService(runner: fake, provisioner: worktree.provisioner,
                                   now: { Date(timeIntervalSince1970: 1_790_040_000) })
         return (try await TestService(builds: builds).test(options, in: &ctx), xcodebuild)
@@ -104,6 +104,23 @@ import XcdevTestSupport
         #expect(report.buildErrors.count == 2)
         #expect(report.failure?.code == .buildFailed)
         #expect(report.failure?.next == "fix the errors and re-run `xcd test`")
+    }
+
+    @Test func aTestRunSkipsMacroValidationWhenTheConfigSaysSo() async throws {
+        defer { worktree.remove() }
+        let (_, xcodebuild) = try await run(.init(testSummary: Self.passingSummary),
+                                            config: BuildServiceTests.config + "\nbuild: { skipMacroValidation: true }")
+        #expect(try #require(xcodebuild.runs.first).arguments.contains("-skipMacroValidation"))
+    }
+
+    @Test func aMacroAwaitingApprovalStopsTheTestsWithTheApprovalAdvice() async throws {
+        defer { worktree.remove() }
+        let (report, _) = try await run(.init(exitCode: 65,
+                                              buildResults: Fixture.string("build-results-macro-unapproved.json"),
+                                              testSummary: Fixture.string("test-results-summary-empty.json")))
+        #expect(report.outcome == .buildFailed)
+        #expect(report.failure?.next == Diagnostic.next(after: report.buildErrors, rerun: "xcd test"))
+        #expect(report.failure?.next?.contains("`build: { skipMacroValidation: true }`") == true)
     }
 
     @Test func unknownTestTargetPassesTheXcodebuildErrorThrough() async throws {

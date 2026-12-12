@@ -91,6 +91,19 @@ import Testing
         #expect(!request.arguments.contains("-IDEBuildingContinueBuildingAfterErrors=YES"))
     }
 
+    @Test func macroValidationIsSkippedOnlyWhenAskedAndOnlyForBuildsAndTests() {
+        var request = XcodebuildRequest(actions: [.build], container: .project("/p/A.xcodeproj"), scheme: "A",
+                                        paths: WorktreePaths(root: "/p"))
+        #expect(!request.arguments.contains("-skipMacroValidation"))
+        request.skipMacroValidation = true
+        #expect(request.arguments.last == "-skipMacroValidation")
+        request.actions = [.test]
+        #expect(request.arguments.last == "-skipMacroValidation")
+        request.actions = [.clean]
+        #expect(!request.arguments.contains("-skipMacroValidation"))
+        #expect(!request.buildSettingsInvocation(developerDir: nil).arguments.contains("-skipMacroValidation"))
+    }
+
     @Test func schemeRoles() throws {
         let both = try config("A.xcodeproj", schemes: "schemes: { app: App, test: AppTests }")
         let appOnly = try config("A.xcodeproj", schemes: "schemes: { app: App }")

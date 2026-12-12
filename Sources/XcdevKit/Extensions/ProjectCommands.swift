@@ -116,7 +116,7 @@ public struct ProjectCommandRunner: Sendable {
         guard report.succeeded else {
             let errors = "\(report.errors.count) error\(report.errors.count == 1 ? "" : "s")"
             throw XcdError(.buildFailed, "`xcd \(command)` needs a build, and the build failed with \(errors)",
-                           next: "fix the errors, then re-run `xcd \(command)`",
+                           next: Diagnostic.next(after: report.errors, rerun: "xcd \(command)"),
                            details: report.errors.map(\.text) + ["log: \(report.log)"])
         }
     }

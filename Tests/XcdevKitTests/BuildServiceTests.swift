@@ -57,6 +57,45 @@ import XcdevTestSupport
         #expect(try AppStateStore.load(ctx.paths).builds.isEmpty)
     }
 
+    @Test func skipMacroValidationInTheConfigReachesXcodebuild() async throws {
+        defer { worktree.remove() }
+        let (_, xcodebuild) = try setUp()
+        xcodebuild.onRun(.init(exitCode: 65, buildResults: Fixture.string("build-results-failed.json")))
+        var plain = try context()
+        _ = try await service().build(BuildOptions(), in: &plain)
+        var skipping = try context(Self.config + "\nbuild: { skipMacroValidation: true }")
+        _ = try await service().build(BuildOptions(), in: &skipping)
+        #expect(xcodebuild.runs.map { $0.arguments.contains("-skipMacroValidation") } == [false, true])
+    }
+
+    /// Recorded from Xcode 27.2: a package taken by URL whose macro nobody had enabled in Xcode.
+    @Test func aMacroAwaitingApprovalSaysWhoCanApproveIt() async throws {
+        defer { worktree.remove() }
+        let (_, xcodebuild) = try setUp()
+        xcodebuild.onRun(.init(exitCode: 65, buildResults: Fixture.string("build-results-macro-unapproved.json")))
+        var ctx = try context()
+        let report = try await service().build(BuildOptions(), in: &ctx)
+        #expect(report.errors.map(\.message)
+                == ["Macro “ProbeMacroPlugin” from package “ProbeMacro” must be enabled before it can be used"])
+        #expect(report.failure?.next == "ask the user to enable the macro in Xcode, or to set "
+                + "`build: { skipMacroValidation: true }` in .xcdev.yml (or in .xcdev.local.yml, for this Mac only) "
+                + "so builds skip Xcode's macro approval; then re-run `xcd build`")
+    }
+
+    /// The key skips only macros' approval, so a build tool plugin's refusal doesn't get the macro advice.
+    @Test func onlyAMacroAwaitingApprovalGetsTheApprovalAdvice() {
+        // Both refusals are assumed, not recorded. Of the first, only "… was changed since a previous approval and
+        // must be enabled" has been seen; the second follows the macro's wording.
+        let changed = Diagnostic(.error, "Macro \"M\" from package \"P\" was changed since a previous approval and "
+                                     + "must be enabled before it can be used")
+        let plugin = Diagnostic(.error, "Plugin “L” from package “P” must be enabled before it can be used")
+        let compile = Diagnostic(.error, "Cannot find 'authModel' in scope")
+        #expect(Diagnostic.next(after: [compile, changed], rerun: "xcd journey run")
+                .hasPrefix("ask the user to enable the macro in Xcode"))
+        #expect(Diagnostic.next(after: [plugin, compile], rerun: "xcd build")
+                == "fix the errors and re-run `xcd build`")
+    }
+
     @Test func succeededBuildRecordsTheApp() async throws {
         defer { worktree.remove() }
         let (_, xcodebuild) = try setUp()

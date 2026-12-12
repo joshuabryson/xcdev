@@ -73,6 +73,8 @@ public struct XcodebuildRequest: Sendable, Equatable {
     public var resultBundle: String?
     public var onlyTesting: [String]
     public var skipTesting: [String]
+    /// Builds package macros nobody approved in Xcode (`build.skipMacroValidation`).
+    public var skipMacroValidation = false
 
     public init(actions: [Action], container: ProjectContainer, scheme: String, destination: Destination? = nil,
                 configuration: String? = nil, paths: WorktreePaths, resultBundle: String? = nil,
@@ -95,6 +97,7 @@ public struct XcodebuildRequest: Sendable, Equatable {
         if actions.contains(.build) || actions.contains(.test) {
             // Without this, xcodebuild stops after the first file with errors and hides the rest.
             args.append("-IDEBuildingContinueBuildingAfterErrors=YES")
+            if skipMacroValidation { args.append("-skipMacroValidation") }
         }
         return args
     }

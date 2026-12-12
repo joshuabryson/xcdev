@@ -151,8 +151,22 @@ import XcdevTestSupport
         }
         #expect(error?.code == .buildFailed)
         #expect(error?.message == "`xcd screenshot` needs a build, and the build failed with 2 errors")
+        #expect(error?.next == "fix the errors and re-run `xcd screenshot`")
         #expect(error?.details.last?.hasPrefix("log: ") == true)
         #expect(shellCall == nil)
+    }
+
+    @Test func aMacroAwaitingApprovalStopsTheCommandWithTheApprovalAdvice() async throws {
+        defer { worktree.remove() }
+        let xcodebuild = FakeXcodebuild(runner: fake)
+        xcodebuild.onRun(.init(exitCode: 65, buildResults: Fixture.string("build-results-macro-unapproved.json")))
+        stubShell()
+        var ctx = try context("  screenshot: { run: ./shot.sh, needs: [build] }")
+        let error = await #expect(throws: XcdError.self) {
+            try await runner(environment: ["XCD_DEVICE": "mac"]).run("screenshot", arguments: [], in: &ctx)
+        }
+        #expect(error?.next?.hasPrefix("ask the user to enable the macro in Xcode") == true)
+        #expect(error?.next?.hasSuffix("then re-run `xcd screenshot`") == true)
     }
 
     @Test func aTimeoutPointsAtTheCommandsTimeoutKey() async throws {

@@ -64,7 +64,7 @@ public struct BuildReport: Reportable, ShowsWarnings {
     public var failure: XcdError? {
         guard !succeeded else { return nil }
         return XcdError(.buildFailed, "build failed with \(errors.count) error\(errors.count == 1 ? "" : "s")",
-                        next: "fix the errors and re-run `xcd build`")
+                        next: Diagnostic.next(after: errors, rerun: "xcd build"))
     }
 }
 

@@ -15,6 +15,7 @@ public struct XcdevConfig: Codable, Sendable, Equatable {
     public var lint: LintConfig?
     public var format: FormatConfig?
     public var sim: SimSettings?
+    public var build: XcodebuildSettings?
 
     public struct Schemes: Codable, Sendable, Equatable {
         public var app: String?
@@ -31,6 +32,11 @@ public struct XcdevConfig: Codable, Sendable, Equatable {
 
     public struct SimSettings: Codable, Sendable, Equatable {
         public var idle: String?
+    }
+
+    /// `build:`: how xcodebuild builds and tests.
+    public struct XcodebuildSettings: Codable, Sendable, Equatable {
+        public var skipMacroValidation: Bool?
     }
 
     /// `ui:`: screenshots, recordings, and (later) UI driving.
@@ -66,6 +72,9 @@ public struct XcdevConfig: Codable, Sendable, Equatable {
 
     /// How long a clone may go without an xcd command before it shuts itself down, in seconds; 0 is never. Default 10m.
     public var idleSeconds: Int { sim?.idle.flatMap(IdleThreshold.parse) ?? IdleThreshold.defaultSeconds }
+
+    /// Whether builds and tests skip Xcode's approval of package macros. Default false.
+    public var skipsMacroValidation: Bool { build?.skipMacroValidation ?? false }
 
     public var mediaDirTemplate: String { ui?.media?.dir ?? Self.defaultMediaDir }
 

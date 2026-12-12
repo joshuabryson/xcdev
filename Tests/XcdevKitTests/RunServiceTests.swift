@@ -134,6 +134,17 @@ import XcdevTestSupport
         #expect(!fake.calls.contains { $0.arguments.starts(with: ["simctl", "launch"]) })
     }
 
+    @Test func aMacroAwaitingApprovalStopsTheRunWithTheApprovalAdvice() async throws {
+        defer { worktree.remove() }
+        let (_, xcodebuild) = try setUp()
+        xcodebuild.onRun(.init(exitCode: 65, buildResults: Fixture.string("build-results-macro-unapproved.json")))
+        var ctx = try context()
+        let report = try await service().run(BuildOptions(), noBuild: false, launch: LaunchOptions(), in: &ctx)
+        #expect(report.failure?.code == .buildFailed)
+        #expect(report.failure?.next?.contains("`build: { skipMacroValidation: true }`") == true)
+        #expect(report.failure?.next?.hasSuffix("then re-run `xcd run`") == true)
+    }
+
     @Test func aCrashIsAFailureWithTheReportAndTheAppsLastWords() async throws {
         defer { worktree.remove() }
         _ = try setUp(pid: 46606, appOutput: "SampleApp launched greeting=none\n"

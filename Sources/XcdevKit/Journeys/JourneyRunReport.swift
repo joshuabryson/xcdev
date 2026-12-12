@@ -129,7 +129,7 @@ public struct JourneyRunReport: Reportable {
     public var failure: XcdError? {
         if case .failed(let build) = build {
             return XcdError(.buildFailed, build.failure?.message ?? "build failed",
-                            next: "fix the errors and re-run `xcd journey run`")
+                            next: Diagnostic.next(after: build.errors, rerun: "xcd journey run"))
         }
         let approvals = approvalProblems
         let ran = results.filter { $0.result != .notRun }

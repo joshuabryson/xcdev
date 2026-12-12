@@ -39,6 +39,8 @@ public struct BuildPlan: Sendable {
     public let container: ProjectContainer
     public let target: BuildTarget
     public let scheme: String
+    /// `build.skipMacroValidation`.
+    public let skipMacroValidation: Bool
 }
 
 public struct BuildService: Sendable {
@@ -77,7 +79,8 @@ public struct BuildService: Sendable {
         let tools = try await tools(in: &ctx)
         let target = try await provisioner.buildTarget(device, container: tools.container, in: &ctx)
         let scheme = try await resolveScheme(scheme, role: role, with: tools, in: ctx)
-        return BuildPlan(xcode: tools.xcode, container: tools.container, target: target, scheme: scheme)
+        return BuildPlan(xcode: tools.xcode, container: tools.container, target: target, scheme: scheme,
+                         skipMacroValidation: ctx.config.skipsMacroValidation)
     }
 
     func tools(in ctx: inout WorktreeContext) async throws -> BuildTools {
@@ -194,13 +197,15 @@ public struct BuildService: Sendable {
     }
 
     /// Creates the timestamped log and result bundle paths of the step's kind, reports its progress with the log
-    /// path, runs the request `makeRequest` builds for that bundle, and reads the bundle's build results.
+    /// path, runs the request `makeRequest` builds for that bundle, and reads the bundle's build results. The plan's
+    /// `skipMacroValidation` is applied here, so every build and test run takes it.
     func runWithResultBundle(_ plan: BuildPlan, _ step: BuildStep, paths: WorktreePaths,
                              makeRequest: (String) -> XcodebuildRequest) async throws -> ResultBundleRun {
         let started = now()
         let log = paths.newArtifact(in: paths.logs, kind: step.kind, ext: "log", now: started)
         let bundle = paths.newArtifact(in: paths.results, kind: step.kind, ext: "xcresult", now: started)
-        let request = makeRequest(bundle)
+        var request = makeRequest(bundle)
+        request.skipMacroValidation = plan.skipMacroValidation
         progress("\(step.progress)  log: \(log)")
         let output = try await runXcodebuild(request, xcode: plan.xcode, log: log, timeout: step.timeout)
         let results = await buildResults(bundle: bundle, xcode: plan.xcode)

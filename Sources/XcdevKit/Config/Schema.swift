@@ -105,6 +105,14 @@ public enum ConfigSchema {
                                                  + "agents from blocking on a log stream."),
                         default: "5m", example: "logs:\n  maxFollow: 10m"),
         ]), example: "logs:\n  maxFollow: 10m"),
+        SchemaField("build", .object("How xcd runs xcodebuild for builds and tests.", [
+            SchemaField("skipMacroValidation", .boolean("Build and test without Xcode's approval of package macros. "
+                                                            + "Xcode asks the user to approve each macro in a "
+                                                            + "package taken by URL. It asks again for each new "
+                                                            + "version. With true, every package's macros run "
+                                                            + "without asking."),
+                        default: "false", example: "build:\n  skipMacroValidation: true"),
+        ]), example: "build:\n  skipMacroValidation: true"),
         SchemaField("commands", .map("Project commands, run as `xcd <name> [args…]`. Extra arguments are passed to the "
                                          + "script. Built-in commands win over project commands, which win over "
                                          + "plugins.", .object("A project command.", [

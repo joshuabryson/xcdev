@@ -160,6 +160,17 @@ import Testing
         """)
     }
 
+    @Test func aMacroAwaitingApprovalGetsTheApprovalAdvice() {
+        let error = Diagnostic(.error, "Macro “M” from package “P” must be enabled before it can be used")
+        let failed = BuildReport(succeeded: false, scheme: "App", target: "iphone", targetSummary: "iphone",
+                                 seconds: 1.5, errors: [error], warningCount: 0, warnings: nil, product: nil,
+                                 log: "/logs/build.log", resultBundle: nil, logTail: nil, worktree: "main")
+        let report = Self.report(results: [Self.result("a", .new, .notRun, because: ["the build failed"])],
+                                 build: .failed(failed))
+        #expect(report.failure?.next?.hasPrefix("ask the user to enable the macro in Xcode") == true)
+        #expect(report.failure?.next?.hasSuffix("then re-run `xcd journey run`") == true)
+    }
+
     @Test func eachBuildSaysWhichBuildRan() throws {
         #expect(Self.report(build: .notBuilt(finishedAt: nil)).text.contains("\nbuild: none recorded (--no-build)\n"))
         let error = Diagnostic(.error, "no such module", file: "/a.swift", line: 1, column: 8)
