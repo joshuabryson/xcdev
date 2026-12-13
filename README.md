@@ -108,7 +108,8 @@ xcd help                  # every command, project command, and plugin
   directly; `xcd <name>` exits with their exit code (128 + the signal if one ended them, 130 for Ctrl-C).
 - **Hooks** (`hooks:`): `post-worktree-create`, `pre-build`, `post-launch`, and `pre-worktree-remove`.
 - **Your own defaults**: `~/.config/xcdev/config.yml` holds settings for every project (every hook but
-  `post-launch`, `xcode`, `sim.idle`, `worktrees.root`, and a few more). A project's own setting always wins.
+  `post-launch`, `xcode`, `sim.idle`, `worktrees.root`, and a few more, and a phone to build, install, and test
+  on). A project's own setting always wins.
 - Project commands and hooks are shell lines from the project's `.xcdev.yml`. Running xcd inside a project you did
   not write runs that project's lines, as `npm run` runs a package's scripts, so read them first.
 

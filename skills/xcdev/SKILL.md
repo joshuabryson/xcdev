@@ -21,3 +21,5 @@ at once never collide.
 - Run several ui steps and checks at once: `xcd ui steps <file>` (see `xcd guide ui`).
 - If xcd says the project has no `.xcdev.yml`, run `xcd guide setup` and follow it: `xcd init --plan`, ask the user
   each decision, then `xcd init --set key=value ...`.
+- To put a build on the user's phone: `xcd build --device <phone>` then `xcd install --device <phone>`, with the phone
+  named in the user settings file (`xcd guide setup`).
