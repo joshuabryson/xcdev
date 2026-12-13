@@ -36,6 +36,7 @@ public struct TestService: Sendable {
     public func test(_ options: TestOptions, in ctx: inout WorktreeContext) async throws -> TestReport {
         try await builds.runPreBuild(device: options.device, in: &ctx)
         let plan = try await builds.plan(device: options.device, scheme: options.scheme, role: .test, in: &ctx)
+        try await refuseALockedPhone(plan)
         let stopped = await stopCompanion(for: plan, options, in: ctx)
         let run = try await runTests(plan, options, in: ctx)
         let results = await testResults(bundle: run.bundle, xcode: plan.xcode, root: ctx.location.worktreeRoot)
@@ -57,6 +58,17 @@ public struct TestService: Sendable {
                                                                     configuration: options.configuration, in: ctx)
         report.show(known, all: options.showWarnings)
         return report
+    }
+
+    /// A locked phone can't run tests, and xcodebuild would wait a long time to say so. A phone devicectl can't find
+    /// is refused here too.
+    func refuseALockedPhone(_ plan: BuildPlan) async throws {
+        guard let udid = plan.target.phoneUDID else { return }
+        let devicectl = DevicectlClient(runner: builds.runner, developerDir: plan.xcode.developerDir)
+        guard try await devicectl.isLocked(udid: udid) else { return }
+        let name = plan.target.name
+        throw XcdError(.deviceUnavailable, "phone '\(name)' is locked",
+                       next: "unlock the phone, then run `xcd test --device \(name)` again")
     }
 
     /// Runs xcodebuild. It boots the clone itself, so the clone's idle session begins first: the lease is written and

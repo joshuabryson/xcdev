@@ -104,6 +104,23 @@ import Testing
         #expect(!request.buildSettingsInvocation(developerDir: nil).arguments.contains("-skipMacroValidation"))
     }
 
+    @Test func aPhoneBuildMayUpdateProvisioningButNeverRegistersThePhone() {
+        let paths = WorktreePaths(root: "/p")
+        var request = XcodebuildRequest(actions: [.build], container: .project("/p/A.xcodeproj"), scheme: "App",
+                                        destination: .device(udid: "00008130-000A1B2C3D4E5F60"), paths: paths)
+        #expect(request.arguments.contains("id=00008130-000A1B2C3D4E5F60"))
+        #expect(request.arguments.contains("-allowProvisioningUpdates"))
+        #expect(!request.arguments.contains("-allowProvisioningDeviceRegistration"))
+        #expect(!request.buildSettingsInvocation(developerDir: nil).arguments.contains("-allowProvisioningUpdates"))
+        request.actions = [.test]
+        #expect(request.arguments.contains("-allowProvisioningUpdates"))
+        request.actions = [.clean]
+        #expect(!request.arguments.contains("-allowProvisioningUpdates"))
+        let simulator = XcodebuildRequest(actions: [.build], container: .project("/p/A.xcodeproj"), scheme: "App",
+                                          destination: .simulator(udid: "U1"), paths: paths)
+        #expect(!simulator.arguments.contains("-allowProvisioningUpdates"))
+    }
+
     @Test func schemeRoles() throws {
         let both = try config("A.xcodeproj", schemes: "schemes: { app: App, test: AppTests }")
         let appOnly = try config("A.xcodeproj", schemes: "schemes: { app: App }")

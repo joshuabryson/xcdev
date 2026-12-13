@@ -51,10 +51,12 @@ public enum ProjectContainer: Sendable, Equatable {
 public enum Destination: Sendable, Equatable {
     case simulator(udid: String)
     case macOS
+    /// A phone, by its hardware UDID.
+    case device(udid: String)
 
     public var argument: String {
         switch self {
-        case .simulator(let udid): return "id=\(udid)"
+        case .simulator(let udid), .device(let udid): return "id=\(udid)"
         case .macOS: return "platform=macOS"
         }
     }
@@ -97,6 +99,8 @@ public struct XcodebuildRequest: Sendable, Equatable {
         if actions.contains(.build) || actions.contains(.test) {
             // Without this, xcodebuild stops after the first file with errors and hides the rest.
             args.append("-IDEBuildingContinueBuildingAfterErrors=YES")
+            // A phone needs a profile: xcodebuild may create and update profiles, but never registers the phone.
+            if case .device = destination { args.append("-allowProvisioningUpdates") }
             if skipMacroValidation { args.append("-skipMacroValidation") }
         }
         return args

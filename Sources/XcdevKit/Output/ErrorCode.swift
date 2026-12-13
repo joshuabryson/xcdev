@@ -9,6 +9,7 @@ public enum ErrorCode: String, Codable, Sendable, CaseIterable {
     case configInvalid = "config_invalid"
     case deviceUnknown = "device_unknown"
     case deviceTypeUnknown = "device_type_unknown"
+    case deviceUnavailable = "device_unavailable"
     case worktreeNotFound = "worktree_not_found"
     case worktreeDirty = "worktree_dirty"
     case appNotBuilt = "app_not_built"
@@ -60,7 +61,7 @@ public enum ErrorCode: String, Codable, Sendable, CaseIterable {
             return 2
         case .xcodeMissing, .xcodeRuntimeMismatch, .runtimeMissing, .cloneFailed, .simulatorFailed,
              .subprocessFailed, .gitFailed, .timeout, .doctorProblems, .internalError, .runnerFailed, .toolMissing,
-             .postureFailed, .permissionMissing, .appInUse:
+             .postureFailed, .permissionMissing, .appInUse, .deviceUnavailable:
             return 3
         }
     }
@@ -76,6 +77,7 @@ public enum ErrorCode: String, Codable, Sendable, CaseIterable {
             + "value, or the project's lint config names a path by an absolute path, which `xcd lint` cannot follow."
         case .deviceUnknown: return "--device names a device that isn't under devices: in .xcdev.yml."
         case .deviceTypeUnknown: return "A device's type isn't a simulator device type installed with this Xcode."
+        case .deviceUnavailable: return "A phone xcd needs is not connected, not paired, or locked."
         case .worktreeNotFound: return "No worktree with that name, or its checkout was deleted outside xcd."
         case .worktreeDirty: return "The worktree has uncommitted changes, so it wasn't removed."
         case .appNotBuilt: return "The command needs a build (or launch) that hasn't happened in this worktree yet."

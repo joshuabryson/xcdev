@@ -95,6 +95,7 @@ public struct BuildService: Sendable {
     public func build(_ options: BuildOptions, in ctx: inout WorktreeContext) async throws -> BuildReport {
         try await runPreBuild(device: options.device, in: &ctx)
         let plan = try await plan(device: options.device, scheme: options.scheme, role: .app, in: &ctx)
+        try await refuseAMissingPhone(plan)
         let paths = ctx.paths
         let step = BuildStep(kind: "build", progress: "building \(plan.scheme) for \(plan.target.summary)",
                              timeout: options.timeout)
@@ -113,9 +114,16 @@ public struct BuildService: Sendable {
                                  errors: errors, warningCount: known.count,
                                  warnings: options.showWarnings ? known.all : nil,
                                  product: product, log: run.log, resultBundle: run.resultBundle, logTail: logTail,
-                                 worktree: ctx.state.name)
+                                 worktree: ctx.state.name, phone: plan.target.phoneUDID)
         report.take(known)
         return report
+    }
+
+    /// Asks devicectl about a phone target, so a phone it can't find is `device_unavailable` before xcodebuild runs.
+    /// A build doesn't need the phone unlocked, so the answer is ignored.
+    func refuseAMissingPhone(_ plan: BuildPlan) async throws {
+        guard let udid = plan.target.phoneUDID else { return }
+        _ = try await DevicectlClient(runner: runner, developerDir: plan.xcode.developerDir).isLocked(udid: udid)
     }
 
     /// The app a build that succeeded made, recorded as the latest build for its target.

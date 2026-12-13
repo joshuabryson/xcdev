@@ -21,10 +21,12 @@ public struct BuildReport: Reportable, ShowsWarnings {
     public let worktree: String
     /// What about the worktree's setup the reader should know, e.g. that it slows every build (`SetupNotes`).
     public var notes: [String] = []
+    /// The phone's UDID, when the build was for a phone.
+    public var phone: String?
 
     public init(succeeded: Bool, scheme: String, target: String, targetSummary: String, seconds: Double,
                 errors: [Diagnostic], warningCount: Int, warnings: [Diagnostic]?, product: AppProduct?, log: String,
-                resultBundle: String?, logTail: [String]?, worktree: String) {
+                resultBundle: String?, logTail: [String]?, worktree: String, phone: String? = nil) {
         self.succeeded = succeeded
         self.scheme = scheme
         self.target = target
@@ -38,6 +40,7 @@ public struct BuildReport: Reportable, ShowsWarnings {
         self.resultBundle = resultBundle
         self.logTail = logTail
         self.worktree = worktree
+        self.phone = phone
     }
 
     public var headline: String {
@@ -64,7 +67,20 @@ public struct BuildReport: Reportable, ShowsWarnings {
     public var failure: XcdError? {
         guard !succeeded else { return nil }
         return XcdError(.buildFailed, "build failed with \(errors.count) error\(errors.count == 1 ? "" : "s")",
-                        next: Diagnostic.next(after: errors, rerun: "xcd build"))
+                        next: signingFailedOnAPhone
+                            ? "run the app on this phone from Xcode once, so the phone is registered and has a "
+                                + "profile; then run `xcd build --device \(target)`"
+                            : Diagnostic.next(after: errors, rerun: "xcd build"))
+    }
+
+    /// A phone build failed on signing: xcd never registers a phone, so an unregistered one has no profile. "signing"
+    /// counts only as a whole word, so "assigning" and identifiers that hold it don't.
+    private var signingFailedOnAPhone: Bool {
+        guard phone != nil else { return false }
+        return errors.contains { error in
+            error.message.range(of: #"\bsigning\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+                || error.message.range(of: "provisioning profile", options: .caseInsensitive) != nil
+        }
     }
 }
 

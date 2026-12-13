@@ -1,0 +1,29 @@
+{
+  "actionTitle" : "Build \"SampleApp\"",
+  "analyzerWarningCount" : 0,
+  "analyzerWarnings" : [
+
+  ],
+  "destination" : {
+    "architecture" : "arm64e",
+    "deviceId" : "00008130-000A1B2C3D4E5F60",
+    "deviceName" : "iPhone",
+    "modelName" : "iPhone 16 Pro",
+    "osVersion" : "27.2",
+    "platform" : "iOS"
+  },
+  "endTime" : 1797092263.827,
+  "errorCount" : 1,
+  "errors" : [
+    {
+      "issueType" : "Uncategorized",
+      "message" : "Signing for \"SampleApp\" requires a development team. Select a development team in the Signing & Capabilities editor."
+    }
+  ],
+  "startTime" : 1797092263.229,
+  "status" : "failed",
+  "warningCount" : 0,
+  "warnings" : [
+
+  ]
+}
