@@ -27,9 +27,11 @@ extension ConfigTests {
         #expect(error.details == ["devices.phone.\(key): is not for a phone (a device with udid)"])
     }
 
-    @Test func anEmptyUdidIsInvalid() throws {
+    /// A bare `udid:` still names a phone, so it reads as an empty UDID rather than a device missing its type.
+    @Test(arguments: ["  phone: { udid: \"\" }\n", "  phone:\n    udid:\n"])
+    func anEmptyUdidIsInvalid(entry: String) throws {
         let error = try #require(throws: XcdError.self) {
-            try ConfigLoader.parse(main: "version: 1\nproject: App.xcodeproj\ndevices:\n  phone: { udid: \"\" }\n")
+            try ConfigLoader.parse(main: "version: 1\nproject: App.xcodeproj\ndevices:\n" + entry)
         }
         #expect(error.details == [
             "devices.phone.udid: is empty; `xcrun devicectl list devices` prints the phone's UDID",

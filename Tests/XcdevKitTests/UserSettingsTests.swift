@@ -110,6 +110,17 @@ import Testing
         #expect(error.next == Self.next)
     }
 
+    // An empty or bare udid is the user file's problem, not the project's.
+    @Test(arguments: ["devices:\n  phone: { udid: \"\" }\n", "devices:\n  phone:\n    udid:\n"])
+    func aPhoneInTheUserFileNeedsAUdid(text: String) throws {
+        let empty = "devices.phone.udid: is empty; `xcrun devicectl list devices` prints the phone's UDID"
+        let error = try #require(throws: XcdError.self) {
+            try ConfigLoader.parse(main: Self.project, user: user(text))
+        }
+        #expect(error.code == .configInvalid && error.details == [empty])
+        #expect(error.message == Self.path + " is invalid (1 problem)" && error.next == Self.next)
+    }
+
     @Test(arguments: [(".xcdev.yml", false), (".xcdev.local.yml", true)])
     func aDeviceNamedInBothTheUserFileAndAProjectFileIsRefused(file: String, inLocal: Bool) throws {
         let clash = "devices:\n  phone: { type: \"iPhone 18 Pro\" }\n"

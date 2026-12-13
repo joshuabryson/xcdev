@@ -106,6 +106,19 @@ public struct DeviceSpec: Codable, Sendable, Equatable {
         self.udid = udid
     }
 
+    /// A bare `udid:` still makes the device a phone, with an empty UDID, so its check says the UDID is empty instead
+    /// of asking for a type.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        type = try container.decodeIfPresent(String.self, forKey: .type)
+        runtime = try container.decodeIfPresent(String.self, forKey: .runtime)
+        platform = try container.decodeIfPresent(String.self, forKey: .platform)
+        pairWith = try container.decodeIfPresent(String.self, forKey: .pairWith)
+        isolation = try container.decodeIfPresent(String.self, forKey: .isolation)
+        let udid = try container.decodeIfPresent(String.self, forKey: .udid)
+        self.udid = udid ?? (container.contains(.udid) ? "" : nil)
+    }
+
     public var isMac: Bool { platform == "macOS" }
     public var isPhone: Bool { udid != nil }
     /// How a Mac launch keeps this worktree's data apart: `shared` when the key is absent.

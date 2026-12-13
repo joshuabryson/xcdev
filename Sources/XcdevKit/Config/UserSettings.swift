@@ -45,7 +45,7 @@ enum UserSettings {
     }
 
     /// The user file's problems: the schema's own, settings it can't hold, a version other than 1, and then the same
-    /// value checks a project's settings get.
+    /// value checks a project's settings and phones get.
     static func issues(_ node: Node) -> [ConfigIssue] {
         var issues = SchemaValidator.validate(node, against: ConfigSchema.v1, checkRequired: false)
         if case .object(_, let fields) = ConfigSchema.v1, let mapping = node.mapping {
@@ -59,7 +59,11 @@ enum UserSettings {
               let config = try? YAMLDecoder().decode(XcdevConfig.self,
                                                      from: ConfigLoader.plainKeys(NodeMerge.merge(base, node)))
         else { return [] }
-        return ConfigLoader.settingIssues(config) + ConfigLoader.simIssues(config)
+        let devices = config.allDevices
+        let deviceIssues = devices.sorted { $0.key < $1.key }.flatMap { name, spec in
+            ConfigLoader.deviceIssues(name, spec, among: devices)
+        }
+        return deviceIssues + ConfigLoader.settingIssues(config) + ConfigLoader.simIssues(config)
     }
 
     /// The user file may name a phone (a device holding `udid` alone) and no other device.
