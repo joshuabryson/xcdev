@@ -134,6 +134,28 @@ import XcdevTestSupport
         #expect(shellCall?.environment["XCD_DEVICE"] == "iphone" && shellCall?.environment["XCD_UDID"] == udid)
     }
 
+    /// A project command takes its device from XCD_DEVICE, so the refusal of a phone says that, not --device.
+    @Test func aCommandThatNeedsADeviceRefusesANamedPhone() async throws {
+        defer { worktree.remove() }
+        stubShell()
+        var ctx = try worktree.context(DeviceProvisionerPhoneTests.withPhone("""
+        version: 1
+        project: App.xcodeproj
+        devices:
+          iphone: { type: "iPhone 18 Pro" }
+        commands:
+          seed-db: { run: ./scripts/seed.sh, needs: [device] }
+        """), container: "App.xcodeproj")
+        let error = await #expect(throws: XcdError.self) {
+            try await runner(environment: ["XCD_DEVICE": "phone"]).run("seed-db", arguments: [], in: &ctx)
+        }
+        #expect(error?.code == .platformUnsupported)
+        #expect(error?.message == "`xcd seed-db` needs a simulator or the Mac, and 'phone' is a phone")
+        #expect(error?.next == "run it with XCD_DEVICE set to a simulator or Mac device, or set defaultDevice to one")
+        #expect(!fake.calls.contains { $0.argv.contains("simctl") })
+        #expect(shellCall == nil)
+    }
+
     @Test func xcdDeviceChoosesTheDevice() async throws {
         defer { worktree.remove() }
         stubShell()

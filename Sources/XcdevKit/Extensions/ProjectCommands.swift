@@ -94,6 +94,11 @@ public struct ProjectCommandRunner: Sendable {
     /// $XCD_DEVICE, else defaultDevice, else the only device a simulator or the Mac runs; errors name the command, not
     /// `--device`. A phone is not counted, and a named one is refused: the command's device is a simulator or the Mac.
     func deviceForCommand(_ command: String, requested: String?, config: XcdevConfig) throws -> String {
+        if let named = requested ?? config.defaultDevice, config.allDevices[named]?.isPhone == true {
+            throw XcdError(.platformUnsupported,
+                           "`xcd \(command)` needs a simulator or the Mac, and '\(named)' is a phone",
+                           next: "run it with XCD_DEVICE set to a simulator or Mac device, or set defaultDevice to one")
+        }
         let names = config.devicesOnThisMac.keys.sorted()
         if names.isEmpty {
             throw XcdError(.usage, "`xcd \(command)` needs a device, but .xcdev.yml has no devices",

@@ -67,7 +67,8 @@ import XcdevTestSupport
 
     @Test func aDefaultDeviceThatIsAPhoneIsRefusedWhereASimulatorIsNeeded() throws {
         let config = try Self.config([Self.iphone, Self.mac, Self.phone], defaultDevice: "phone")
-        #expect(throws: XcdError.self) { try provisioner.deviceName(nil, config: config) }
+        let error = try #require(throws: XcdError.self) { try provisioner.deviceName(nil, config: config) }
+        #expect(error.code == .platformUnsupported && error.message == Self.refusal && error.next == Self.refusalNext)
         #expect(try provisioner.deviceName(nil, config: config, allowsPhone: true) == "phone")
     }
 
