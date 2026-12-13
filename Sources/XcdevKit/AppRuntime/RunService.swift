@@ -103,6 +103,7 @@ public struct RunService: Sendable {
     /// Build (unless `noBuild`), boot, install, launch, and watch for a crash.
     public func run(_ build: BuildOptions, noBuild: Bool, launch: LaunchOptions,
                     in ctx: inout WorktreeContext) async throws -> RunReport {
+        try refusePhone(build.device, in: ctx)
         let plan = try launch.plan(config: ctx.config)
         try requireMacForShow(build.device, launch.show, in: ctx)
         var buildReport: BuildReport?
@@ -195,13 +196,15 @@ public struct RunService: Sendable {
 
     /// The latest build's app for `device` and its host, cloning the simulator on first use. A Mac app's product is the
     /// device's derived identity, for every `boot`: under `isolation: suffix`, this worktree's copy, which only `begin`
-    /// makes, once the running copy is stopped.
-    func prepare(_ device: String?, boot: Bool, show: Bool = false,
+    /// makes, once the running copy is stopped. A phone is refused unless `allowsPhone`.
+    func prepare(_ device: String?, boot: Bool, show: Bool = false, allowsPhone: Bool = false,
                  in ctx: inout WorktreeContext) async throws -> PreparedApp {
         let container = try ProjectContainer.resolve(config: ctx.config, worktreeRoot: ctx.location.worktreeRoot)
-        let name = try builds.provisioner.targetName(device, container: container, config: ctx.config)
+        let name = try builds.provisioner.targetName(device, container: container, config: ctx.config,
+                                                     allowsPhone: allowsPhone)
         let built = try Self.recordedProduct(for: name, requested: device, in: ctx)
-        let target = try await builds.provisioner.buildTarget(device, container: container, in: &ctx)
+        let target = try await builds.provisioner.buildTarget(device, container: container, allowsPhone: allowsPhone,
+                                                              in: &ctx)
         guard let clone = target.device else {
             let host = MacAppHost(runner: builds.runner, sleep: sleep).showing(show)
             let product = MacIsolationService.product(built, device: name, in: ctx)
@@ -329,6 +332,16 @@ public struct RunService: Sendable {
         guard temporary.contains(where: { worktreeRoot.hasPrefix($0) }) else { return nil }
         return "this worktree is in a temporary directory, where simulators can't write app output, "
             + "so the app log stays empty; move the project elsewhere to capture it"
+    }
+}
+
+/// What `run` refuses before it builds.
+extension RunService {
+    /// `run` refuses a phone before it builds. Only a named device or `defaultDevice` can be a phone, so the device is
+    /// resolved without the project, which a pre-build hook may generate.
+    func refusePhone(_ device: String?, in ctx: WorktreeContext) throws {
+        guard device != nil || ctx.config.defaultDevice != nil else { return }
+        _ = try builds.provisioner.deviceName(device, config: ctx.config)
     }
 }
 

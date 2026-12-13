@@ -116,6 +116,24 @@ import XcdevTestSupport
         #expect(shellCall?.environment["XCD_UDID"] == udid)
     }
 
+    /// A phone is used only when it is named, so one simulator beside it is still the only device.
+    @Test func aCommandThatNeedsADeviceDoesNotCountAPhone() async throws {
+        defer { worktree.remove() }
+        _ = try FakeSimulators(runner: fake, catalogJSON: Fixture.string("simctl-list.json"))
+        stubShell()
+        var ctx = try worktree.context(DeviceProvisionerPhoneTests.withPhone("""
+        version: 1
+        project: App.xcodeproj
+        devices:
+          iphone: { type: "iPhone 18 Pro" }
+        commands:
+          seed-db: { run: ./scripts/seed.sh, needs: [device] }
+        """), container: "App.xcodeproj")
+        _ = try await runner().run("seed-db", arguments: [], in: &ctx)
+        let udid = try #require(ctx.state.devices["iphone"]?.udid)
+        #expect(shellCall?.environment["XCD_DEVICE"] == "iphone" && shellCall?.environment["XCD_UDID"] == udid)
+    }
+
     @Test func xcdDeviceChoosesTheDevice() async throws {
         defer { worktree.remove() }
         stubShell()

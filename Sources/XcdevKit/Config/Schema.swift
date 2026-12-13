@@ -65,7 +65,9 @@ public enum ConfigSchema {
                         example: "schemes:\n  test: AppTests"),
         ]), example: "schemes:\n  app: App\n  test: AppTests"),
         SchemaField("defaultDevice", .string("Device (a key under devices) used when --device is omitted."),
-                    default: "the only device, if exactly one is configured", example: "defaultDevice: iphone"),
+                    default: "the only simulator or Mac device, if exactly one is configured; a phone is used only "
+                        + "when named",
+                    example: "defaultDevice: iphone"),
         SchemaField("devices", .map("Named devices. Each simulator device gets its own clone per worktree, created on "
                                         + "first use. A phone (udid) is used only when it is named.",
                                     .object("A device.", [

@@ -11,6 +11,14 @@ public enum DeviceResolver {
                      + "for a simulator, pass --device with a simulator device")
     }
 
+    /// The one refusal of a phone by every command that needs a simulator or the Mac.
+    public static func phoneRefused(_ name: String) -> XcdError {
+        XcdError(.platformUnsupported,
+                 "device '\(name)' is a phone: xcd only builds, installs, uninstalls, and tests on a phone",
+                 next: "pass --device with a simulator or Mac device; to put the app on the phone, "
+                     + "run `xcd build --device \(name)`, then `xcd install --device \(name)`")
+    }
+
     public static func resolve(name: String, spec: DeviceSpec, catalog: SimCatalog,
                                compatibility: RuntimeCompatibility? = nil) throws -> ResolvedDevice {
         guard let typeQuery = spec.type, !spec.isMac else { throw macHasNoSimulator(name) }

@@ -64,7 +64,7 @@ public struct ProjectCheck: DoctorCheck {
     /// Each simulator device that does not resolve to an installed type and runtime, its clone's runtime kept.
     func deviceProblems(_ config: XcdevConfig, _ project: DoctorProject, catalog: SimCatalog,
                         compatibility: RuntimeCompatibility?) -> [DoctorProblem] {
-        config.allDevices.sorted(by: { $0.key < $1.key }).filter { !$0.value.isMac }.compactMap { name, spec in
+        config.devicesOnThisMac.sorted(by: { $0.key < $1.key }).filter { !$0.value.isMac }.compactMap { name, spec in
             var effective = spec
             if let pinned = project.state?.devices[name] { effective.runtime = pinned.runtimeIdentifier }
             do {

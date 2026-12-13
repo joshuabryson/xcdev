@@ -199,6 +199,17 @@ import XcdevTestSupport
         #expect(follow?.code == .simulatorFailed)
     }
 
+    @Test func logsRefuseAPhone() async throws {
+        defer { worktree.remove() }
+        var ctx = try worktree.context(DeviceProvisionerPhoneTests.withPhone(BuildServiceTests.config),
+                                       container: "App.xcodeproj")
+        let error = await #expect(throws: XcdError.self) {
+            try await service.logs(LogOptions(device: "phone"), in: &ctx)
+        }
+        #expect(error?.code == .platformUnsupported && error?.message == DeviceProvisionerPhoneTests.refusal)
+        #expect(fake.calls.isEmpty)
+    }
+
     @Test func notBuiltOrNeverLaunched() async throws {
         defer { worktree.remove() }
         var unbuilt = try context(product: nil)

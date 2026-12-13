@@ -140,6 +140,17 @@ extension JourneyRunTests {
         #expect(!rig.fake.commandLines.dropFirst(before).contains { $0.contains("simctl") })
     }
 
+    /// idb drives simulators only: a journey on a phone is refused before anything is built or booted.
+    @Test func aJourneyRefusesAPhone() async throws {
+        let rig = try JourneyRig(yaml: DeviceProvisionerPhoneTests.withPhone(StepRunnerRig.yaml))
+        defer { rig.remove() }
+        try rig.journey("a", Self.passing)
+        let before = rig.fake.calls.count
+        let error = await #expect(throws: XcdError.self) { try await rig.run(device: "phone") }
+        #expect(error?.code == .platformUnsupported && error?.message == DeviceProvisionerPhoneTests.refusal)
+        #expect(rig.fake.calls.count == before)
+    }
+
     /// A hand-written `approved` line for journey `a` fails a run that names only `b`.
     @Test func aFlaggedLockFailsANamedRunOfAnotherJourney() async throws {
         let rig = try JourneyRig()

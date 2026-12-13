@@ -122,6 +122,18 @@ extension RouteServiceTests {
         #expect(fake.calls.isEmpty && ctx.state.devices.isEmpty)
     }
 
+    @Test func openRefusesAPhone() async throws {
+        defer { worktree.remove() }
+        var ctx = try worktree.context(DeviceProvisionerPhoneTests.withPhone(Self.config), container: "App.xcodeproj")
+        try setUp(ctx, pids: [500])
+        let svc = service()
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await svc.open(item(), OpenOptions(device: "phone"), in: &ctx)
+        }
+        #expect(error?.code == .platformUnsupported && error?.message == DeviceProvisionerPhoneTests.refusal)
+        #expect(fake.calls.isEmpty)
+    }
+
     @Test func mistakesAreReportedBeforeTheDeviceIsTouched() async throws {
         defer { worktree.remove() }
         var ctx = try context()

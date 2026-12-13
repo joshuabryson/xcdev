@@ -69,7 +69,7 @@ public struct ProjectCommandRunner: Sendable {
             device = name
         }
         if spec.needsBuild { try await ensureBuild(for: name, device: requested, in: &ctx) }
-        return device ?? (try? builds.provisioner.deviceName(requested, config: ctx.config))
+        return device ?? (try? builds.provisioner.deviceName(requested, config: ctx.config, allowsPhone: true))
     }
 
     /// What `/bin/sh -c` is given for a command's `run`: the command with the caller's arguments after it.
@@ -91,9 +91,10 @@ public struct ProjectCommandRunner: Sendable {
         return String(kept)
     }
 
-    /// $XCD_DEVICE, else defaultDevice, else the only device; errors name the command, not `--device`.
+    /// $XCD_DEVICE, else defaultDevice, else the only device a simulator or the Mac runs; errors name the command, not
+    /// `--device`. A phone is not counted, and a named one is refused: the command's device is a simulator or the Mac.
     func deviceForCommand(_ command: String, requested: String?, config: XcdevConfig) throws -> String {
-        let names = config.allDevices.keys.sorted()
+        let names = config.devicesOnThisMac.keys.sorted()
         if names.isEmpty {
             throw XcdError(.usage, "`xcd \(command)` needs a device, but .xcdev.yml has no devices",
                            next: "add one under `devices:` in .xcdev.yml (see `xcd config explain devices`)")

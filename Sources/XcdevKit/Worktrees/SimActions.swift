@@ -50,13 +50,13 @@ extension DeviceProvisioner {
     }
 
     /// Shuts down every booted simulator clone of the worktree and ends each clone's session. Devices are listed
-    /// sorted; a Mac has no simulator and is left out.
+    /// sorted; a Mac and a phone have no simulator and are left out.
     public func shutdownAllReport(in ctx: WorktreeContext,
                                   detached: (any DetachedProcessLaunching)? = nil) async throws -> ShutdownAllReport {
         let catalog = try await simctl(for: ctx).catalog()
         let states = Dictionary(catalog.devices.map { ($0.udid, $0.state) }, uniquingKeysWith: { first, _ in first })
         var devices: [ShutdownAllReport.Device] = []
-        for name in ctx.config.allDevices.filter({ !$0.value.isMac }).keys.sorted() {
+        for name in ctx.config.devicesOnThisMac.filter({ !$0.value.isMac }).keys.sorted() {
             devices.append(try await shutdownOne(name, states: states, in: ctx, detached))
         }
         return ShutdownAllReport(devices: devices, worktree: ctx.state.name)
@@ -118,12 +118,13 @@ extension DeviceProvisioner {
 }
 
 extension ContextInfo {
-    /// An explicit device must be valid; without one, use the default if there is one, else report no device.
+    /// An explicit device must be valid; without one, use the default if there is one, else report no device. A phone
+    /// is a valid device here.
     public static func resolve(ctx: WorktreeContext, requestedDevice: String?, provisioner: DeviceProvisioner,
                                output: OutputFormat? = nil) throws -> ContextInfo {
         let name = requestedDevice != nil
-            ? try provisioner.deviceName(requestedDevice, config: ctx.config)
-            : try? provisioner.deviceName(nil, config: ctx.config)
+            ? try provisioner.deviceName(requestedDevice, config: ctx.config, allowsPhone: true)
+            : try? provisioner.deviceName(nil, config: ctx.config, allowsPhone: true)
         return build(ctx: ctx, device: name, output: output)
     }
 }

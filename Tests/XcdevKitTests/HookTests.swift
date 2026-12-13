@@ -82,6 +82,19 @@ import XcdevTestSupport
         #expect(xcodebuild.runs.count == 2)          // the failed hook stopped the third build
     }
 
+    /// A phone has no clone: its UDID comes from the config, and it has no runtime.
+    @Test func preBuildNamesAPhoneWithItsUdid() async throws {
+        defer { worktree.remove() }
+        var ctx = try worktree.context(DeviceProvisionerPhoneTests.withPhone(BuildServiceTests.config) + "\nhooks:\n"
+                                           + #"  pre-build: 'printf "%s|%s|%s\n" "$XCD_DEVICE" "$XCD_UDID" "#
+                                           + #""$XCD_RUNTIME" > pre-build.txt'"#,
+                                       container: "App.xcodeproj")
+        let builds = BuildService(runner: fake, provisioner: worktree.provisioner, hooks: hooks)
+        try await builds.runPreBuild(device: "phone", in: &ctx)
+        #expect(try String(contentsOfFile: worktree.root + "/pre-build.txt", encoding: .utf8)
+                == "phone|\(DeviceProvisionerPhoneTests.udid)|\n")
+    }
+
     @Test func preBuildRunsBeforeTheProjectIsResolved() async throws {
         defer { worktree.remove() }
         let xcodebuild = FakeXcodebuild(runner: fake)

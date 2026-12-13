@@ -60,6 +60,20 @@ import XcdevTestSupport
                 + "or build first with `xcd build --device iphone`")
     }
 
+    /// idb drives simulators only: a phone is refused before a clone or a companion is started.
+    @Test func uiTreeRefusesAPhone() async throws {
+        let rig = try SimulatorUIRig([try ScriptedCompanion()],
+                                     yaml: DeviceProvisionerPhoneTests.withPhone(SimulatorUIRig.yaml))
+        defer { rig.remove() }
+        var onPhone = options
+        onPhone.device = "phone"
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await rig.service.tree(all: false, onPhone, in: &rig.ctx)
+        }
+        #expect(error?.code == .platformUnsupported && error?.message == DeviceProvisionerPhoneTests.refusal)
+        #expect(rig.worktree.runner.calls.isEmpty && rig.detached.starts.isEmpty)
+    }
+
     /// `--all` lists what is off the screen; without it, only what is on it. The lists screen has cards scrolled off
     /// to the right.
     @Test func treeAllListsWhatIsOffTheScreen() async throws {

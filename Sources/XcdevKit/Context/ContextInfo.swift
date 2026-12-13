@@ -21,12 +21,19 @@ public struct ContextInfo: Reportable {
                             worktreeName: worktreeName, device: device ?? config?.defaultDevice).directory
     }
 
-    /// Reports only already-provisioned devices and already-built apps; building context never clones or builds.
+    /// A phone's UDID, which its config entry holds: a phone has no clone.
+    static func phoneUdid(_ device: String?, in ctx: WorktreeContext) -> String? {
+        device.flatMap { ctx.config.allDevices[$0]?.udid }
+    }
+
+    /// Reports only already-provisioned devices and already-built apps; building context never clones or builds. A
+    /// phone's UDID comes from the config, and it has no runtime.
     public static func build(ctx: WorktreeContext, device: String?, output: OutputFormat? = nil) -> ContextInfo {
         let provisioned = device.flatMap { ctx.state.devices[$0] }
         let product = device.flatMap { try? AppStateStore.load(ctx.paths).builds[$0]?.product }
         return ContextInfo(projectRoot: ctx.location.projectRoot, worktree: ctx.location.worktreeRoot,
-                           worktreeName: ctx.state.name, device: device, udid: provisioned?.udid,
+                           worktreeName: ctx.state.name, device: device,
+                           udid: provisioned?.udid ?? phoneUdid(device, in: ctx),
                            runtime: provisioned?.runtime, derivedData: ctx.paths.derivedData,
                            appPath: product?.path, bundleId: product?.bundleId,
                            developerDir: ctx.xcode?.developerDir, output: output?.rawValue,
@@ -44,10 +51,11 @@ public struct ContextInfo: Reportable {
     }
 
     /// The context before a build resolves its project, simulator, and app (for `pre-build`): the requested device's
-    /// name, but no UDID, runtime, or app, even when an earlier build already has them.
+    /// name, but no simulator UDID, runtime, or app, even when an earlier build already has them. A phone's UDID is in
+    /// the config, so it is set.
     public static func beforeBuild(ctx: WorktreeContext, device: String?, output: OutputFormat? = nil) -> ContextInfo {
         ContextInfo(projectRoot: ctx.location.projectRoot, worktree: ctx.location.worktreeRoot,
-                    worktreeName: ctx.state.name, device: device, udid: nil, runtime: nil,
+                    worktreeName: ctx.state.name, device: device, udid: phoneUdid(device, in: ctx), runtime: nil,
                     derivedData: ctx.paths.derivedData, appPath: nil, bundleId: nil,
                     developerDir: ctx.xcode?.developerDir, output: output?.rawValue,
                     mediaDir: media(ctx.config, location: ctx.location, worktreeName: ctx.state.name, device: device))

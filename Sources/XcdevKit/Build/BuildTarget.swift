@@ -24,16 +24,21 @@ public struct BuildTarget: Sendable, Equatable {
 }
 
 extension DeviceProvisioner {
-    /// The target's name without provisioning anything: `host` for a package with no devices, else the device.
-    public func targetName(_ requested: String?, container: ProjectContainer, config: XcdevConfig) throws -> String {
-        if requested == nil, config.allDevices.isEmpty, container.isPackage { return BuildTarget.hostName }
-        return try deviceName(requested, config: config)
+    /// The target's name without provisioning anything: `host` for a package with no device named, no
+    /// `defaultDevice`, and no device a simulator or the Mac runs; else the device. A phone is refused unless
+    /// `allowsPhone`.
+    public func targetName(_ requested: String?, container: ProjectContainer, config: XcdevConfig,
+                           allowsPhone: Bool = false) throws -> String {
+        if requested == nil, config.defaultDevice == nil, config.devicesOnThisMac.isEmpty, container.isPackage {
+            return BuildTarget.hostName
+        }
+        return try deviceName(requested, config: config, allowsPhone: allowsPhone)
     }
 
     /// The target as an xcodebuild destination, cloning its simulator on first use.
-    public func buildTarget(_ requested: String?, container: ProjectContainer,
+    public func buildTarget(_ requested: String?, container: ProjectContainer, allowsPhone: Bool = false,
                             in ctx: inout WorktreeContext) async throws -> BuildTarget {
-        let name = try targetName(requested, container: container, config: ctx.config)
+        let name = try targetName(requested, container: container, config: ctx.config, allowsPhone: allowsPhone)
         if name == BuildTarget.hostName || ctx.config.allDevices[name]?.isMac == true {
             return BuildTarget(name: name, destination: .macOS, device: nil)
         }

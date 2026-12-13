@@ -64,20 +64,24 @@ public struct BuildService: Sendable {
 
     /// Runs the `pre-build` hook first, before the project, scheme, or simulator is resolved, so a hook can
     /// generate the project (xcodegen, tuist). Its context names the requested device, or the default one, but
-    /// has no UDID, runtime, or app yet. Only Xcode is resolved first, for DEVELOPER_DIR.
+    /// has no simulator UDID, runtime, or app yet; a phone's UDID comes from the config. Only Xcode is resolved first,
+    /// for DEVELOPER_DIR.
     func runPreBuild(device requested: String?, in ctx: inout WorktreeContext) async throws {
         guard let hooks, ctx.config.hooks?.command(for: .preBuild) != nil else { return }
         _ = try await provisioner.ensureXcode(&ctx)
-        let device = ctx.config.allDevices.isEmpty ? nil : try provisioner.deviceName(requested, config: ctx.config)
+        let config = ctx.config
+        let device = requested == nil && config.defaultDevice == nil && config.devicesOnThisMac.isEmpty
+            ? nil : try provisioner.deviceName(requested, config: config, allowsPhone: true)
         try await hooks.run(.preBuild, config: ctx.config,
                             context: .beforeBuild(ctx: ctx, device: device, output: hooks.output), logs: ctx.paths)
     }
 
-    /// Resolves the Xcode, the container, the target (cloning its simulator on first use), and the scheme.
+    /// Resolves the Xcode, the container, the target (cloning its simulator on first use), and the scheme. Build and
+    /// test use a phone, so a phone target is allowed.
     public func plan(device: String?, scheme: String?, role: SchemeRole,
                      in ctx: inout WorktreeContext) async throws -> BuildPlan {
         let tools = try await tools(in: &ctx)
-        let target = try await provisioner.buildTarget(device, container: tools.container, in: &ctx)
+        let target = try await provisioner.buildTarget(device, container: tools.container, allowsPhone: true, in: &ctx)
         let scheme = try await resolveScheme(scheme, role: role, with: tools, in: ctx)
         return BuildPlan(xcode: tools.xcode, container: tools.container, target: target, scheme: scheme,
                          skipMacroValidation: ctx.config.skipsMacroValidation)

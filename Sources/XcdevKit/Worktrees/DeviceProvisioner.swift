@@ -18,22 +18,30 @@ public struct DeviceProvisioner: Sendable {
         self.devicesDirectory = devicesDirectory
     }
 
-    /// `--device` value, else `defaultDevice`, else the only configured device.
-    public func deviceName(_ requested: String?, config: XcdevConfig) throws -> String {
-        let names = config.allDevices.keys.sorted()
+    /// `--device` value, else `defaultDevice`, else the only device a simulator or the Mac runs: a phone is used only
+    /// when it is named. Unless `allowsPhone`, a phone is refused, and the names a `next:` line offers leave it out.
+    public func deviceName(_ requested: String?, config: XcdevConfig, allowsPhone: Bool = false) throws -> String {
+        let names = (allowsPhone ? config.allDevices : config.devicesOnThisMac).keys.sorted()
+        let onThisMac = config.devicesOnThisMac.keys.sorted()
+        let name: String
         if let requested {
             guard config.allDevices[requested] != nil else {
                 throw XcdError(.deviceUnknown, "no device named '\(requested)' in .xcdev.yml",
                                next: names.isEmpty ? "add a device under `devices:` in .xcdev.yml"
                                                    : "use one of: \(names.joined(separator: ", "))")
             }
-            return requested
+            name = requested
+        } else if let preferred = config.defaultDevice {
+            name = preferred
+        } else if onThisMac.count == 1 {
+            name = onThisMac[0]
+        } else {
+            throw XcdError(.usage, "no --device given and no defaultDevice in .xcdev.yml",
+                           next: names.isEmpty ? "add a device under `devices:` in .xcdev.yml"
+                                               : "pass --device <\(names.joined(separator: "|"))> or set defaultDevice")
         }
-        if let preferred = config.defaultDevice { return preferred }
-        if names.count == 1 { return names[0] }
-        throw XcdError(.usage, "no --device given and no defaultDevice in .xcdev.yml",
-                       next: names.isEmpty ? "add a device under `devices:` in .xcdev.yml"
-                                           : "pass --device <\(names.joined(separator: "|"))> or set defaultDevice")
+        if !allowsPhone, config.allDevices[name]?.isPhone == true { throw DeviceResolver.phoneRefused(name) }
+        return name
     }
 
     /// Resolves the configured Xcode and pins it in worktree.json. Once per command the pin is checked against
@@ -59,11 +67,15 @@ public struct DeviceProvisioner: Sendable {
         SimctlClient(runner: runner, developerDir: ctx.xcode?.developerDir, devicesDirectory: devicesDirectory)
     }
 
-    /// The simulator device `name`, or `device_unknown`, or `platform_unsupported` for a Mac.
+    /// The simulator device `name`, or `device_unknown`, or `platform_unsupported` for a phone or a Mac. Every clone
+    /// and boot comes through here, so no command can treat a phone as a simulator.
     private func simulatorSpec(_ name: String, config: XcdevConfig) throws -> DeviceSpec {
         guard let spec = config.allDevices[name] else {
             _ = try deviceName(name, config: config)      // throws device_unknown with suggestions
             throw XcdError(.deviceUnknown, "no device named '\(name)'")
+        }
+        guard !spec.isPhone else {
+            throw DeviceResolver.phoneRefused(name)
         }
         guard !spec.isMac else {
             throw DeviceResolver.macHasNoSimulator(name)

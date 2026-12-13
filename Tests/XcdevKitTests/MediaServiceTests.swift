@@ -75,6 +75,17 @@ import XcdevTestSupport
         #expect(second.gitignoreAdded == nil && !second.text.contains("gitignore"))
     }
 
+    @Test func screenshotRefusesAPhone() async throws {
+        defer { worktree.remove() }
+        let service = service(Self.startingAtOnce(), sleep: Instant.sleep)
+        var ctx = try worktree.context(DeviceProvisionerPhoneTests.withPhone(Self.yaml))
+        let error = await #expect(throws: XcdError.self) {
+            _ = try await service.screenshot(device: "phone", out: nil, in: &ctx)
+        }
+        #expect(error?.code == .platformUnsupported && error?.message == DeviceProvisionerPhoneTests.refusal)
+        #expect(worktree.runner.calls.isEmpty)
+    }
+
     @Test func aGitignoreThatCantBeWrittenIsAWarningNotAFailure() async throws {
         defer { worktree.remove() }
         var (service, ctx) = try setup()

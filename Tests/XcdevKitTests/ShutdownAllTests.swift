@@ -70,6 +70,15 @@ import XcdevTestSupport
             """)
     }
 
+    /// A phone has no simulator, so `--all` does not list it.
+    @Test func shutdownAllLeavesAPhoneOut() async throws {
+        defer { cleanUp() }
+        var phoned = try worktree.context(DeviceProvisionerPhoneTests.withPhone(Self.yaml))
+        phoned.state = ctx.state
+        let report = try await provisioner.shutdownAllReport(in: phoned, detached: detached)
+        #expect(report.devices.map(\.device) == ["ipad", "iphone", "watch"])
+    }
+
     @Test func nothingBootedIsOneLine() async throws {
         defer { cleanUp() }
         simulators.setState("Shutdown", udid: iphone)

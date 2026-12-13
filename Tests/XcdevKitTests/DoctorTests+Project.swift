@@ -54,6 +54,22 @@ extension DoctorTests {
         #expect(try WorktreeStateStore.load(main.paths)?.xcode == nil)
     }
 
+    /// A phone has no simulator to resolve, so doctor's device checks leave it out.
+    @Test func aPhoneIsNotADeviceProblem() async throws {
+        let made = try await setup(config: DeviceProvisionerPhoneTests.withPhone("""
+        version: 1
+        project: App.xcodeproj
+        defaultDevice: sim
+        devices:
+          sim: { type: "iPhone 99" }
+        """))
+        defer { made.project.remove() }
+        let report = await doctor(made.project).run(fix: false, checks: [ProjectCheck()], from: made.project.root)
+        let found = report.problems.filter { $0.check == "project" }
+        #expect(found.contains { $0.message.hasPrefix("device type 'iPhone 99' (devices.sim.type)") })  // walked
+        #expect(!found.contains { $0.message.contains("phone") })
+    }
+
     /// Re-pinned to an installed Xcode between detect and fix, the worktree keeps its pin.
     @Test func aWorktreeRepinnedMeanwhileIsNotUnpinned() async throws {
         let made = try await setup()
