@@ -53,7 +53,8 @@ struct LaunchCommand: AsyncParsableCommand {
 
 struct InstallCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "install", abstract: "Install the latest build on the device's clone (booting it if needed).")
+        commandName: "install",
+        abstract: "Install the latest build on the device: its simulator clone (booting it if needed) or a phone.")
     @OptionGroup var target: TargetOptions
     @OptionGroup var options: GlobalOptions
 
@@ -67,7 +68,8 @@ struct InstallCommand: AsyncParsableCommand {
 
 struct UninstallCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "uninstall", abstract: "Remove the app (and its data) from the device's clone.")
+        commandName: "uninstall",
+        abstract: "Remove the app (and its data) from the device: its simulator clone or a phone.")
     @OptionGroup var target: TargetOptions
     @OptionGroup var options: GlobalOptions
 

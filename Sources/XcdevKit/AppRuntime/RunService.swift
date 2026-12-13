@@ -127,31 +127,28 @@ public struct RunService: Sendable {
     }
 
     public func install(device: String?, in ctx: inout WorktreeContext) async throws -> AppActionReport {
-        let app = try await prepare(device, boot: true, in: &ctx)
-        guard app.target.device != nil else {
-            return AppActionReport(action: "nothing to install", bundleId: app.product.bundleId,
-                                   target: app.target.name,
-                                   note: "macOS apps run from this worktree (its DerivedData, "
-                                       + "or .xcdev/mac under isolation: suffix)",
-                                   worktree: ctx.state.name)
-        }
+        let app = try await prepare(device, boot: true, allowsPhone: true, in: &ctx)
+        if let none = Self.nothing(to: "install", app, ctx) { return none }
         try await app.host.install(app.product)
         return AppActionReport(action: "installed", bundleId: app.product.bundleId, target: app.target.name, note: nil,
                                worktree: ctx.state.name)
     }
 
     public func uninstall(device: String?, in ctx: inout WorktreeContext) async throws -> AppActionReport {
-        let app = try await prepare(device, boot: true, in: &ctx)
-        guard app.target.device != nil else {
-            return AppActionReport(action: "nothing to uninstall", bundleId: app.product.bundleId,
-                                   target: app.target.name,
-                                   note: "macOS apps run from this worktree (its DerivedData, "
-                                       + "or .xcdev/mac under isolation: suffix)",
-                                   worktree: ctx.state.name)
-        }
+        let app = try await prepare(device, boot: true, allowsPhone: true, in: &ctx)
+        if let none = Self.nothing(to: "uninstall", app, ctx) { return none }
         try await app.host.uninstall(app.product)
         return AppActionReport(action: "uninstalled", bundleId: app.product.bundleId, target: app.target.name,
                                note: nil, worktree: ctx.state.name)
+    }
+
+    /// A Mac app runs from this worktree's build, so there is nothing to install or uninstall.
+    private static func nothing(to verb: String, _ app: PreparedApp, _ ctx: WorktreeContext) -> AppActionReport? {
+        guard app.target.destination == .macOS else { return nil }
+        return AppActionReport(action: "nothing to \(verb)", bundleId: app.product.bundleId, target: app.target.name,
+                               note: "macOS apps run from this worktree (its DerivedData, "
+                                   + "or .xcdev/mac under isolation: suffix)",
+                               worktree: ctx.state.name)
     }
 
     public func terminate(device: String?, in ctx: inout WorktreeContext) async throws -> AppActionReport {
@@ -205,6 +202,11 @@ public struct RunService: Sendable {
         let built = try Self.recordedProduct(for: name, requested: device, in: ctx)
         let target = try await builds.provisioner.buildTarget(device, container: container, allowsPhone: allowsPhone,
                                                               in: &ctx)
+        if let udid = target.phoneUDID {
+            let phone = DevicectlClient(runner: builds.runner, developerDir: ctx.xcode?.developerDir)
+            return PreparedApp(target: target, product: built,
+                               host: PhoneAppHost(devicectl: phone, udid: udid, name: name))
+        }
         guard let clone = target.device else {
             let host = MacAppHost(runner: builds.runner, sleep: sleep).showing(show)
             let product = MacIsolationService.product(built, device: name, in: ctx)
@@ -352,8 +354,9 @@ extension RunService {
     static func recordedProduct(for target: String, requested: String?, in ctx: WorktreeContext) throws -> AppProduct {
         guard let record = try AppStateStore.load(ctx.paths).builds[target] else {
             let flag = requested.map { " --device \($0)" } ?? ""
+            let alsoRun = ctx.config.allDevices[target]?.isPhone == true ? "" : " (or `xcd run\(flag)`)"
             throw XcdError(.appNotBuilt, "the app has not been built for \(target) in this worktree",
-                           next: "run `xcd build\(flag)` (or `xcd run\(flag)`)")
+                           next: "run `xcd build\(flag)`\(alsoRun)")
         }
         guard let product = record.product else {
             throw XcdError(.usage, "scheme \(record.scheme) builds no app, so there is nothing to install or run",

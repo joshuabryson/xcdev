@@ -46,4 +46,31 @@ struct PhysicalDeviceIntegrationTests {
             #expect(test.outcome == .passed && test.counts.passed >= 1, "\(test.text)")
         }
     }
+
+    /// The bundle ids `devicectl` lists on the phone.
+    func installedApps() async throws -> String {
+        let output = try await SystemProcessRunner().run(Invocation.xcrun(
+            ["devicectl", "device", "info", "apps", "--device", phoneUDID, "--include-all-apps"],
+            developerDir: nil, timeout: .seconds(60)))
+        return output.stdoutString
+    }
+
+    @Test func installsAndUninstallsTheSampleAppOnThePhone() async throws {
+        let project = try phoneProject()
+        try await withCleanup(project) { svc in
+            try FixtureEdit.signForPhone(pbxproj: project.root + "/SampleApp.xcodeproj/project.pbxproj",
+                                         team: phoneTeam)
+            var ctx = try await svc.open(worktree: nil)
+            let build = try await svc.builds.build(BuildOptions(device: "phone"), in: &ctx)
+            #expect(build.succeeded, "\(build.text)")
+
+            let install = try await svc.apps.install(device: "phone", in: &ctx)
+            #expect(install.action == "installed", "\(install.text)")
+            #expect(try await installedApps().contains("dev.xcdev.SampleApp"))
+
+            let uninstall = try await svc.apps.uninstall(device: "phone", in: &ctx)
+            #expect(uninstall.action == "uninstalled", "\(uninstall.text)")
+            #expect(try await installedApps().contains("dev.xcdev.SampleApp") == false)
+        }
+    }
 }

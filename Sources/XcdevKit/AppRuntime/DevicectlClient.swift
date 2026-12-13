@@ -20,6 +20,18 @@ public struct DevicectlClient: Sendable {
         return answer?.result?.passcodeRequired ?? false
     }
 
+    /// Installs the app bundle at `appPath` on the phone, replacing a copy that is there.
+    public func install(udid: String, appPath: String) async throws {
+        _ = try await run(["device", "install", "app"], udid: udid, then: [appPath], doing: "install the app",
+                          timeout: .seconds(600))
+    }
+
+    /// Removes the app, and its data, from the phone.
+    public func uninstall(udid: String, bundleId: String) async throws {
+        _ = try await run(["device", "uninstall", "app"], udid: udid, then: [bundleId], doing: "uninstall the app",
+                          timeout: .seconds(120))
+    }
+
     /// Runs `devicectl <verb…> --device <udid> --json-output - <trailing…>`; `doing` says what the call is for, in
     /// its failure.
     func run(_ verb: [String], udid: String, then trailing: [String] = [], doing: String,

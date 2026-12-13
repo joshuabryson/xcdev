@@ -60,6 +60,22 @@ import XcdevTestSupport
         #expect(bare?.message == "devicectl could not read the lock state: ERROR: Something else went wrong.")
     }
 
+    @Test func installAndUninstallPassTheAppAndTheBundleId() async throws {
+        fake.stub(["xcrun", "devicectl", "device", "install", "app"], stdout: "{}")
+        fake.stub(["xcrun", "devicectl", "device", "uninstall", "app"], stdout: "{}")
+        try await client.install(udid: Self.udid, appPath: "/dd/Debug-iphoneos/SampleApp.app")
+        try await client.uninstall(udid: Self.udid, bundleId: "dev.xcdev.SampleApp")
+        #expect(fake.calls.map(\.argv) == [
+            ["xcrun", "devicectl", "device", "install", "app", "--device", Self.udid, "--json-output", "-",
+             "/dd/Debug-iphoneos/SampleApp.app",
+            ],
+            ["xcrun", "devicectl", "device", "uninstall", "app", "--device", Self.udid, "--json-output", "-",
+             "dev.xcdev.SampleApp",
+            ],
+        ])
+        #expect(fake.calls.map(\.timeout) == [.seconds(600), .seconds(120)])
+    }
+
     @Test func helpErrorsListsTheCode() {
         let row = ErrorsReport().errors.first { $0.code == "device_unavailable" }
         #expect(row?.exitCode == 3 && row?.summary == "A phone xcd needs is not connected, not paired, or locked.")
