@@ -50,7 +50,7 @@ import XcdevTestSupport
     @Test func anInvalidUserFileInABranchWithoutConfigStillSaysItIsTheUsers() async throws {
         let project = try TempProject.make(config: BorrowedConfigTests.config)
         defer { project.remove() }
-        try project.write("devices: {}\n", to: "config.yml", in: project.home)
+        try project.write("devices:\n  extra: { type: x }\n", to: "config.yml", in: project.home)
         let path = try BorrowedConfigTests.worktreeWithoutConfig(project)
         let error = try await #require(throws: XcdError.self) { try await service(project).open(from: path) }
         #expect(error.message == project.home + "/config.yml is invalid (1 problem)")

@@ -67,9 +67,11 @@ public enum ConfigSchema {
         SchemaField("defaultDevice", .string("Device (a key under devices) used when --device is omitted."),
                     default: "the only device, if exactly one is configured", example: "defaultDevice: iphone"),
         SchemaField("devices", .map("Named devices. Each simulator device gets its own clone per worktree, created on "
-                                        + "first use.", .object("A device.", [
+                                        + "first use. A phone (udid) is used only when it is named.",
+                                    .object("A device.", [
             SchemaField("type", .string("Simulator device type name or identifier, e.g. \"iPhone 18 Pro\". Required "
-                                            + "unless platform is macOS. `xcrun simctl list devicetypes` lists them."),
+                                            + "unless platform is macOS or the device is a phone (udid). "
+                                            + "`xcrun simctl list devicetypes` lists them."),
                         example: "devices:\n  iphone: { type: \"iPhone 18 Pro\" }"),
             SchemaField("runtime", .string("\"latest\", a runtime name like \"iOS 26.5\", or a version like \"26.5\". "
                                                + "Pinned per worktree when first cloned."),
@@ -85,6 +87,11 @@ public enum ConfigSchema {
                                                  + "an app that needs no provisioning profile.",
                                              allowed: IsolationMode.allCases.map(\.rawValue)),
                         default: "shared", example: "devices:\n  mac: { platform: macOS, isolation: suffix }"),
+            SchemaField("udid", .string("A phone's hardware UDID: the Identifier `xcrun devicectl list devices` "
+                                            + "prints with (UDID) after it. A device with udid is a phone and takes "
+                                            + "no other key. Name a phone in the user settings file. xcd builds, "
+                                            + "installs, uninstalls, and tests on a phone."),
+                        example: "devices:\n  phone: { udid: 00008130-000A1B2C3D4E5F60 }"),
             SchemaField("pairWith", .string("For watch devices: the phone device (a key under devices) to pair with."),
                         example: "devices:\n  watch: { type: \"Apple Watch Series 11 (46mm)\", pairWith: iphone }"),
         ])), example: "devices:\n  iphone: { type: \"iPhone 18 Pro\", runtime: latest }\n  mac: { platform: macOS }"),

@@ -62,12 +62,25 @@ enum UserSettings {
         return ConfigLoader.settingIssues(config) + ConfigLoader.simIssues(config)
     }
 
+    /// The user file may name a phone (a device holding `udid` alone) and no other device.
+    private static func phoneOnlyIssues(_ devices: Node.Mapping) -> [ConfigIssue] {
+        devices.compactMap { nameNode, entry -> ConfigIssue? in
+            guard let name = nameNode.string else { return nil }
+            let keys = entry.mapping?.keys.compactMap(\.string) ?? []
+            guard keys != ["udid"] else { return nil }
+            return ConfigIssue(path: "devices.\(name)",
+                               message: "only a phone (udid alone) can be set in the user settings file; "
+                                   + "set other devices in the project's \(ConfigLoader.fileName)")
+        }
+    }
+
     /// The outermost keys the schema knows that are neither allowed nor a section on the way to an allowed key.
     private static func disallowed(_ mapping: Node.Mapping, fields: [SchemaField], path: String) -> [ConfigIssue] {
         mapping.flatMap { keyNode, value -> [ConfigIssue] in
             guard let key = keyNode.string, let field = fields.first(where: { $0.name == key }) else { return [] }
             let keyPath = path.isEmpty ? key : path + "." + key
             if allowedKeys.contains(keyPath) { return [] }
+            if keyPath == "devices", let devices = value.mapping { return phoneOnlyIssues(devices) }
             guard allowedKeys.contains(where: { $0.hasPrefix(keyPath + ".") }) else {
                 let message = refusals[keyPath]
                     ?? "can't be set in the user settings file; set it in the project's \(ConfigLoader.fileName)"

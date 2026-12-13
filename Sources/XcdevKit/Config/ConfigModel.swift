@@ -61,6 +61,8 @@ public struct XcdevConfig: Codable, Sendable, Equatable {
     public static let mediaPlaceholders = ["project", "worktree", "branch", "device"]
 
     public var allDevices: [String: DeviceSpec] { devices ?? [:] }
+    /// `allDevices` without the phones: the devices a simulator or the Mac itself runs.
+    public var devicesOnThisMac: [String: DeviceSpec] { allDevices.filter { !$0.value.isPhone } }
     /// `deeplinks.routes`, empty when the section is absent.
     public var routes: [String: RouteSpec] { deeplinks?.routes ?? [:] }
     /// `deeplinks.vars`, empty when the section is absent.
@@ -91,17 +93,21 @@ public struct DeviceSpec: Codable, Sendable, Equatable {
     /// Mac devices only: "shared" (the default) or "suffix". Kept as written, so an unknown
     /// value is the schema's error rather than a decoding one.
     public var isolation: String?
+    /// A phone's hardware UDID. A device with one is a phone and takes no other key.
+    public var udid: String?
 
     public init(type: String? = nil, runtime: String? = nil, platform: String? = nil, pairWith: String? = nil,
-                isolation: String? = nil) {
+                isolation: String? = nil, udid: String? = nil) {
         self.type = type
         self.runtime = runtime
         self.platform = platform
         self.pairWith = pairWith
         self.isolation = isolation
+        self.udid = udid
     }
 
     public var isMac: Bool { platform == "macOS" }
+    public var isPhone: Bool { udid != nil }
     /// How a Mac launch keeps this worktree's data apart: `shared` when the key is absent.
     public var isolationMode: IsolationMode { IsolationMode(rawValue: isolation ?? "shared") ?? .sharedData }
 }

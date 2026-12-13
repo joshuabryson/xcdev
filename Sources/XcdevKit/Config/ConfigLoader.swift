@@ -31,6 +31,7 @@ public enum ConfigLoader {
             guard userIssues.isEmpty else { throw invalid(userIssues, file: user.path, next: next) }
             // The user file's version describes the user file; it never stands in for the project's.
             userNode = removing(["version"], from: node)
+            try refuseClashes(of: node, user: user.path, files: [(fileName, mainNode), (localFileName, localNode)])
         }
         let projectHooks = hookNames(in: mainNode).union(localNode.map(hookNames) ?? [])
         let droppedHooks = dropsProjectHooks && (hasHooks(mainNode) || localNode.map(hasHooks) == true)
@@ -69,6 +70,18 @@ public enum ConfigLoader {
             throw invalid(semantic, file: hasLocal ? "\(fileName) + \(localFileName)" : fileName)
         }
         return config
+    }
+
+    /// Refuses a device name the user file also sets in a project file: one issue per name, naming the first file.
+    private static func refuseClashes(of userNode: Node, user: String, files: [(name: String, node: Node?)]) throws {
+        let names = (userNode.mapping?["devices"]?.mapping?.keys.compactMap(\.string) ?? []).sorted()
+        let clashes = names.compactMap { name in
+            files.first { $0.node?.mapping?["devices"]?.mapping?[name] != nil }.map { (name: name, file: $0.name) }
+        }
+        guard let first = clashes.first else { return }
+        throw invalid(clashes.map { ConfigIssue(path: "devices.\($0.name)", message: "is also set in \($0.file)") },
+                      file: user,
+                      next: "rename the phone in \(user), or remove devices.\(first.name) from \(first.file)")
     }
 
     /// The hook names a config node's `hooks:` section sets.
@@ -148,35 +161,6 @@ public enum ConfigLoader {
         issues += DeepLinksValidation.issues(config)
         issues += QualityValidation.issues(config)
         return issues
-    }
-
-    static func deviceIssues(_ name: String, _ spec: DeviceSpec, among devices: [String: DeviceSpec]) -> [ConfigIssue] {
-        var issues: [ConfigIssue] = []
-        if !spec.isMac && spec.type == nil {
-            issues.append(ConfigIssue(path: "devices.\(name).type", message: "is required unless platform is macOS"))
-        }
-        if spec.isMac && spec.type != nil {
-            issues.append(ConfigIssue(path: "devices.\(name)", message: "set either type or platform: macOS, not both"))
-        }
-        issues += isolationIssues(name, spec)
-        guard let partner = spec.pairWith else { return issues }
-        let path = "devices.\(name).pairWith"
-        if devices[partner] == nil || partner == name {
-            issues.append(ConfigIssue(path: path, message: "'\(partner)' is not a key under devices"))
-        } else if devices[partner]?.isMac == true {
-            issues.append(ConfigIssue(path: path, message: "'\(partner)' is a macOS device and cannot be paired"))
-        } else if devices[partner]?.pairWith != nil {
-            // Covers cycles (a↔b) and chains; provisioning pairs one level only.
-            issues.append(ConfigIssue(path: path,
-                                      message: "'\(partner)' also has pairWith; pairing chains are not supported"))
-        }
-        return issues
-    }
-
-    /// `isolation` is a Mac device's key; an unknown value is the schema's error.
-    static func isolationIssues(_ name: String, _ spec: DeviceSpec) -> [ConfigIssue] {
-        guard spec.isolation != nil, !spec.isMac else { return [] }
-        return [ConfigIssue(path: "devices.\(name).isolation", message: "is only for a Mac device (platform: macOS)")]
     }
 
     /// `logs:` and `ui:`.

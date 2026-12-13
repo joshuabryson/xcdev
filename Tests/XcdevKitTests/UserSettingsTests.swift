@@ -88,6 +88,40 @@ import Testing
         #expect(config.hooks?.fromUserFile == [hook])
     }
 
+    @Test func theUserFileMayNameAPhone() throws {
+        let config = try ConfigLoader.parse(main: Self.project + "devices:\n  iphone: { type: \"iPhone 18 Pro\" }\n",
+                                            user: user("devices:\n  phone: { udid: 00008130-000A1B2C3D4E5F60 }\n"))
+        #expect(config.allDevices.keys.sorted() == ["iphone", "phone"])
+        #expect(config.allDevices["phone"]?.isPhone == true)
+    }
+
+    @Test(arguments: ["{ type: \"iPhone 18 Pro\" }", "{ platform: macOS }",
+                      "{ udid: 00008130-000A1B2C3D4E5F60, type: \"iPhone 18 Pro\" }",
+    ])
+    func theUserFileTakesOnlyAPhone(entry: String) throws {
+        let error = try #require(throws: XcdError.self) {
+            try ConfigLoader.parse(main: Self.project, user: user("devices:\n  extra: \(entry)\n"))
+        }
+        #expect(error.message == Self.path + " is invalid (1 problem)")
+        #expect(error.details == [
+            "devices.extra: only a phone (udid alone) can be set in the user settings file; "
+                + "set other devices in the project's .xcdev.yml",
+        ])
+        #expect(error.next == Self.next)
+    }
+
+    @Test(arguments: [(".xcdev.yml", false), (".xcdev.local.yml", true)])
+    func aDeviceNamedInBothTheUserFileAndAProjectFileIsRefused(file: String, inLocal: Bool) throws {
+        let clash = "devices:\n  phone: { type: \"iPhone 18 Pro\" }\n"
+        let error = try #require(throws: XcdError.self) {
+            try ConfigLoader.parse(main: Self.project + (inLocal ? "" : clash), local: inLocal ? clash : nil,
+                                   user: user("devices:\n  phone: { udid: 00008130-000A1B2C3D4E5F60 }\n"))
+        }
+        #expect(error.message == Self.path + " is invalid (1 problem)")
+        #expect(error.details == ["devices.phone: is also set in \(file)"])
+        #expect(error.next == "rename the phone in \(Self.path), or remove devices.phone from \(file)")
+    }
+
     @Test func aProjectSettingInTheUserFileIsRefusedNamingTheFile() throws {
         let error = try #require(throws: XcdError.self) {
             try ConfigLoader.parse(main: Self.project,
@@ -96,7 +130,8 @@ import Testing
         #expect(error.code == .configInvalid)
         #expect(error.message == Self.path + " is invalid (2 problems)")
         #expect(error.details == [
-            "devices: can't be set in the user settings file; set it in the project's .xcdev.yml",
+            "devices.iphone: only a phone (udid alone) can be set in the user settings file; "
+                + "set other devices in the project's .xcdev.yml",
             "lint: can't be set in the user settings file; set it in the project's .xcdev.yml",
         ])
         #expect(error.next == Self.next)
