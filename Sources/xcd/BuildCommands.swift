@@ -4,7 +4,8 @@ import XcdevKit
 struct BuildCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "build",
-        abstract: "Build the app scheme for a device, using this worktree's own build folder.")
+        abstract: "Build the app scheme for a device (a simulator, the Mac, or a phone), "
+            + "using this worktree's own build folder.")
     @OptionGroup var target: TargetOptions
     @OptionGroup var scheme: SchemeOptions
     @Flag(help: "Clean before building.") var clean = false
@@ -26,7 +27,8 @@ struct BuildCommand: AsyncParsableCommand {
 struct TestCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "test",
-        abstract: "Run the test scheme on a device and report failures with file and line.")
+        abstract: "Run the test scheme on a device (a simulator, the Mac, or a phone) "
+            + "and report failures with file and line.")
     @OptionGroup var target: TargetOptions
     @OptionGroup var scheme: SchemeOptions
     @Option(help: "Run only this test, class, or target, e.g. AppTests/LoginTests or AppTests/works(). Repeatable.")

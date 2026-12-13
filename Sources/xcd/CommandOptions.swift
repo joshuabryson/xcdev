@@ -2,7 +2,9 @@ import ArgumentParser
 import XcdevKit
 
 struct TargetOptions: ParsableArguments {
-    @Option(help: "Device name from .xcdev.yml (default: defaultDevice).", completion: .devices) var device: String?
+    @Option(help: "Device name from .xcdev.yml or the user settings file (default: defaultDevice).",
+            completion: .devices)
+    var device: String?
     @Option(help: "Use this Xcode for this command only: a version, \"latest\", \"beta\", or a path. Not pinned.")
     var xcode: String?
 }
