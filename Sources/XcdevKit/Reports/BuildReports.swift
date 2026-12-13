@@ -22,11 +22,11 @@ public struct BuildReport: Reportable, ShowsWarnings {
     /// What about the worktree's setup the reader should know, e.g. that it slows every build (`SetupNotes`).
     public var notes: [String] = []
     /// The phone's UDID, when the build was for a phone.
-    public var phone: String?
+    public var phoneUdid: String?
 
     public init(succeeded: Bool, scheme: String, target: String, targetSummary: String, seconds: Double,
                 errors: [Diagnostic], warningCount: Int, warnings: [Diagnostic]?, product: AppProduct?, log: String,
-                resultBundle: String?, logTail: [String]?, worktree: String, phone: String? = nil) {
+                resultBundle: String?, logTail: [String]?, worktree: String, phoneUdid: String? = nil) {
         self.succeeded = succeeded
         self.scheme = scheme
         self.target = target
@@ -40,7 +40,7 @@ public struct BuildReport: Reportable, ShowsWarnings {
         self.resultBundle = resultBundle
         self.logTail = logTail
         self.worktree = worktree
-        self.phone = phone
+        self.phoneUdid = phoneUdid
     }
 
     public var headline: String {
@@ -76,7 +76,7 @@ public struct BuildReport: Reportable, ShowsWarnings {
     /// A phone build failed on signing: xcd never registers a phone, so an unregistered one has no profile. "signing"
     /// counts only as a whole word, so "assigning" and identifiers that hold it don't.
     private var signingFailedOnAPhone: Bool {
-        guard phone != nil else { return false }
+        guard phoneUdid != nil else { return false }
         return errors.contains { error in
             error.message.range(of: #"\bsigning\b"#, options: [.regularExpression, .caseInsensitive]) != nil
                 || error.message.range(of: "provisioning profile", options: .caseInsensitive) != nil

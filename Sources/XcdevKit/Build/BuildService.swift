@@ -114,7 +114,7 @@ public struct BuildService: Sendable {
                                  errors: errors, warningCount: known.count,
                                  warnings: options.showWarnings ? known.all : nil,
                                  product: product, log: run.log, resultBundle: run.resultBundle, logTail: logTail,
-                                 worktree: ctx.state.name, phone: plan.target.phoneUDID)
+                                 worktree: ctx.state.name, phoneUdid: plan.target.phoneUDID)
         report.take(known)
         return report
     }

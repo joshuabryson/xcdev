@@ -34,7 +34,9 @@ extension BuildServiceTests {
         #expect(sims.cloneCount == 0)
         #expect(!fake.calls.contains { $0.argv.contains("simctl") })
         #expect(report.targetSummary == "phone (phone \(Self.phoneUDID))")
-        #expect(report.phone == Self.phoneUDID)
+        #expect(report.phoneUdid == Self.phoneUDID)
+        let json = Renderer.report(report, command: "build", format: .json)
+        #expect(json.contains(#""phoneUdid":"\#(Self.phoneUDID)""#))
         let record = try #require(try AppStateStore.load(ctx.paths).builds["phone"])
         #expect(record.product == report.product && report.product != nil)
     }
@@ -70,7 +72,7 @@ extension BuildServiceTests {
                     + "has a profile; then run `xcd build --device phone`")
 
         let simulator = try await service().build(BuildOptions(device: "iphone"), in: &ctx)
-        #expect(simulator.phone == nil)
+        #expect(simulator.phoneUdid == nil)
         #expect(simulator.failure?.next == "fix the errors and re-run `xcd build`")
     }
 
@@ -80,7 +82,7 @@ extension BuildServiceTests {
         func next(_ message: String) -> String? {
             BuildReport(succeeded: false, scheme: "App", target: "phone", targetSummary: "phone", seconds: 1,
                         errors: [Diagnostic(.error, message)], warningCount: 0, warnings: nil, product: nil,
-                        log: "/w/b.log", resultBundle: nil, logTail: nil, worktree: "feat", phone: Self.phoneUDID)
+                        log: "/w/b.log", resultBundle: nil, logTail: nil, worktree: "feat", phoneUdid: Self.phoneUDID)
                 .failure?.next
         }
         let signing = "Signing for \"SampleApp\" requires a development team. "
