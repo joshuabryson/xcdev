@@ -3,8 +3,9 @@ import Testing
 import XcdevTestSupport
 @testable import XcdevKit
 
-/// `devicectl`'s answers about a phone, from output recorded with Xcode 27.2 (devicectl 651.32). With
-/// `--json-output -`, devicectl writes only the JSON to stdout and its own text to stderr; a failure exits 1.
+/// `devicectl`'s answers about a phone, from output recorded with Xcode 27.2 (devicectl 651.32) into a
+/// `--json-output` file. That `--json-output -` writes only the JSON to stdout and devicectl's own text to stderr
+/// comes from devicectl's help text, and was checked by hand on Xcode 27.2. A failure exits 1.
 @Suite struct DevicectlClientTests {
     static let udid = DeviceProvisionerPhoneTests.udid
     let fake = FakeProcessRunner()
@@ -15,7 +16,8 @@ import XcdevTestSupport
                   stdout: Fixture.string("devicectl-lockstate-locked.json"))
         #expect(try await client.isLocked(udid: Self.udid))
         #expect(fake.calls.last?.argv == [
-            "xcrun", "devicectl", "device", "info", "lockState", "--device", Self.udid, "--json-output", "-",
+            "xcrun", "devicectl", "device", "info", "lockState", "--device", Self.udid, "--timeout", "25",
+            "--json-output", "-",
         ])
         #expect(fake.calls.last?.environment["DEVELOPER_DIR"] == "/X.app/Contents/Developer")
         #expect(fake.calls.last?.timeout == .seconds(30))
@@ -45,6 +47,23 @@ import XcdevTestSupport
                     + "`xcrun devicectl list devices` lists the phones this Mac sees")
     }
 
+    /// A phone that is asleep or off the network can keep devicectl waiting past xcd's own limit for the call. That
+    /// reads as the phone being unavailable, not as a stuck simulator.
+    @Test func aPhoneThatDoesNotAnswerInTimeIsDeviceUnavailable() async throws {
+        fake.stub(["xcrun", "devicectl"]) { _ in
+            throw XcdError(.timeout, "`xcrun devicectl device` timed out after 600 seconds",
+                           next: "re-run with a larger --timeout, or run `xcd doctor` if a simulator is stuck")
+        }
+        let error = await #expect(throws: XcdError.self) {
+            try await client.install(udid: Self.udid, appPath: "/dd/Debug-iphoneos/SampleApp.app")
+        }
+        #expect(error?.code == .deviceUnavailable)
+        #expect(error?.message == "no phone with UDID \(Self.udid) is connected to this Mac")
+        #expect(error?.next == "connect the phone by cable or to this Mac's network and unlock it, then run it again; "
+                    + "`xcrun devicectl list devices` lists the phones this Mac sees")
+        #expect(error?.details.first == "`xcrun devicectl device` timed out after 600 seconds")
+    }
+
     @Test func anyOtherFailureSaysWhatDevicectlSaid() async throws {
         let busy = #"{"error":{"code":3002,"domain":"com.apple.dt.CoreDeviceError","#
             + #""userInfo":{"NSLocalizedDescription":{"string":"The device is busy."}}}}"#
@@ -66,11 +85,11 @@ import XcdevTestSupport
         try await client.install(udid: Self.udid, appPath: "/dd/Debug-iphoneos/SampleApp.app")
         try await client.uninstall(udid: Self.udid, bundleId: "dev.xcdev.SampleApp")
         #expect(fake.calls.map(\.argv) == [
-            ["xcrun", "devicectl", "device", "install", "app", "--device", Self.udid, "--json-output", "-",
-             "/dd/Debug-iphoneos/SampleApp.app",
+            ["xcrun", "devicectl", "device", "install", "app", "--device", Self.udid, "--timeout", "595",
+             "--json-output", "-", "/dd/Debug-iphoneos/SampleApp.app",
             ],
-            ["xcrun", "devicectl", "device", "uninstall", "app", "--device", Self.udid, "--json-output", "-",
-             "dev.xcdev.SampleApp",
+            ["xcrun", "devicectl", "device", "uninstall", "app", "--device", Self.udid, "--timeout", "115",
+             "--json-output", "-", "dev.xcdev.SampleApp",
             ],
         ])
         #expect(fake.calls.map(\.timeout) == [.seconds(600), .seconds(120)])

@@ -50,11 +50,11 @@ extension RunServiceTests {
         #expect(try await svc.uninstall(device: "phone", in: &ctx).action == "uninstalled")
         let udid = DeviceProvisionerPhoneTests.udid
         #expect(fake.calls.map(\.argv) == [
-            ["xcrun", "devicectl", "device", "install", "app", "--device", udid, "--json-output", "-",
-             "/dd/Debug-iphoneos/SampleApp.app",
+            ["xcrun", "devicectl", "device", "install", "app", "--device", udid, "--timeout", "595",
+             "--json-output", "-", "/dd/Debug-iphoneos/SampleApp.app",
             ],
-            ["xcrun", "devicectl", "device", "uninstall", "app", "--device", udid, "--json-output", "-",
-             "dev.xcdev.SampleApp",
+            ["xcrun", "devicectl", "device", "uninstall", "app", "--device", udid, "--timeout", "115",
+             "--json-output", "-", "dev.xcdev.SampleApp",
             ],
         ])
         let developerDir = "/Applications/Xcode.app/Contents/Developer"

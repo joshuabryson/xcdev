@@ -18,19 +18,19 @@ struct PhoneAppHost: AppHost {
     }
 
     func launch(_ product: AppProduct, arguments: [String], environment: [String: String],
-                logFile: String) async throws -> Int32? {
+                logFile: String) throws -> Int32? {
         throw DeviceResolver.phoneRefused(name)
     }
 
-    func terminate(_ product: AppProduct) async throws -> Bool {
+    func terminate(_ product: AppProduct) throws -> Bool {
         throw DeviceResolver.phoneRefused(name)
     }
 
-    func runningPid(_ product: AppProduct) async throws -> Int32? {
+    func runningPid(_ product: AppProduct) throws -> Int32? {
         throw DeviceResolver.phoneRefused(name)
     }
 
-    func open(_ url: String, in product: AppProduct) async throws {
+    func open(_ url: String, in product: AppProduct) throws {
         throw DeviceResolver.phoneRefused(name)
     }
 

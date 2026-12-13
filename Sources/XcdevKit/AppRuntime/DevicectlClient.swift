@@ -1,10 +1,11 @@
 import Foundation
 
 /// `xcrun devicectl` for a phone named by its hardware UDID. It runs in the background. Every call asks for JSON on
-/// stdout (`--json-output -`), so devicectl writes only the JSON there and its own text to stderr; a failure exits 1.
+/// stdout with `--json-output -`. devicectl's help text says it then writes only the JSON there and its own text to
+/// stderr, and this was checked by hand on Xcode 27.2. A failure exits 1.
 public struct DevicectlClient: Sendable {
-    public let runner: any ProcessRunning
-    public let developerDir: String?
+    let runner: any ProcessRunning
+    let developerDir: String?
 
     public init(runner: any ProcessRunning, developerDir: String?) {
         self.runner = runner
@@ -32,15 +33,32 @@ public struct DevicectlClient: Sendable {
                           timeout: .seconds(120))
     }
 
-    /// Runs `devicectl <verb…> --device <udid> --json-output - <trailing…>`; `doing` says what the call is for, in
-    /// its failure.
+    /// Runs `devicectl <verb…> --device <udid> --timeout <seconds> --json-output - <trailing…>`; `doing` says what the
+    /// call is for, in its failure. devicectl's own limit is 5 seconds under xcd's `timeout`, so it gives up first and
+    /// can say why. A call that still runs past `timeout` is a phone that did not answer, as a sleeping phone or one
+    /// off the network does.
     func run(_ verb: [String], udid: String, then trailing: [String] = [], doing: String,
              timeout: Duration) async throws -> ProcessOutput {
-        let invocation = Invocation.xcrun(["devicectl"] + verb + ["--device", udid, "--json-output", "-"] + trailing,
-                                          developerDir: developerDir, timeout: timeout)
-        let output = try await runner.run(invocation)
+        let seconds = String(max(timeout.components.seconds - 5, 1))
+        let options = ["--device", udid, "--timeout", seconds, "--json-output", "-"]
+        let invocation = Invocation.xcrun(["devicectl"] + verb + options + trailing, developerDir: developerDir,
+                                          timeout: timeout)
+        let output: ProcessOutput
+        do {
+            output = try await runner.run(invocation)
+        } catch let error as XcdError where error.code == .timeout {
+            throw Self.unavailable(udid, details: [error.message] + error.details)
+        }
         guard !output.succeeded else { return output }
         throw Self.failure(invocation, output, udid: udid, doing: doing)
+    }
+
+    /// The phone isn't there for devicectl: not connected, not paired, or not answering.
+    private static func unavailable(_ udid: String, details: [String]) -> XcdError {
+        XcdError(.deviceUnavailable, "no phone with UDID \(udid) is connected to this Mac",
+                 next: "connect the phone by cable or to this Mac's network and unlock it, then run it again; "
+                     + "`xcrun devicectl list devices` lists the phones this Mac sees",
+                 details: details)
     }
 
     /// A phone devicectl can't find is `device_unavailable`. Any other failure is `subprocess_failed`, with what
@@ -49,11 +67,7 @@ public struct DevicectlClient: Sendable {
                                 doing: String) -> XcdError {
         let error = (try? JSONDecoder().decode(DevicectlAnswer.self, from: output.stdout))?.error
         if error?.isDeviceNotFound == true {
-            return XcdError.subprocess(invocation, output, code: .deviceUnavailable,
-                                       message: "no phone with UDID \(udid) is connected to this Mac",
-                                       next: "connect the phone by cable or to this Mac's network and unlock it, "
-                                           + "then run it again; `xcrun devicectl list devices` lists the phones "
-                                           + "this Mac sees")
+            return unavailable(udid, details: XcdError.subprocess(invocation, output).details)
         }
         let firstLine = output.stderrString.split(separator: "\n")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
