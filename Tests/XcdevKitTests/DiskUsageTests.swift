@@ -40,14 +40,14 @@ import XcdevTestSupport
             == "/Users/dev/Library/Developer/CoreSimulator/Devices/74A4C63D-F615-4A06-A501-9D93463D7756")
     }
 
-    @Test func worktreeListShowsEachWorktreesStateFolderSize() async throws {
+    @Test func worktreeListWithSizesShowsEachWorktreesStateFolderSize() async throws {
         let project = try TempProject.make(config: WorktreeServiceTests.config)
         defer { project.remove() }
         let runner = RoutingRunner(fake: FakeProcessRunner(), realExecutables: ["git", "cp", "mv", "du"])
         let svc = WorktreeService(runner: runner, globalPaths: GlobalPaths(base: project.home))
         let main = try await svc.open(from: project.root)
         try Data(count: 200_000).write(to: URL(fileURLWithPath: main.paths.logs + "-blob"))
-        let items = try await svc.listDetails(projectRoot: project.root)
+        let items = try await svc.listDetails(projectRoot: project.root, sizes: true)
         #expect((items.first?.diskBytes ?? 0) >= 200_000)
         #expect(WorktreeListReport(worktrees: items, includeProject: false).text.contains("  devices=none  disk="))
     }

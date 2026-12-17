@@ -14,6 +14,8 @@ command, the project's own commands (from `.xcdev.yml`), and installed plugins.
   simulator clones and build folder on its first command. The main checkout gets clones of its own too, apart from the
   user's simulators.
 - Make another worktree (`xcd wt create <name>`) only when the user asks for one, then work in the path it prints.
+- `xcd wt list` lists this project's worktrees, and `--all` lists those of every project xcd knows. `--sizes` adds the
+  size of each one's `.xcdev/` folder. Measuring can take minutes on large build folders.
 - `xcd wt status` shows what xcd set up here: the checkout's name, branch, pinned Xcode, and clones. `hook=pending`
   means the project's `post-worktree-create` hook has not run in this checkout yet: it runs on the first xcd command
   that works in the checkout (any but `wt`, `config`, `context`, `doctor`, `prune`, `guide`, `help`, and `init`), once the

@@ -51,12 +51,25 @@ extension WorktreeServiceTests {
         #expect(items.map(\.devices) == [[WorktreeListItem.Device(name: "iphone", udid: "U", state: "unknown")]])
     }
 
+    @Test func listDetailsMeasuresNoSizesUnlessAsked() async throws {
+        let project = try TempProject.make(config: Self.config)
+        defer { project.remove() }
+        let svc = service(project)
+        let main = try await svc.open(from: project.root)
+        _ = try await svc.create(name: "feat", in: main)
+        let items = try await svc.listDetails(projectRoot: project.root)
+        let everyProject = try await svc.listDetails(projectRoot: nil)
+        #expect(!fake.commandLines.contains { $0.hasPrefix("du ") })
+        #expect((items + everyProject).allSatisfy { $0.diskBytes == nil })
+        #expect(!WorktreeListReport(worktrees: items, includeProject: false).text.contains("disk="))
+    }
+
     @Test func listDetailsSkipsSimctlWithoutDevices() async throws {
         let project = try TempProject.make(config: Self.config)
         defer { project.remove() }
         let svc = service(project)
         _ = try await svc.open(from: project.root)
         #expect(try await svc.listDetails(projectRoot: project.root).map(\.name) == ["main"])
-        #expect(!fake.commandLines.contains { $0.hasPrefix("xcrun simctl") })      // only `du` ran
+        #expect(!fake.commandLines.contains { $0.hasPrefix("xcrun simctl") })
     }
 }

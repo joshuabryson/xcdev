@@ -8,17 +8,19 @@ extension WorktreeService {
             .sorted { ($0.project, $0.name) < ($1.project, $1.name) }
     }
 
-    /// `list` plus each worktree's branch, clones, their boot state, and the size of its `.xcdev/` folder.
-    /// Boot state comes from one `simctl list` call (skipped when no worktree has clones); if it fails, states
-    /// are "unknown". Sizes come from one `du` call; if it fails, sizes are left out.
-    public func listDetails(projectRoot: String?) async throws -> [WorktreeListItem] {
+    /// `list` plus each worktree's branch, clones, and their boot state, and with `sizes` the size of its `.xcdev/`
+    /// folder. Boot state comes from one `simctl list` call (skipped when no worktree has clones); if it fails,
+    /// states are "unknown". Sizes come from one `du` call, which can take minutes on large build folders; without
+    /// `sizes`, or if it fails, sizes are left out.
+    public func listDetails(projectRoot: String?, sizes measuresSizes: Bool = false) async throws
+        -> [WorktreeListItem] {
         let loaded = try list(projectRoot: projectRoot).map(Listed.init)
         var catalog: SimCatalog?
         if loaded.contains(where: { !($0.state?.devices.isEmpty ?? true) }) {
             catalog = try? await SimctlClient(runner: runner, developerDir: nil).catalog()
         }
         let stateDirectories = loaded.filter(\.exists).map { WorktreePaths(root: $0.entry.path).stateDirectory }
-        let sizes = await DiskUsage(runner: runner).bytes(of: stateDirectories)
+        let sizes = measuresSizes ? await DiskUsage(runner: runner).bytes(of: stateDirectories) : [:]
         return loaded.map { listed in
             let devices = (listed.state?.devices ?? [:]).sorted { $0.key < $1.key }.map { name, device in
                 let simState = catalog.map { $0.device(udid: device.udid)?.state ?? "gone" } ?? "unknown"
@@ -70,7 +72,7 @@ public struct WorktreeListItem: Codable, Sendable, Equatable {
     public let branch: String?
     /// Sorted by name.
     public let devices: [Device]
-    /// Size of the worktree's `.xcdev/` folder (DerivedData, logs, results), when known.
+    /// Size of the worktree's `.xcdev/` folder (DerivedData, logs, results), when measured (`wt list --sizes`).
     public let diskBytes: Int64?
 
     public init(entry: RegistryEntry, status: Status, branch: String?, devices: [Device], diskBytes: Int64? = nil) {

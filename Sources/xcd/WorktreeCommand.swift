@@ -28,16 +28,19 @@ struct WorktreeCommand: AsyncParsableCommand {
     struct List: AsyncParsableCommand {
         static let configuration = CommandConfiguration(abstract: "List this project's worktrees.")
         @Flag(help: "List worktrees of every project xcd knows about.") var all = false
+        @Flag(help: "Add the size of each worktree's .xcdev folder. Measuring can take minutes on large build folders.")
+        var sizes = false
         @OptionGroup var options: GlobalOptions
 
         func run() async throws {
             try await Emit.run("wt list", options) { services in
                 if all {
-                    return WorktreeListReport(worktrees: try await services.worktrees.listDetails(projectRoot: nil),
-                                              includeProject: true)
+                    let worktrees = try await services.worktrees.listDetails(projectRoot: nil, sizes: sizes)
+                    return WorktreeListReport(worktrees: worktrees, includeProject: true)
                 }
                 let ctx = try await services.open(worktree: options.worktree, runsPendingHook: false)
-                let worktrees = try await services.worktrees.listDetails(projectRoot: ctx.location.projectRoot)
+                let worktrees = try await services.worktrees.listDetails(projectRoot: ctx.location.projectRoot,
+                                                                         sizes: sizes)
                 return WorktreeListReport(worktrees: worktrees, includeProject: false)
             }
         }
