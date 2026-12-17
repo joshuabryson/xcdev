@@ -16,6 +16,9 @@ command, the project's own commands (from `.xcdev.yml`), and installed plugins.
 - Make another worktree (`xcd wt create <name>`) only when the user asks for one, then work in the path it prints.
 - `xcd wt list` lists this project's worktrees, and `--all` lists those of every project xcd knows. `--sizes` adds the
   size of each one's `.xcdev/` folder. Measuring can take minutes on large build folders.
+- `xcd wt remove <name>` deletes a worktree xcd made, with its simulators and build state, and keeps the branch. Run it
+  only when the user asks. It refuses a worktree with uncommitted changes; `--force` loses them, so ask the user first.
+  For a checkout xcd did not make, it removes only xcd's part: its simulators, build state, and registration.
 - `xcd wt status` shows what xcd set up here: the checkout's name, branch, pinned Xcode, and clones. `hook=pending`
   means the project's `post-worktree-create` hook has not run in this checkout yet: it runs on the first xcd command
   that works in the checkout (any but `wt`, `config`, `context`, `doctor`, `prune`, `guide`, `help`, and `init`), once the
@@ -29,15 +32,16 @@ command, the project's own commands (from `.xcdev.yml`), and installed plugins.
 
 | Task | Command |
 |---|---|
-| Build | `xcd build [--device <name>] [--scheme <name>] [--warnings]` |
+| Build | `xcd build [--device <name>] [--scheme <name>] [--warnings]`; `xcd build --clean` cleans first |
+| Clean | `xcd clean` cleans this worktree's build products; `xcd clean --deep` deletes its whole DerivedData folder |
 | Test | `xcd test [--only Target/Class/test()] [--skip ...]` |
-| Run and watch for a crash | `xcd run [--preset <name>] [-- <app args>]` |
+| Run and watch for a crash | `xcd run [--preset <name>] [-- <app args>]`; `--env KEY=VALUE` sets an environment variable for the app; `xcd run --no-build` launches the latest build without building |
 | App output or unified log | `xcd logs --app`, `xcd logs [--since 2m] [--grep <text>] [--category <name>] [--follow --for 30s]` |
-| Install, launch, stop | `xcd install`, `xcd launch`, `xcd terminate` |
+| Install, launch, stop, remove | `xcd install`, `xcd launch`, `xcd terminate`, `xcd uninstall` (removes the app and its data) |
 | Simulator | `xcd sim boot`, `xcd sim open`, `xcd sim erase` |
 | Finish with the device | When your work on the device is finished (the change is done, committed, or the investigation is over), run `xcd sim shutdown --all`. A clone nobody has used for 10 minutes shuts itself down; the next command boots it again in about 15 seconds, with the app still installed. |
 | Open in Xcode | `xcd xcode` opens this worktree's project or package in the Xcode xcd uses, for a person to work in |
-| Screenshot or video | `xcd ui screenshot`, `xcd ui record start` … `xcd ui record stop` (each prints the file's path; read it) |
+| Screenshot or video | `xcd ui screenshot`, `xcd ui record start` … `xcd ui record stop` (each prints the file's path; read it); `xcd sim screenshot` and `xcd sim record start` … `xcd sim record stop` take the same captures |
 | Read and drive the UI (iPhone/iPad simulators, Mac apps) | Launch the app first (`xcd run` or `xcd launch`; not needed with `--system`). `xcd ui tree` lists what is on screen with refs; `xcd ui tap <target>`; `xcd ui type <text> --into <target> [--clear] [--submit]`; `xcd ui swipe up\|down\|left\|right [--on <target>]`; `xcd ui long-press <target>`; `xcd ui wait <target> [--gone]`; `xcd ui button home`; `xcd ui rotate landscape-left`; on a Mac, `xcd ui menu "File > Save…"` presses a menu item and `xcd launch --show` shows the app to a person. A target is `id:<identifier>`, `"label:<text>"`, `"label~<part>"`, `ref:e<N>` (or just `e<N>`), or `@x,y` (tap and long-press only). Read `xcd guide ui` before the first time |
 | Go straight to a screen | `xcd open` lists the project's routes; `xcd open <route> [name=value …]` opens one (a link, launch arguments, or the project's script) and checks that it arrived; `xcd open '<url>'` sends any link the app handles; `--cold` lets the link start the app. Read `xcd guide deeplinks` before adding routes |
 | Check your work end to end | `xcd journey run` builds the app and runs the project's journeys, each from a fresh app; run it before you say an app change is done. `xcd journey go <path>` goes to a screen. Never edit an existing journey or path without asking the user. Read `xcd guide journeys` before writing or running one |
@@ -45,6 +49,7 @@ command, the project's own commands (from `.xcdev.yml`), and installed plugins.
 | Format and lint what you changed | `xcd format` reformats the lines your change touched, with the project's own formatter (`xcd format --check` only lists them). Then `xcd lint` lists the findings your change introduced, with the project's own linter. `--files` widens either to the changed files, and `--all` to the project. Read `xcd guide quality` when one of them says it is not set up |
 | Context for scripts | `xcd context` (prints XCD_* variables) |
 | Explain a config key | `xcd config explain <key>` |
+| The config's JSON Schema | `xcd config schema` prints the JSON Schema for `.xcdev.yml` |
 
 ## Reading results
 
@@ -61,6 +66,24 @@ command, the project's own commands (from `.xcdev.yml`), and installed plugins.
   `xcd ui tree --all`.
 - `xcd test` stops the device's idb companion when the run includes UI tests; the next `xcd ui` command starts it again.
 - Output is compact text by default; add `--json` (or set `XCD_OUTPUT=json`) for one JSON object per command.
+- `xcd help <command>` lists every option a command takes. Most commands take `--worktree <name>`, which acts on
+  another worktree of the project instead of the one you are in. `xcd build`, `xcd test`, `xcd run`, `xcd clean`,
+  `xcd install`, `xcd uninstall`, `xcd launch`, `xcd terminate`, `xcd open`, and `xcd xcode` take
+  `--xcode <version|latest|beta|path>`, which uses that Xcode for this command only and leaves the pinned one as it is. `xcd build`, `xcd test`, and `xcd run` also take `--configuration <name>` (such as Debug or Release) and
+  `--timeout <duration>` (default 30m, and 60m for `xcd test`).
+
+## Devices
+
+- `xcd ui tree`, the `xcd ui` actions, and `xcd ui wait` drive iPhone and iPad simulators on iOS 18 or later, and Mac
+  apps. They refuse Apple Watch, Apple TV, and Apple Vision Pro simulators. `xcd ui steps` and journeys run on iOS
+  simulators only.
+- A Mac device (`platform: macOS` in `.xcdev.yml`) runs its app hidden, driven through Accessibility. On a Mac device,
+  `xcd sim container`, `xcd sim screenshot`, and `xcd sim record` work; the other `xcd sim` commands refuse it.
+  `xcd guide ui` has the Mac rules.
+- A Swift package with no devices in `.xcdev.yml` builds and tests on the Mac itself.
+- A phone, named by its UDID in the user's settings file, takes `xcd build`, `xcd install`, `xcd uninstall`, and
+  `xcd test`. `xcd run`, `xcd launch`, `xcd terminate`, `xcd open`, `xcd logs`, `xcd sim`, `xcd ui`, and journeys
+  refuse it. `xcd guide setup` says how to name one.
 
 ## When something is wrong
 
@@ -71,8 +94,12 @@ command, the project's own commands (from `.xcdev.yml`), and installed plugins.
   this project's problems, those of projects whose folders are gone, and xcd's own leftovers.
 - Problems `xcd doctor` lists under "elsewhere" belong to other projects. They are not this checkout's to fix, even when
   doctor exits 0: tell the user about them, and do not act on them.
+- `xcd prune` deletes orphans of this project and of projects that are gone: clones no worktree owns, and registry
+  entries whose checkout is gone.
 - `xcd doctor --restart-simulators` restarts CoreSimulator when it isn't answering, which shuts down every agent's
   simulators: ask the user first.
+- On a slow Mac, such as a CI runner, `XCD_TIMEOUT_SCALE=4` gives every command xcd runs, and its wait for a crash
+  report, four times as long. A number below 1, or anything else, leaves every limit as it is.
 - `xcd doctor --grant-accessibility` and `--grant-screen-recording` put macOS's permission prompt on the person's
   screen: run one only when the user says to, as the `next:` of `permission_missing` says.
 

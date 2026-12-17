@@ -81,7 +81,7 @@ xcd help                  # every command, project command, and plugin
 - `xcd init` writes xcd's block, a few rules that point to `xcd guide start` (`docs/agents/AGENTS-snippet.md`), into
   the project's AGENTS.md and CLAUDE.md, and `xcd init --agents` does it in a project already set up. `xcd doctor`
   reports a block that differs from the installed xcd's, and `xcd doctor --fix` rewrites it.
-  `skills/xcdev/SKILL.md` is an agent skill with the same rules.
+  `skills/xcdev/SKILL.md` is an agent skill with the block's rules, a few more, and a map of every command.
 - An agent works in the checkout it was given, whatever made it. In a worktree another tool made, xcd sets the checkout
   up on its first command, uses the main checkout's `.xcdev.yml` when the branch has none, and runs the project's
   `post-worktree-create` hook once the branch has its own `.xcdev.yml` and the worktree has no uncommitted changes.

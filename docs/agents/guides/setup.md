@@ -27,7 +27,7 @@ If the project has a `.swiftlint.yml` that would let SwiftLint search `.xcdev/`,
 | `xcode` | Which Xcode builds this project. Absent means the Xcode selected with xcode-select. | The project needs a specific Xcode version. |
 | `schemes` | The schemes `xcd build`/`run` (`app`) and `xcd test` (`test`) use. | The project has several app or test schemes. |
 | `defaultDevice` | The device commands use without `--device`. | Most work targets a different device. |
-| `devices` | Named simulators, `mac`, and phones. Each worktree gets its own clone of each simulator, made on first use. A phone (`udid`) is used only when named. | The app needs another device type, a paired watch, or a pinned runtime. |
+| `devices` | Named simulators, `mac`, and phones. Each worktree gets its own clone of each simulator, made on first use. A phone (`udid`) is used only when named. A watch device's `pairWith` names the device under `devices` it pairs with. | The app needs another device type, a paired watch, or a pinned runtime. |
 | `presets` | Named launch arguments and environment for `xcd run --preset`. | The app has launch modes agents reuse. |
 | `worktrees` | Where `xcd wt create` puts new worktrees. | The default `../<project>.worktrees` doesn't suit the repo. |
 | `logs` | `maxFollow`, the longest `xcd logs --follow` may stream. | Agents need longer log streams. |
@@ -41,6 +41,32 @@ If the project has a `.swiftlint.yml` that would let SwiftLint search `.xcdev/`,
 | `sim` | `idle`: how long a booted clone may go without an xcd command before it shuts itself down (default `10m`; `off` keeps it booted). `--idle` on `run`, `test`, and `sim boot` overrides it for one command. | The user wants simulators to stay booted longer, or shut down sooner, or never. |
 
 Per-machine overrides go in `.xcdev.local.yml`, which is merged over `.xcdev.yml`.
+
+## Project commands, plugins, and hooks
+
+- **A project command** is an entry under `commands:`, run as `xcd <name> [args…]`. Its `run` is a shell command,
+  run from the worktree root with the worktree's `XCD_*` variables set; the extra arguments are added at its end.
+  `description` is the line `xcd help` shows for it. `needs: [device]` makes sure the device's clone exists and is
+  booted first. `needs: [build]` builds first when there is no successful build. The device is `defaultDevice`, or
+  `$XCD_DEVICE` when it is set. `timeout` is the longest it may run, such as `10m`.
+
+```yaml
+commands:
+  seed-db:
+    description: "Load fixture data"
+    run: ./scripts/seed.sh
+    needs: [device]
+```
+
+- **A plugin** is an executable named `xcd-<name>` on PATH, run as `xcd <name>` with the arguments that follow.
+  `xcd help` shows the first line it prints when run with `--xcd-describe`, which it gets 3 seconds to do. In a
+  project it runs with the worktree's `XCD_*` variables; outside one, with `XCD_OUTPUT` only.
+- **Which one runs**: a built-in command wins over a project command of the same name, and a project command wins over
+  a plugin.
+- **Hooks** run from the worktree root with the worktree's `XCD_*` variables set, and their output goes to
+  `.xcdev/logs/`. A hook that exits non-zero stops the command with `hook_failed`. When `post-worktree-create` fails
+  during `xcd wt create`, the new worktree is rolled back. `post-launch` also gets `XCD_UDID` and `XCD_BUNDLE_ID`.
+- `xcd context` prints the `XCD_*` variables for this worktree.
 
 ## Your own settings for every project
 

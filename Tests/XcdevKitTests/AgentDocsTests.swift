@@ -70,6 +70,37 @@ import Testing
                                   + "(see `xcd guide journeys`)."), "\(file) doesn't ask for a journey run")
     }
 
+    /// A doc's text with every run of whitespace as one space, so a phrase matches wherever the lines wrap.
+    static func prose(_ file: String) throws -> String {
+        try String(contentsOfFile: repo + "/" + file, encoding: .utf8)
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+    }
+
+    /// Each command that acts outside the agent's own work carries its guardrail in the same sentence of the skill.
+    @Test func theSkillKeepsEachGuardrailBesideItsCommand() throws {
+        let text = try Self.prose("skills/xcdev/SKILL.md")
+        for line in [
+            "`xcd worktree create <name>` makes another worktree, only when the user asks",
+            "`xcd worktree remove <name>` deletes one, only when the user asks",
+            "take their focus: use them only when the user asks to watch",
+            "`xcd launch` launches the installed app, without building or installing",
+        ] {
+            #expect(text.contains(line), "SKILL.md doesn't say \(line)")
+        }
+    }
+
+    /// A Mac device takes the container and capture commands, and only driving refuses watch, TV, and Vision.
+    @Test(arguments: ["skills/xcdev/SKILL.md", "docs/agents/guides/start.md"])
+    func theDevicesSectionSaysWhatEachDeviceTakes(_ file: String) throws {
+        let text = try Self.prose(file)
+        for line in [
+            "On a Mac device, `xcd sim container`, `xcd sim screenshot`, and `xcd sim record` work",
+            "They refuse Apple Watch, Apple TV, and Apple Vision Pro simulators",
+        ] {
+            #expect(text.contains(line), "\(file) doesn't say \(line)")
+        }
+    }
+
     @Test func theSkillHasFrontMatter() throws {
         let text = try String(contentsOfFile: Self.repo + "/skills/xcdev/SKILL.md", encoding: .utf8)
         #expect(text.hasPrefix("---\nname: xcdev\ndescription: "))
