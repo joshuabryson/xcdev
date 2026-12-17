@@ -1,0 +1,37 @@
+{
+  "error": {
+    "code": 1011,
+    "domain": "com.apple.dt.CoreDeviceError",
+    "userInfo": {
+      "DeviceIdentifier": {
+        "string": "ecid_1111111111111111"
+      },
+      "NSLocalizedDescription": {
+        "string": "This device is not currently reachable."
+      }
+    }
+  },
+  "errorSignature": "(com.apple.dt.CoreDeviceError 1011)",
+  "info": {
+    "arguments": [
+      "devicectl",
+      "device",
+      "install",
+      "app",
+      "--device",
+      "00008130-000A1B2C3D4E5F60",
+      "--timeout",
+      "60",
+      "--json-output",
+      "-",
+      "/dd/Debug-iphoneos/SampleApp.app"
+    ],
+    "commandType": "devicectl.device.install.app",
+    "environment": {
+      "TERM": "xterm-256color"
+    },
+    "jsonVersion": 6,
+    "outcome": "failed",
+    "version": "699.4"
+  }
+}

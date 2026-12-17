@@ -35,8 +35,9 @@ public struct DevicectlClient: Sendable {
 
     /// Runs `devicectl <verb…> --device <udid> --timeout <seconds> --json-output - <trailing…>`; `doing` says what the
     /// call is for, in its failure. devicectl's own limit is 5 seconds under xcd's `timeout`, so it gives up first and
-    /// can say why. A call that still runs past `timeout` is a phone that did not answer, as a sleeping phone or one
-    /// off the network does.
+    /// can say why. A phone put in Airplane Mode failed before either limit, its lock state read after about 19 seconds
+    /// and its install after about 15 (checked by hand with Xcode 27.3). A call that still runs past `timeout` reads as
+    /// a phone that did not answer.
     func run(_ verb: [String], udid: String, then trailing: [String] = [], doing: String,
              timeout: Duration) async throws -> ProcessOutput {
         let seconds = String(max(timeout.components.seconds - 5, 1))
@@ -54,25 +55,30 @@ public struct DevicectlClient: Sendable {
     }
 
     /// The phone isn't there for devicectl: not connected, not paired, or not answering.
-    private static func unavailable(_ udid: String, details: [String]) -> XcdError {
-        XcdError(.deviceUnavailable, "no phone with UDID \(udid) is connected to this Mac",
-                 next: "connect the phone by cable or to this Mac's network and unlock it, then run it again; "
-                     + "`xcrun devicectl list devices` lists the phones this Mac sees",
+    private static func unavailable(_ udid: String, _ message: String? = nil, details: [String]) -> XcdError {
+        XcdError(.deviceUnavailable, message ?? "no phone with UDID \(udid) is connected to this Mac",
+                 next: "connect the phone by cable or to this Mac's network, wake it, and unlock it, then run it "
+                     + "again; `xcrun devicectl list devices` lists the phones this Mac sees",
                  details: details)
     }
 
-    /// A phone devicectl can't find is `device_unavailable`. Any other failure is `subprocess_failed`, with what
-    /// devicectl said: the error in its JSON, else the first line of its text.
+    /// A phone devicectl can't find or can't reach is `device_unavailable`. Any other failure is `subprocess_failed`,
+    /// with what devicectl said: the error in its JSON, else the first line of its text.
     private static func failure(_ invocation: Invocation, _ output: ProcessOutput, udid: String,
                                 doing: String) -> XcdError {
         let error = (try? JSONDecoder().decode(DevicectlAnswer.self, from: output.stdout))?.error
+        let firstLine = output.stderrString.split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
+        let description = error?.userInfo?.localizedDescription?.string
         if error?.isDeviceNotFound == true {
             return unavailable(udid, details: XcdError.subprocess(invocation, output).details)
         }
-        let firstLine = output.stderrString.split(separator: "\n")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
-        let said = (error?.userInfo?.localizedDescription?.string ?? firstLine).map { ": \($0)" }
-            ?? " (exit \(output.exitCode))"
+        if error?.isUnreachable == true {
+            let reason = description.map { ": \($0)" } ?? ""
+            return unavailable(udid, "the phone with UDID \(udid) is not reachable\(reason)",
+                               details: XcdError.subprocess(invocation, output).details)
+        }
+        let said = (description ?? firstLine).map { ": \($0)" } ?? " (exit \(output.exitCode))"
         return XcdError.subprocess(invocation, output, message: "devicectl could not \(doing)\(said)",
                                    next: "fix what devicectl says, then run it again")
     }
@@ -95,6 +101,10 @@ private struct DevicectlError: Decodable {
 
     /// CoreDevice's "The specified device was not found", recorded with Xcode 27.2 (devicectl 651.32).
     var isDeviceNotFound: Bool { domain == "com.apple.dt.CoreDeviceError" && code == 1000 }
+    /// A paired phone out of reach, recorded by hand with Xcode 27.3 (devicectl 699.4) on a phone put in Airplane
+    /// Mode: its first install gave 4000, "A connection to this device could not be established", and a minute later
+    /// every call gave 1011, "This device is not currently reachable".
+    var isUnreachable: Bool { domain == "com.apple.dt.CoreDeviceError" && [1011, 4000].contains(code) }
 }
 
 private struct DevicectlUserInfo: Decodable {

@@ -8,6 +8,8 @@ import XcdevTestSupport
 /// comes from devicectl's help text, and was checked by hand on Xcode 27.2. A failure exits 1.
 @Suite struct DevicectlClientTests {
     static let udid = DeviceProvisionerPhoneTests.udid
+    static let reconnect = "connect the phone by cable or to this Mac's network, wake it, and unlock it, then run it "
+        + "again; `xcrun devicectl list devices` lists the phones this Mac sees"
     let fake = FakeProcessRunner()
     var client: DevicectlClient { DevicectlClient(runner: fake, developerDir: "/X.app/Contents/Developer") }
 
@@ -43,8 +45,26 @@ import XcdevTestSupport
         let error = await #expect(throws: XcdError.self) { try await client.isLocked(udid: Self.udid) }
         #expect(error?.code == .deviceUnavailable)
         #expect(error?.message == "no phone with UDID \(Self.udid) is connected to this Mac")
-        #expect(error?.next == "connect the phone by cable or to this Mac's network and unlock it, then run it again; "
-                    + "`xcrun devicectl list devices` lists the phones this Mac sees")
+        #expect(error?.next == Self.reconnect)
+    }
+
+    /// A paired phone that has gone out of reach, here put in Airplane Mode. Recorded by hand with Xcode 27.3
+    /// (devicectl 699.4): its first install gave 4000, and a minute later every call gave 1011. Only 1011's JSON was
+    /// saved; 4000's code and words are from devicectl's stderr.
+    @Test(arguments: [
+        (Fixture.string("devicectl-not-reachable.json"), "This device is not currently reachable."),
+        (#"{"error":{"code":4000,"domain":"com.apple.dt.CoreDeviceError","userInfo":{"NSLocalizedDescription":"#
+            + #"{"string":"A connection to this device could not be established."}}}}"#,
+         "A connection to this device could not be established."),
+    ])
+    func aPhoneOutOfReachIsDeviceUnavailable(answer: String, said: String) async throws {
+        fake.stub(["xcrun", "devicectl"], exitCode: 1, stdout: answer, stderr: "ERROR: \(said)")
+        let error = await #expect(throws: XcdError.self) {
+            try await client.install(udid: Self.udid, appPath: "/dd/Debug-iphoneos/SampleApp.app")
+        }
+        #expect(error?.code == .deviceUnavailable)
+        #expect(error?.message == "the phone with UDID \(Self.udid) is not reachable: \(said)")
+        #expect(error?.next == Self.reconnect)
     }
 
     /// A phone that is asleep or off the network can keep devicectl waiting past xcd's own limit for the call. That
@@ -59,8 +79,7 @@ import XcdevTestSupport
         }
         #expect(error?.code == .deviceUnavailable)
         #expect(error?.message == "no phone with UDID \(Self.udid) is connected to this Mac")
-        #expect(error?.next == "connect the phone by cable or to this Mac's network and unlock it, then run it again; "
-                    + "`xcrun devicectl list devices` lists the phones this Mac sees")
+        #expect(error?.next == Self.reconnect)
         #expect(error?.details.first == "`xcrun devicectl device` timed out after 600 seconds")
     }
 
@@ -72,6 +91,14 @@ import XcdevTestSupport
         #expect(error?.code == .subprocessFailed)
         #expect(error?.message == "devicectl could not read the lock state: The device is busy.")
         #expect(error?.next == "fix what devicectl says, then run it again")
+
+        // CoreDevice's -1 came first from a phone put in Airplane Mode, but it means any error, so it is not mapped.
+        let unknown = #"{"error":{"code":-1,"domain":"com.apple.dt.CoreDeviceError","#
+            + #""userInfo":{"NSLocalizedDescription":{"string":"An unknown error occurred."}}}}"#
+        fake.stub(["xcrun", "devicectl"], exitCode: 1, stdout: unknown, stderr: "ERROR: An unknown error occurred.")
+        let unmapped = await #expect(throws: XcdError.self) { try await client.isLocked(udid: Self.udid) }
+        #expect(unmapped?.code == .subprocessFailed)
+        #expect(unmapped?.message == "devicectl could not read the lock state: An unknown error occurred.")
 
         fake.stub(["xcrun", "devicectl"], exitCode: 1, stderr: "\nERROR: Something else went wrong.\nmore detail\n")
         let bare = await #expect(throws: XcdError.self) { try await client.isLocked(udid: Self.udid) }
