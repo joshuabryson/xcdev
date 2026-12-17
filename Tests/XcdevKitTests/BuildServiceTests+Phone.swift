@@ -56,7 +56,12 @@ extension BuildServiceTests {
         #expect(!fake.calls.contains { $0.arguments.starts(with: ["xcodebuild", "build"]) })
     }
 
-    @Test func aSigningFailureOnAPhoneSaysToRunItFromXcodeOnce() async throws {
+    static let pickATeam = "turn on automatic signing and pick a team for the app in Xcode's Signing & Capabilities "
+        + "tab; then run `xcd build --device phone`"
+
+    /// The fixture is the sample app as it is (the ad-hoc identity, manual style, no team), built for a phone by hand
+    /// with Xcode 27.3.
+    @Test func anAdHocPhoneBuildSaysToPickATeam() async throws {
         defer { worktree.remove() }
         let (_, xcodebuild) = try setUp()
         phoneIsConnected()
@@ -64,20 +69,21 @@ extension BuildServiceTests {
         var ctx = try context(DeviceProvisionerPhoneTests.withPhone(Self.config))
         let report = try await service().build(BuildOptions(device: "phone"), in: &ctx)
         #expect(report.errors.map(\.message) == [
-            "Signing for \"SampleApp\" requires a development team. "
-                + "Select a development team in the Signing & Capabilities editor.",
+            "\"SampleApp\" requires a provisioning profile. "
+                + "Enable development signing and select a provisioning profile in the Signing & Capabilities editor.",
         ])
         #expect(report.failure?.code == .buildFailed)
-        #expect(report.failure?.next == "run the app on this phone from Xcode once, so the phone is registered and "
-                    + "has a profile; then run `xcd build --device phone`")
+        #expect(report.failure?.next == Self.pickATeam)
 
         let simulator = try await service().build(BuildOptions(device: "iphone"), in: &ctx)
         #expect(simulator.phoneUdid == nil)
         #expect(simulator.failure?.next == "fix the errors and re-run `xcd build`")
     }
 
-    /// Only a signing or provisioning error gets the signing advice; any other error on a phone keeps today's.
-    /// "signing" counts only as a whole word, so Swift's "assigning" and an identifier that holds it don't.
+    /// Ad-hoc signing or no team needs a team picked in Xcode. Any other signing or provisioning error gets the advice
+    /// for a phone the team hasn't registered, and any other error on a phone keeps today's. "signing" counts only as
+    /// a whole word, so Swift's "assigning" and an identifier that holds it don't. The first two messages are Xcode
+    /// 27.3's, for automatic signing with no team and for manual signing with a team and no profile.
     @Test func aPhoneBuildsOtherErrorsKeepTheirAdvice() {
         func next(_ message: String) -> String? {
             BuildReport(succeeded: false, scheme: "App", target: "phone", targetSummary: "phone", seconds: 1,
@@ -85,10 +91,15 @@ extension BuildServiceTests {
                         log: "/w/b.log", resultBundle: nil, logTail: nil, worktree: "feat", phoneUdid: Self.phoneUDID)
                 .failure?.next
         }
-        let signing = "Signing for \"SampleApp\" requires a development team. "
+        let noTeam = "Signing for \"SampleApp\" requires a development team. "
             + "Select a development team in the Signing & Capabilities editor."
-        #expect(next(signing)?.hasPrefix("run the app on this phone") == true)
-        #expect(next("No PROVISIONING PROFILE for \"App\" was found")?.hasPrefix("run the app on this phone") == true)
+        #expect(next(noTeam) == Self.pickATeam)
+        let registerIt = "run the app on this phone from Xcode once, so the phone is registered and has a profile; "
+            + "then run `xcd build --device phone`"
+        let noProfile = "\"SampleApp\" requires a provisioning profile. "
+            + "Select a provisioning profile in the Signing & Capabilities editor."
+        #expect(next(noProfile) == registerIt)
+        #expect(next("No PROVISIONING PROFILE for \"App\" was found") == registerIt)
         let generic = "fix the errors and re-run `xcd build`"
         #expect(next("Cannot find 'authModel' in scope") == generic)
         #expect(next("assigning a variable to itself") == generic)

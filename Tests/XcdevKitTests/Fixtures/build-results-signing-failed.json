@@ -1,29 +1,28 @@
 {
-  "actionTitle" : "Build \"SampleApp\"",
-  "analyzerWarningCount" : 0,
-  "analyzerWarnings" : [
-
-  ],
-  "destination" : {
-    "architecture" : "arm64e",
-    "deviceId" : "00008130-000A1B2C3D4E5F60",
-    "deviceName" : "iPhone",
-    "modelName" : "iPhone 16 Pro",
-    "osVersion" : "27.2",
-    "platform" : "iOS"
+  "actionTitle": "Build \"SampleApp\"",
+  "analyzerWarningCount": 0,
+  "analyzerWarnings": [],
+  "destination": {
+    "architecture": "arm64",
+    "deviceId": "00008130-000A1B2C3D4E5F60",
+    "deviceName": "iPhone",
+    "modelName": "iPhone 13 Pro Max",
+    "osBuildNumber": "24B156",
+    "osVersion": "27.2.1",
+    "platform": "iOS"
   },
-  "endTime" : 1797092263.827,
-  "errorCount" : 1,
-  "errors" : [
+  "endTime": 1797540466.282,
+  "errorCount": 1,
+  "errors": [
     {
-      "issueType" : "Uncategorized",
-      "message" : "Signing for \"SampleApp\" requires a development team. Select a development team in the Signing & Capabilities editor."
+      "className": "Xcode3ProjectDocumentLocation",
+      "issueType": "Error",
+      "message": "\"SampleApp\" requires a provisioning profile. Enable development signing and select a provisioning profile in the Signing & Capabilities editor.",
+      "sourceURL": "file:///w/SampleApp/SampleApp.xcodeproj#Timestamp=819233259.753628&XcodeLocation=%7B%22Selection%22:%7B%22Editor%22:%22Xcode3SigningEditor%22,%22Targets%22:%5B%22SampleApp%22%5D%7D%7D"
     }
   ],
-  "startTime" : 1797092263.229,
-  "status" : "failed",
-  "warningCount" : 0,
-  "warnings" : [
-
-  ]
+  "startTime": 1797540459.713,
+  "status": "failed",
+  "warningCount": 0,
+  "warnings": []
 }

@@ -67,20 +67,36 @@ public struct BuildReport: Reportable, ShowsWarnings {
     public var failure: XcdError? {
         guard !succeeded else { return nil }
         return XcdError(.buildFailed, "build failed with \(errors.count) error\(errors.count == 1 ? "" : "s")",
-                        next: signingFailedOnAPhone
-                            ? "run the app on this phone from Xcode once, so the phone is registered and has a "
-                                + "profile; then run `xcd build --device \(target)`"
-                            : Diagnostic.next(after: errors, rerun: "xcd build"))
+                        next: phoneSigningNext ?? Diagnostic.next(after: errors, rerun: "xcd build"))
     }
 
-    /// A phone build failed on signing: xcd never registers a phone, so an unregistered one has no profile. "signing"
-    /// counts only as a whole word, so "assigning" and identifiers that hold it don't.
-    private var signingFailedOnAPhone: Bool {
-        guard phoneUdid != nil else { return false }
-        return errors.contains { error in
-            error.message.range(of: #"\bsigning\b"#, options: [.regularExpression, .caseInsensitive]) != nil
-                || error.message.range(of: "provisioning profile", options: .caseInsensitive) != nil
+    /// What to do about a phone build that failed on signing; nil for any other build. Ad-hoc signing, or no team,
+    /// needs automatic signing and a team in Xcode. Otherwise xcd never registers a phone, so an unregistered one has
+    /// no profile.
+    private var phoneSigningNext: String? {
+        guard phoneUdid != nil else { return nil }
+        let rerun = "then run `xcd build --device \(target)`"
+        if errors.contains(where: { Self.needsATeam($0.message) }) {
+            return "turn on automatic signing and pick a team for the app in Xcode's Signing & Capabilities tab; "
+                + rerun
         }
+        guard errors.contains(where: { Self.isSigning($0.message) }) else { return nil }
+        return "run the app on this phone from Xcode once, so the phone is registered and has a profile; " + rerun
+    }
+
+    /// Xcode's words, seen with Xcode 27.3 on a phone build: "Enable development signing" for the ad-hoc identity
+    /// ("-"), with or without a team, and "requires a development team" for automatic signing with none. Manual signing
+    /// with a team and no profile says neither.
+    private static func needsATeam(_ message: String) -> Bool {
+        ["Enable development signing", "requires a development team"].contains {
+            message.range(of: $0, options: .caseInsensitive) != nil
+        }
+    }
+
+    /// "signing" counts only as a whole word, so "assigning" and identifiers that hold it don't.
+    private static func isSigning(_ message: String) -> Bool {
+        message.range(of: #"\bsigning\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+            || message.range(of: "provisioning profile", options: .caseInsensitive) != nil
     }
 }
 
