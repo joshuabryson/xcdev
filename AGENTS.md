@@ -14,3 +14,8 @@ Read CONTRIBUTING.md before you change anything.
 - 2026-12-17: `xcd wt list` measures no folder sizes unless `--sizes` is given, so it runs no `du`: the text has no
   `disk=` and the JSON no `diskBytes`. `--sizes` gives the old output. `WorktreeService.listDetails` takes
   `sizes:`, false by default.
+- 2026-12-17: xcd keeps the newest 20 results and logs of each kind in a worktree's `.xcdev/results/` and
+  `.xcdev/logs/`. Making a new one deletes up to 3 older ones of its kind; the doctor check `results`, which
+  `xcd prune` runs, deletes the rest, and reports a worktree only when some of them are over a week old. The app
+  log `.xcdev/app.json` names, and anything changed in the last hour, are kept. New: `ArtifactRetention`,
+  `ResultsCheck`, and the doctor action `delete_old_results`.
