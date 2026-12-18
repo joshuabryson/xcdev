@@ -45,7 +45,8 @@ public struct WorktreePaths: Sendable, Equatable {
 
     public var appStateFile: String { stateDirectory + "/app.json" }
 
-    /// `<directory>/<yyyyMMdd-HHmmss>-<kind>.<ext>`, suffixed `-2`, `-3`, … if taken. Creates `directory`.
+    /// `<directory>/<yyyyMMdd-HHmmss>-<kind>.<ext>`, suffixed `-2`, `-3`, … if taken. Creates `directory`. In `logs`
+    /// and `results`, first deletes older ones of the same kind beyond what `ArtifactRetention` keeps.
     public func newArtifact(in directory: String, kind: String, ext: String, now: Date) -> String {
         let fileManager = FileManager.default
         try? fileManager.createDirectory(atPath: directory, withIntermediateDirectories: true)
@@ -58,6 +59,9 @@ public struct WorktreePaths: Sendable, Equatable {
         while fileManager.fileExists(atPath: candidate) {
             candidate = "\(stem)-\(number).\(ext)"
             number += 1
+        }
+        if directory == logs || directory == results {
+            ArtifactRetention(paths: self).trim(before: candidate, in: directory, now: now)
         }
         return candidate
     }
