@@ -74,7 +74,7 @@ An action on an element waits up to `--timeout` (default 2s; 10s for `wait`) for
 
 A step file holds several `xcd ui` steps, and `xcd ui steps` runs them in one go.
 
-- **A step** is one line: an `xcd ui` command without the `xcd ui`. The commands are `tap`, `long-press`, `type`, `swipe`, `button`, `rotate`, and `wait`, plus `expect`, `open`, `preset`, and `from`.
+- **A step** is one line: an `xcd ui` command without the `xcd ui`. The commands are `tap`, `long-press`, `type`, `swipe`, `button`, `rotate`, and `wait`, plus `expect`, `pause`, `open`, `preset`, and `from`.
 - **Blank lines** are skipped. A line whose first non-blank character is `#` is a comment. A `#` anywhere else is text.
 - **Quotes** work as in a shell: single quotes keep everything, double quotes keep everything but `\"` and `\\`, and a backslash outside quotes makes the next character literal. Nothing is expanded: no `$`, no globs, no `~`.
 - **A step names an element, never a point or a ref.** A point (`@x,y`) taps whatever is there, and a ref (`e4`, `ref:e4`) belongs to one tree. Use `id:`, `label:`, or `label~`.
@@ -101,6 +101,16 @@ A step file holds several `xcd ui` steps, and `xcd ui steps` runs them in one go
 - The default timeout is 5s (2s for an action, 10s for `wait`). Any timeout is cut to 120s.
 - A state check needs exactly one match. Two matches fail as ambiguous, even when one is off screen.
 - A failed check is `check_failed` (exit 1), and the message says what the element held. An ambiguous target, an alert, or a lost connection keep the ui commands' own errors.
+
+### Pauses
+
+`pause <duration>` waits that long, then goes on to the next step: `pause 700ms`.
+
+- Write the unit, `ms` or `s`. A bare number is refused.
+- A pause is at most 10s. To wait for something to show or go, use `wait` or `expect`.
+- **Pause before you touch a view that is still appearing.** A sheet, a full-screen cover, an alert, or a confirmation dialog is in the tree, with its final frames, from the moment it starts to appear. Until it is in place, about half a second on iOS 27.3, every touch is dropped before it reaches the app. A tap sent then is reported done, and the step after it fails. Put `pause 700ms` after the `expect` that sees the view, before the step that touches it.
+- A dismissal, a push, and a menu closing take touches at once. They need no pause.
+- Single commands need the same wait: run `sleep 0.7` after `xcd ui wait` sees such a view, before you tap it.
 
 ### Starting state and routes
 

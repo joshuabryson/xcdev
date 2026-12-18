@@ -33,6 +33,8 @@ final class StepRunnerRig {
     let runner: StepRunner
     /// Whether the app is running, as `ps` and (unless a test gives its own probe) the crash watch see it.
     let appRunning: Shared<Bool>
+    /// Every `pause` the runner made, in order, unless a test gives its own.
+    let pauses = Shared<[Duration]>([])
 
     var ctx: WorktreeContext {
         get { base.ctx }
@@ -52,9 +54,10 @@ final class StepRunnerRig {
     var launches: [String] { worktree.runner.commandLines.filter { $0.contains("simctl launch ") } }
 
     /// `probe` answers each crash watch: by default it sees `appRunning`. `yaml` replaces the config, and `companion`
-    /// the sample screen's.
-    init(yaml: String = StepRunnerRig.yaml, probe: FakeProbe? = nil,
-         companion: ScriptedCompanion? = nil) throws {
+    /// the sample screen's. `pause` stands in for the runner's pauses, which by default are recorded in `pauses` and
+    /// take no time.
+    init(yaml: String = StepRunnerRig.yaml, probe: FakeProbe? = nil, companion: ScriptedCompanion? = nil,
+         pause: (@Sendable (Duration) async throws -> Void)? = nil) throws {
         let companion = try companion ?? ScriptedCompanion()
         let base = try SimulatorUIRig([companion], yaml: yaml)
         let worktree = base.worktree
@@ -77,8 +80,9 @@ final class StepRunnerRig {
         self.companion = companion
         self.appRunning = appRunning
         self.crashDir = crashDir
+        let pauses = self.pauses
         runner = StepRunner(ui: base.service, apps: apps, routes: { RouteService(apps: apps, arrival: $0) },
-                            media: media)
+                            media: media, pause: pause ?? { duration in pauses.change { $0.append(duration) } })
     }
 
     /// The app's container, where `ps` lists its process while it runs.

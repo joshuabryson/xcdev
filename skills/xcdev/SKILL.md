@@ -51,6 +51,8 @@ at once never collide.
   `xcd ui button home`, and `xcd ui rotate <orientation>` act. `xcd ui wait <target>` waits for an element, or with
   `--gone` for it to go.
 - An action that reports success may have done nothing: verify with `--tree` on the action, or with `xcd ui wait`.
+- A tap on a sheet, full-screen cover, alert, or dialog that is still appearing is dropped, and still reported done.
+  In a step file, put `pause 700ms` after the `expect` that sees it; between single commands, run `sleep 0.7` first.
 - `xcd ui screenshot` and `xcd ui record start` … `xcd ui record stop` print the file's path: read the file.
 - `xcd ui steps <file>` runs a file of ui steps and `expect` checks in one go.
 - On a Mac, `xcd ui menu "File > Save…"` presses a menu item in place of a keyboard shortcut. `isolation: suffix` in

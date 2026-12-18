@@ -8,6 +8,8 @@ public enum Step: Sendable {
     case preset(String)
     case from(String)
     case open(route: String, words: [String])
+    /// Waits this long before the next step: touches are dropped while a sheet, cover, alert, or dialog appears.
+    case pause(Duration)
     case action(StepAction)
 }
 
@@ -151,6 +153,7 @@ private struct ReadState {
         case "preset": return try presetStep(words)
         case "from": return try fromStep(words, before: before)
         case "open": return try openStep(words)
+        case "pause": return try pauseStep(words)
         default:
             let action: StepAction
             if first == "expect" {
@@ -158,7 +161,7 @@ private struct ReadState {
             } else {
                 guard StepFileReader.commands.contains(first) else {
                     throw problem("'\(first)' is not a step: use tap, long-press, type, swipe, button, rotate, "
-                        + "wait, expect, open, preset, or from")
+                        + "wait, expect, pause, open, preset, or from")
                 }
                 action = try await parse(words)
             }
@@ -184,6 +187,24 @@ private struct ReadState {
         guard words.count > 1 else { throw problem("open needs a route name") }
         guard !words[1].contains("://") else { throw problem("open takes a route name from .xcdev.yml, not a URL") }
         return .open(route: words[1], words: Array(words.dropFirst()))
+    }
+
+    /// The longest pause: a longer wait is for something to show, which `wait` and `expect` look for.
+    static let longestPause: Duration = .seconds(10)
+
+    /// One duration with its unit, at most `longestPause`. A bare number is refused: durations read it as seconds,
+    /// so `pause 700` would wait 700 s. The unit is looked for after the spaces `DurationText` trims.
+    private func pauseStep(_ words: [String]) throws -> Step {
+        guard words.count == 2 else { throw problem("pause takes one duration, like 700ms") }
+        let word = words[1]
+        let endsInAUnit = word.trimmingCharacters(in: .whitespaces).last?.isLetter == true
+        guard endsInAUnit, let duration = DurationText.parse(word) else {
+            throw problem("pause takes a duration with its unit, like 700ms or 1s")
+        }
+        guard duration <= Self.longestPause else {
+            throw problem("a pause is at most 10s: to wait for something to show, use wait or expect")
+        }
+        return .pause(duration)
     }
 
     private func problem(_ message: String) -> StepWords.Problem {

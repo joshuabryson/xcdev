@@ -16,6 +16,28 @@ import XcdevTestSupport
         #expect(outcome.done.map(\.text) == ["tap id:gearButton", "expect id:tapCount label \"taps: 0\""])
     }
 
+    @Test func aPauseWaitsItsTimeBetweenSteps() async throws {
+        let rig = try StepRunnerRig()
+        defer { rig.remove() }
+        let plan = try await rig.plan("tap id:gearButton\npause 700ms\nexpect id:tapCount label \"taps: 0\"\n")
+        let outcome = try await rig.runner.run(plan, device: nil, start: .none, in: &rig.ctx)
+        #expect(outcome.failure == nil)
+        #expect(outcome.done.map(\.text)
+            == ["tap id:gearButton", "pause 700ms", "expect id:tapCount label \"taps: 0\""])
+        #expect(rig.pauses.value == [.milliseconds(700)])
+        #expect(rig.companion.hidStreams.count == 1)    // the tap's; a pause sends nothing
+    }
+
+    // Review Focus 5
+    @Test func aCancelledPauseStopsTheRun() async throws {
+        let rig = try StepRunnerRig(pause: { _ in throw CancellationError() })
+        defer { rig.remove() }
+        let plan = try await rig.plan("pause 700ms\nexpect id:tapCount\n")
+        await #expect(throws: CancellationError.self) {
+            try await rig.runner.run(plan, device: nil, start: .none, in: &rig.ctx)
+        }
+    }
+
     @Test func theFirstFailureStopsTheRunWithItsKindAndEvidence() async throws {
         let rig = try StepRunnerRig()
         defer { rig.remove() }

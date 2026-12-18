@@ -8,9 +8,9 @@ extension UICommand {
         static let configuration = CommandConfiguration(
             abstract: "Run a file of ui steps and expect checks in one process, stopping at the first failure.",
             discussion: """
-            Each line is one step: an `xcd ui` command without the `xcd ui`, or an `expect`, `open`, `preset`, or \
-            `from` line. `xcd guide ui` describes the line format and the checks. Every line is checked before \
-            anything runs.
+            Each line is one step: an `xcd ui` command without the `xcd ui`, or an `expect`, `pause`, `open`, \
+            `preset`, or `from` line. `xcd guide ui` describes the line format and the checks. Every line is checked \
+            before anything runs.
             """
         )
         @Argument(help: "The step file, or - to read the steps from stdin.") var file: String

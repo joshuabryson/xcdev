@@ -29,14 +29,18 @@ public struct StepRunner: Sendable {
     let routes: @Sendable (any ArrivalLooking) -> RouteService
     let media: MediaService
     let now: @Sendable () -> Date
+    /// A `pause` line's wait; the tests record it instead.
+    let pause: @Sendable (Duration) async throws -> Void
 
     public init(ui: UIService, apps: RunService, routes: @escaping @Sendable (any ArrivalLooking) -> RouteService,
-                media: MediaService, now: @escaping @Sendable () -> Date = { Date() }) {
+                media: MediaService, now: @escaping @Sendable () -> Date = { Date() },
+                pause: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.ui = ui
         self.apps = apps
         self.routes = routes
         self.media = media
         self.now = now
+        self.pause = pause
     }
 
     public func run(_ plan: StepPlan, device: String?, start: StepStart,
@@ -193,6 +197,8 @@ public struct StepRunner: Sendable {
         switch step {
         case .preset, .from:
             return      // a plan's steps hold neither
+        case .pause(let duration):
+            try await pause(duration)
         case .open(_, let words):
             let options = Self.openOptions(device, preset: nil, notRunning: Self.notRunning)
             let report = try await routes(batchedUI).open(try OpenRequest.parse(words), options, in: &ctx)

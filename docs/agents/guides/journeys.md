@@ -14,6 +14,7 @@ A journey is an end-to-end check of the app, written as a step file. Run the jou
 
 - **Add the journey with the change.** A change to the app comes with a journey that checks it.
 - **Name elements with `id:`** where the element has an identifier. Use `label:` or `label~` only when it has none. Never use a point or a ref.
+- **Pause after a sheet, cover, alert, or dialog appears**, before you touch it: `pause 700ms` after the `expect` that sees it. `xcd guide ui` says why.
 - **Make every check look at a result on screen.** A journey that taps and ends has checked nothing. End with an `expect` on what the user would see: the new text, the badge count, the screen that opened.
 - **Get a new journey right before you commit it.** A journey that has never been committed is new: you may change, rename, or delete it freely, and it runs. From its first commit on, any change needs the user's approval. Run it until it passes, then commit.
 - **Try lines first** with `xcd ui steps <file>`, or one `xcd ui` command at a time. A run of `xcd ui steps` is never a journey pass.

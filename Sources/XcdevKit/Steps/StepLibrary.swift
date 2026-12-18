@@ -146,7 +146,7 @@ public struct StepLibrary: Sendable {
                             claims.append(PresetClaim(name: preset, file: source.file, line: line.number))
                         }
                     }
-                case .action: break
+                case .pause, .action: break
                 }
                 steps.append(PlannedStep(file: source.file, line: line, inPath: source.kind == .path))
             }

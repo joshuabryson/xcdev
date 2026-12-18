@@ -56,8 +56,8 @@ import Testing
         """)
         let point = "is a point, which taps whatever is there: name an element with id:, label:, or label~"
         let ref = "is a ref, which belongs to one tree: name the element with id:, label:, or label~"
-        let notAStep = "is not a step: use tap, long-press, type, swipe, button, rotate, wait, expect, open, "
-            + "preset, or from"
+        let notAStep = "is not a step: use tap, long-press, type, swipe, button, rotate, wait, expect, pause, "
+            + "open, preset, or from"
         #expect(issues == [
             "\(prefix):1: '@120,300' \(point)",
             "\(prefix):2: 'e4' \(ref)",
@@ -96,6 +96,37 @@ import Testing
         #expect(await read("open 'myapp://x'\nexpect id:x").1
             == ["\(prefix):1: open takes a route name from .xcdev.yml, not a URL"])
         #expect(await read("open\nexpect id:x").1 == ["\(prefix):1: open needs a route name"])
+    }
+
+    private func pauses(_ file: StepFile) -> [Duration] {
+        file.lines.compactMap { if case .pause(let duration) = $0.step { duration } else { nil } }
+    }
+
+    @Test func readsAPauseInEveryUnitSpelling() async {
+        let (file, issues) = await read("pause 700ms\npause 0.7s\npause 700MS\npause 10s\nexpect id:x\n")
+        #expect(issues.isEmpty)
+        #expect(pauses(file) == [.milliseconds(700), .milliseconds(700), .milliseconds(700), .seconds(10)])
+        #expect(file.lines.first?.text == "pause 700ms")
+    }
+
+    // Review Focus 1, 2, 3
+    @Test func refusesAPauseThatIsNotOneDurationWithItsUnitOrIsOverTenSeconds() async {
+        let (_, issues) = await read(
+            "pause\npause 700\npause soon\npause 0ms\npause 10001ms\npause 700ms # sheet\npause \"5 \"\npause 0X5\n"
+            + "expect id:x\n")
+        let unit = "pause takes a duration with its unit, like 700ms or 1s"
+        #expect(issues == [
+            "\(prefix):1: pause takes one duration, like 700ms", "\(prefix):2: \(unit)", "\(prefix):3: \(unit)",
+            "\(prefix):4: \(unit)",
+            "\(prefix):5: a pause is at most 10s: to wait for something to show, use wait or expect",
+            "\(prefix):6: pause takes one duration, like 700ms", "\(prefix):7: \(unit)", "\(prefix):8: \(unit)",
+        ])
+    }
+
+    // Review Focus 4
+    @Test func aPathMayNotEndWithAPause() async {
+        let (_, issues) = await read("wait id:x\npause 700ms\n", kind: .path)
+        #expect(issues == ["\(prefix): a path must end with a wait or an expect that shows it arrived"])
     }
 
     @Test func aPathMustEndWithItsArrivalCheck() async {
