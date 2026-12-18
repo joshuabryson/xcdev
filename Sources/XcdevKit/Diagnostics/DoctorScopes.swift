@@ -23,6 +23,7 @@ extension IncompleteWorktreesCheck { public var reach: DoctorReach { .entries } 
 extension OrphanedClonesCheck { public var reach: DoctorReach { .entries } }
 extension StuckClonesCheck { public var reach: DoctorReach { .entries } }
 extension RecordingsCheck { public var reach: DoctorReach { .entries } }
+extension ResultsCheck { public var reach: DoctorReach { .entries } }
 extension IdbCompanionCheck { public var reach: DoctorReach { .xcd } }
 extension MacPermissionsCheck { public var reach: DoctorReach { .mac } }
 extension QualitySetupCheck { public var reach: DoctorReach { .thisProject } }

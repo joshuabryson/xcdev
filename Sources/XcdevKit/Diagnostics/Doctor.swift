@@ -25,6 +25,8 @@ public struct DoctorProblem: Codable, Sendable, Equatable {
         case addFormatSection = "add_format_section"
         case rewriteAgentBlock = "rewrite_agent_block"
         case startWatchdog = "start_watchdog"
+        /// Results and logs beyond the newest of each kind a worktree keeps.
+        case deleteOldResults = "delete_old_results"
     }
 
     /// Whose problem it is, which decides where `--fix` may repair it.

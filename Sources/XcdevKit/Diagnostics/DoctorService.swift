@@ -180,15 +180,16 @@ public struct DoctorService: Sendable {
         [
             ProjectLocationCheck(), CoreSimulatorCheck(), BootedSimulatorsCheck(), MissingWorktreesCheck(),
             IncompleteWorktreesCheck(), OrphanedClonesCheck(), StuckClonesCheck(), TemplatesCheck(), RecordingsCheck(),
-            IdbCompanionCheck(), MacPermissionsCheck(),
+            ResultsCheck(), IdbCompanionCheck(), MacPermissionsCheck(),
             InitScratchCheck(), PackageCacheCheck(),
             QualitySetupCheck(), QualityToolsCheck(), ProjectCheck(), SwiftLintCheck(), AgentDocsCheck(),
         ]
     }
 
-    /// `xcd prune`: worktrees that are gone, and clones nothing owns, with the same reach as `--fix`.
+    /// `xcd prune`: worktrees that are gone, clones nothing owns, and results and logs beyond the newest of each
+    /// kind, with the same reach as `--fix`.
     public static var pruneChecks: [any DoctorCheck] {
-        [ProjectLocationCheck(), MissingWorktreesCheck(), OrphanedClonesCheck()]
+        [ProjectLocationCheck(), MissingWorktreesCheck(), OrphanedClonesCheck(), ResultsCheck()]
     }
 
     /// `directory` is where doctor was run; inside a project, its setup is checked too. `fix` repairs that project's

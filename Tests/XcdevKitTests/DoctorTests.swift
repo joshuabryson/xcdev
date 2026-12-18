@@ -14,7 +14,7 @@ import XcdevTestSupport
         // No project check outside a project.
         #expect(report.checks.map(\.id) == [
             "coresimulator", "booted-simulators", "missing-worktrees", "incomplete-worktrees", "orphaned-clones",
-            "stuck-clones", "templates", "recordings", "idb", "init-scratch", "package-caches",
+            "stuck-clones", "templates", "recordings", "results", "idb", "init-scratch", "package-caches",
         ])
         #expect(report.text.hasPrefix("doctor: 0 problems\nok       coresimulator\n"))
     }
@@ -228,7 +228,7 @@ import XcdevTestSupport
         #expect(!FileLock.isHeld(at: path))
     }
 
-    @Test func pruneOnlyLooksForOrphans() async throws {
+    @Test func pruneLooksOnlyForOrphansAndOldResults() async throws {
         let made = try await setup()
         let (project, sims) = (made.project, made.sims)
         defer { project.remove() }
@@ -236,7 +236,7 @@ import XcdevTestSupport
         let orphan = sims.add(name: "xcd · Sample App · gone · iphone")
         let report = await doctor(project).run(fix: true, checks: DoctorService.pruneChecks, from: project.root,
                                                includeDisk: false)
-        #expect(report.checks.map(\.id) == ["missing-worktrees", "orphaned-clones"])
+        #expect(report.checks.map(\.id) == ["missing-worktrees", "orphaned-clones", "results"])
         #expect(report.problems.count == 1 && report.problems[0].subject == orphan && report.problems[0].fixed)
         #expect(report.disk == nil)
     }

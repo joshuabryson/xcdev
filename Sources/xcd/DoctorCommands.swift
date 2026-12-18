@@ -49,8 +49,9 @@ struct DoctorCommand: AsyncParsableCommand {
 struct PruneCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "prune",
-        abstract: "Delete orphans of this project and of projects that are gone: clones no worktree owns "
-            + "and registry entries whose checkout is gone (`xcd doctor --fix`, orphans only).")
+        abstract: "Delete what this project and projects that are gone no longer need: clones no worktree owns, "
+            + "registry entries whose checkout is gone, and results and logs beyond the newest 20 of each kind "
+            + "(`xcd doctor --fix`, these checks only).")
     @OptionGroup var options: GlobalOptions
 
     func run() async throws {
