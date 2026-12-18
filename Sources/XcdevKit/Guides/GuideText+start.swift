@@ -55,6 +55,8 @@ command, the project's own commands (from `.xcdev.yml`), and installed plugins.
 
 - Captures go to the media folder (`ui.media.dir`, default `.xcdev-media/<worktree>/<branch>` in the main checkout;
   `$XCD_MEDIA_DIR` in scripts). Screenshot sizes are pixels; divide by the reported scale for points.
+- A worktree keeps the newest 20 result bundles and logs of each kind in `.xcdev/results/` and `.xcdev/logs/`.
+  Making a new one deletes older ones of its kind.
 - Driving loop: `xcd ui tree` (see), an action such as `xcd ui tap …` or `xcd ui type …` (act), then verify: add
   `--tree` to the action, or run `xcd ui wait …`. An action that reports success can still have done nothing, so
   always verify. An element keeps its ref while each new tree (`xcd ui tree`, or an action with `--tree`) lists it; a
@@ -95,7 +97,8 @@ command, the project's own commands (from `.xcdev.yml`), and installed plugins.
 - Problems `xcd doctor` lists under "elsewhere" belong to other projects. They are not this checkout's to fix, even when
   doctor exits 0: tell the user about them, and do not act on them.
 - `xcd prune` deletes orphans of this project and of projects that are gone: clones no worktree owns, and registry
-  entries whose checkout is gone.
+  entries whose checkout is gone. It also deletes this project's results and logs beyond the newest 20 of each
+  kind.
 - `xcd doctor --restart-simulators` restarts CoreSimulator when it isn't answering, which shuts down every agent's
   simulators: ask the user first.
 - On a slow Mac, such as a CI runner, `XCD_TIMEOUT_SCALE=4` gives every command xcd runs, and its wait for a crash

@@ -102,7 +102,8 @@ at once never collide.
   ask the user.
 - `xcd context` prints the `XCD_*` variables scripts get. `xcd guide` lists the guides.
 - `xcd doctor` checks simulators, worktrees, and the project, and `--fix` repairs this project's problems. Problems
-  it lists under "elsewhere" belong to other projects: tell the user. `xcd prune` deletes clones no worktree owns.
+  it lists under "elsewhere" belong to other projects: tell the user. `xcd prune` deletes clones no worktree owns,
+  and results and logs beyond the newest 20 of each kind.
 - `xcd doctor --grant-accessibility` and `--grant-screen-recording` put a macOS prompt on the person's screen: run
   them only when the user says to.
 - `xcd help` also lists the project's own commands (`commands:` in `.xcdev.yml`) and plugins (`xcd-<name>` on PATH).
