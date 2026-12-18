@@ -19,3 +19,6 @@ Read CONTRIBUTING.md before you change anything.
   `xcd prune` runs, deletes the rest, and reports a worktree only when some of them are over a week old. The app
   log `.xcdev/app.json` names, and anything changed in the last hour, are kept. New: `ArtifactRetention`,
   `ResultsCheck`, and the doctor action `delete_old_results`.
+- 2026-12-18: a `pause <duration>` step line (a new `Step.pause` case in XcdevKit), so a step file can let a sheet,
+  full-screen cover, alert, or dialog finish appearing before it touches it. Taps stay as fast as before; a
+  still-screen check before every touch was measured and declined.
