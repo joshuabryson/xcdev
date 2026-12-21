@@ -22,3 +22,10 @@ Read CONTRIBUTING.md before you change anything.
 - 2026-12-18: a `pause <duration>` step line (a new `Step.pause` case in XcdevKit), so a step file can let a sheet,
   full-screen cover, alert, or dialog finish appearing before it touches it. Taps stay as fast as before; a
   still-screen check before every touch was measured and declined.
+- 2026-12-19: on iPhone and iPad simulators, an app element listed before an overlay the app presented (a sheet's,
+  dialog's or popover's `PopoverDismissRegion`, or an in-app alert) is covered: taps, `expect` and `ui wait` treat
+  it as out of reach and say what covers it. New: `CoverRule`, `DeviceDriving.marksCovers`, `TreeElement.covered`
+  (`ui tree` tag `covered`, and `"covered"` on every JSON row), and `RunnerFailure.reason`. Also: `xcd --version`
+  adds the binary's build time; `xcd journey list` and `approve` reports gain `notes`, for the note when git
+  ignores `xcdev/journeys.lock`; the warning record notes which files a build or run compiled
+  (`RecordedFile.byBuild`).
