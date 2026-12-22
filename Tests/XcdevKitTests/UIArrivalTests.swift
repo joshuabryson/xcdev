@@ -34,7 +34,7 @@ import XcdevTestSupport
         let rig = try SimulatorUIRig([companion])
         defer { rig.remove() }
         let sight = try await rig.service.look(for: "id:welcome", timeout: .zero, device: "iphone", in: &rig.ctx)
-        guard case .missing(let onScreen, let away) = sight else {
+        guard case .missing(let onScreen, let away, _) = sight else {
             Issue.record("a missing element was found")
             return
         }
@@ -55,6 +55,17 @@ import XcdevTestSupport
     @Test func anAlertDuringTheArrivalLookIsNotArrival() async throws {
         let sight = try await look(try ScriptedCompanion("photos-alert"), timeout: .zero)
         #expect(sight == .missing(onScreen: [], away: RunnerEngine.behindAlert))
+    }
+
+    /// An element behind a sheet is in the tree but not on screen for the app's user: the look carries the wait's
+    /// reason, so the arrival failure says what covers it.
+    @Test func anElementBehindASheetIsMissingAndSaysWhatCoversIt() async throws {
+        let sight = try await look(try ScriptedCompanion("controls-sheet"), for: "id:showSheet", timeout: .zero)
+        guard case .missing(_, let away, let reason) = sight else {
+            Issue.record("a covered element was found")
+            return
+        }
+        #expect(away == nil && reason == "it is " + CoverRule.sheetClause)
     }
 
     @Test func aLookThatFailsThrows() async throws {

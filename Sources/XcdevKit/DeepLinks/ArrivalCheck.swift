@@ -4,8 +4,9 @@ import Foundation
 public enum ArrivalSight: Sendable, Equatable {
     case found(seconds: Double)
     /// Not on screen when the time was up. `onScreen` names what was. `away` says why when the app was not in
-    /// front: a link that opened somewhere else, such as an https link Safari took, leaves the app behind.
-    case missing(onScreen: [String], away: String?)
+    /// front: a link that opened somewhere else, such as an https link Safari took, leaves the app behind. `reason`
+    /// says why an element that is in the tree could not count as on screen: what covers it, or where it is.
+    case missing(onScreen: [String], away: String?, reason: String? = nil)
 }
 
 /// Looks for an element in this worktree's app. `UIService` does it through the UI driver.
@@ -59,12 +60,13 @@ enum ArrivalCheck {
         case .found(let seconds):
             return ArrivalResult(check: OpenReport.Check(target: target, outcome: .appeared, seconds: seconds,
                                                          reason: nil))
-        case .missing(let onScreen, let away):
+        case .missing(let onScreen, let away, let reason):
             let check = OpenReport.Check(target: target, outcome: .missing, seconds: DurationText.seconds(wait),
                                          reason: away)
-            let message = "\(sent), but \(target) did not appear within \(DurationText.format(wait))"
-            return ArrivalResult(check: check, failure: XcdError(.waitTimeout, message,
-                                                                 next: next(onScreen: onScreen, away: away, web: web)))
+            let said = "\(sent), but \(target) did not appear within \(DurationText.format(wait))"
+            let message = reason.map { "\(said): \($0)" } ?? said
+            let advice = reason.map(UIRunnerErrors.next(for:)) ?? next(onScreen: onScreen, away: away, web: web)
+            return ArrivalResult(check: check, failure: XcdError(.waitTimeout, message, next: advice))
         }
     }
 
@@ -148,7 +150,7 @@ extension RouteService {
         do {
             switch try await arrival.look(for: target, timeout: .zero, device: device, in: &ctx) {
             case .found: return .seen
-            case .missing(_, let away?): return .couldNotTell(why: away)
+            case .missing(_, let away?, _): return .couldNotTell(why: away)
             case .missing: return .notSeen
             }
         } catch {

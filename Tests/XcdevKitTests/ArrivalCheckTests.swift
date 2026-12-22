@@ -183,6 +183,19 @@ import XcdevTestSupport
         #expect(blank.failure?.next == safari)
     }
 
+    /// An element behind a sheet is in the tree, so the wait's reason says what covers it, and the arrival failure
+    /// says it too. Without a reason the words stay as `aLinkThatOpenedSomewhereElseSaysSo` and the tests around it
+    /// pin them.
+    @Test func aCoveredElementSaysWhatCoversIt() {
+        let reason = "it is " + CoverRule.sheetClause
+        let sight = ArrivalSight.missing(onScreen: [], away: nil, reason: reason)
+        let result = ArrivalCheck.result(sight, "id:Milk", after: "the link was sent", web: false)
+        #expect(result.failure?.code == .waitTimeout
+                && result.failure?.message == "the link was sent, but id:Milk did not appear within 10.0s: \(reason)")
+        #expect(result.failure?.next == UIRunnerErrors.next(for: reason))
+        #expect(result.failure?.next?.hasPrefix("close it first with its own close or cancel button") == true)
+    }
+
     @Test func nothingOnScreenStillSaysWhatToRun() async throws {
         defer { base.worktree.remove() }
         var ctx = try context()
