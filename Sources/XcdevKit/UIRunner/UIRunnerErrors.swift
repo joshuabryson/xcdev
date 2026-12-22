@@ -49,9 +49,20 @@ enum UIRunnerErrors {
         }
     }
 
+    /// What to do for an element a sheet, dialog, popover or the app's alert covers, by its cover clause: close what
+    /// covers it first. Never tap the dismiss region: its centre can fall inside the sheet.
+    static let coverNexts: [(reason: String, next: String)] = [
+        ("behind the app's alert",
+         "tap one of the alert's buttons first (`xcd ui tree` lists them after the covered elements), then retry"),
+        (CoverRule.sheetClause,
+         "close it first with its own close or cancel button (`xcd ui tree` lists it after the covered elements), "
+             + "then retry"),
+    ]
+
     /// What to do for each reason an element is not hittable, by a word of the reason, the first match winning. The
-    /// Mac driver's refusals come first: "would not take keyboard focus" names the keyboard, but no keyboard is up.
-    static let notHittableNexts: [(reason: String, next: String)] = [
+    /// cover's come first: the app's alert's label is the app's own words, and may hold a word of any reason below.
+    /// The Mac driver's refusals come next: "would not take keyboard focus" names the keyboard, but no keyboard is up.
+    static let notHittableNexts: [(reason: String, next: String)] = coverNexts + [
         ("would not take keyboard focus",
          "the window may be minimized or mostly off screen: `xcd ui screenshot` to see it, or name another field"),
         ("has no press action", "give the view an accessibility action or identifier, or tap an element inside it"),
@@ -64,8 +75,9 @@ enum UIRunnerErrors {
          "wait for it to lay out (`xcd ui wait`), then retry; `xcd ui tree --all` lists every element"),
     ]
 
-    /// The runner says why: disabled, no size, off screen, or covered by a system alert or the keyboard; the Mac
-    /// driver also says when an element takes no focus, has no press action, or is in no scroll area.
+    /// The runner says why: disabled, no size, off screen, covered by a system alert or the keyboard, or behind a
+    /// sheet, dialog, popover or the app's alert; the Mac driver also says when an element takes no focus, has no
+    /// press action, or is in no scroll area.
     static func notHittable(_ failure: RunnerFailure, target: String, _: Duration) -> XcdError {
         let reason = failure.message.hasPrefix("the element ")
             ? String(failure.message.dropFirst("the element ".count)) : failure.message

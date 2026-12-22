@@ -67,6 +67,33 @@ import Testing
         #expect(refused.next == "answer the alert: `xcd ui tap --system <button>`")
     }
 
+    /// A tap the engine refused because `clause` covers the element, at Show sheet's frame.
+    func covered(_ clause: String) -> XcdError {
+        let failure = RunnerFailure(code: RunnerFailure.Code.notHittable, message: "the element is \(clause)",
+                                    frame: ScreenRect(x: 16, y: 355, w: 370, h: 52))
+        return UIRunnerErrors.error(failure, target: "id:showSheet", timeout: .seconds(1))
+    }
+
+    @Test func anElementBehindASheetSaysCloseItFirst() {
+        let refused = covered(CoverRule.sheetClause)
+        #expect(refused.code == .elementNotHittable
+                && refused.message == "id:showSheet is behind a sheet, dialog or popover (16,355 370x52)")
+        #expect(refused.next == "close it first with its own close or cancel button (`xcd ui tree` lists it after the "
+                + "covered elements), then retry")
+        #expect(refused.next?.contains("scroll") == false)
+    }
+
+    /// The alert's label is the app's own words, so a word of another reason in it does not change the advice.
+    @Test func anElementBehindTheAppsAlertSaysTapOneOfItsButtonsFirst() {
+        let alertNext = "tap one of the alert's buttons first (`xcd ui tree` lists them after the covered elements), "
+            + "then retry"
+        let refused = covered(CoverRule.alertClause("Probe alert"))
+        #expect(refused.code == .elementNotHittable
+                && refused.message == "id:showSheet is behind the app's alert \"Probe alert\" (16,355 370x52)")
+        #expect(refused.next == alertNext && refused.next?.contains("scroll") == false)
+        #expect(covered(CoverRule.alertClause("Sync disabled: no keyboard")).next == alertNext)
+    }
+
     @Test func aWaitBehindAnAlertSaysTheSame() {
         let refused = error(RunnerFailure.Code.waitTimeout, RunnerEngine.behindAlert)
         #expect(refused.code == .waitTimeout

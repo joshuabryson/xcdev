@@ -21,9 +21,44 @@ extension RunnerEngine {
         case stop(RunnerFailure)
     }
 
+    /// What a query matches in a scene, once the matches an overlay covers are set aside.
+    enum Matched {
+        case one(Int)
+        case ambiguous([Int])
+        case none
+        case staleRef
+        /// Every match is covered: these are all of them.
+        case covered([Int])
+    }
+
+    /// Matches `query` in `scene` as every action and check does. The matches a sheet, dialog, popover or the app's
+    /// alert covers are set aside before `--index` picks one and before several are ambiguous, so a Close button on a
+    /// sheet is found though the screen under it has one too. A ref names one element, so it takes no index.
+    func match(_ query: ElementQuery, in scene: Scene) -> Matched {
+        var every = query
+        every.index = nil
+        let found: [Int]
+        switch TargetMatcher.match(every, in: scene.nodes, refs: refs) {
+        case .staleRef: return .staleRef
+        case .none: return .none
+        case .one(let index): found = [index]
+        case .ambiguous(let several): found = several
+        }
+        let covered = scene.cover?.covered ?? []
+        let reachable = found.filter { !covered.contains($0) }
+        guard let first = reachable.first else { return .covered(found) }
+        if let index = query.index {
+            if case .ref = query.target { return .one(first) }
+            return reachable.indices.contains(index) ? .one(reachable[index]) : .none
+        }
+        return reachable.count == 1 ? .one(first) : .ambiguous(reachable)
+    }
+
     /// What the first look at a query settles before its one element is known.
     enum Resolved {
         case one(Int)
+        /// The first of the matches, all of which something covers.
+        case covered(Int)
         case unresolved(Lookup)
     }
 
@@ -33,7 +68,7 @@ extension RunnerEngine {
     func resolve(_ query: ElementQuery, in scene: Scene,
                  behindAlert: @autoclosure () -> RunnerFailure) -> Resolved {
         if scene.appAway { return .unresolved(.retry(appAwayFailure(scene))) }
-        let matched = TargetMatcher.match(query, in: scene.nodes, refs: refs)
+        let matched = match(query, in: scene)
         if appIsBehindAlert(scene) {
             // Only an element of the alert itself can be acted on while it is up; anything else waits for it.
             guard case .one(let index) = matched, scene.nodes[index].source == .system else {
@@ -44,6 +79,7 @@ extension RunnerEngine {
         case .staleRef: return .unresolved(.stop(staleRef(query.target)))
         case .ambiguous(let found): return .unresolved(.stop(ambiguous(found, in: scene)))
         case .none: return .unresolved(.retry(notOnScreen(scene)))
+        case .covered(let found): return .covered(found[0])
         case .one(let index): return .one(index)
         }
     }
@@ -54,16 +90,22 @@ extension RunnerEngine {
 
     func lookup(_ query: ElementQuery, in scene: Scene) -> Lookup {
         let blocked = RunnerFailure(code: RunnerFailure.Code.notHittable, message: RunnerEngine.behindAlert)
+        let index: Int
+        let problem: String?
         switch resolve(query, in: scene, behindAlert: blocked) {
         case .unresolved(let lookup):
             return lookup
-        case .one(let index):
-            let node = scene.nodes[index]
-            if let problem = unhittable(index, in: scene) {
-                return .retry(RunnerFailure(code: RunnerFailure.Code.notHittable, message: problem, frame: node.frame))
-            }
-            return .found(node)
+        case .covered(let found):
+            // What covers it is named first: nothing else about it can be fixed until that closes.
+            (index, problem) = (found, coveredBy(found, in: scene))
+        case .one(let found):
+            (index, problem) = (found, unhittable(found, in: scene))
         }
+        let node = scene.nodes[index]
+        if let problem {
+            return .retry(RunnerFailure(code: RunnerFailure.Code.notHittable, message: problem, frame: node.frame))
+        }
+        return .found(node)
     }
 
     /// Whether the scope's app is not running. Always false for the system, which has no app to lose.

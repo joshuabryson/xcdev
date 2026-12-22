@@ -278,3 +278,39 @@ import XcdevTestSupport
         #expect(noImage.message == PasteboardRequest.notAnImage)
     }
 }
+
+/// A covered element through the real driver.
+extension SimulatorContractTests {
+    /// A ref taken before a sheet opened, tapped while it is up: the point read at the element's centre answers the
+    /// sheet's dismiss region, as the recording did, so the tap takes the full read, which refuses the element.
+    @Test func aRefToACoveredElementIsRefused() async throws {
+        let screen = "controls-sheet"
+        let rig = try Self.engine(screen)
+        let (engine, fake) = (rig.engine, rig.fake)
+        let tree = try engine.tree(TreeRequest(bundleId: Self.bundle, system: false, all: true)).get()
+        let showSheet = try #require(tree.elements.first { $0.identifier == "showSheet" })
+        let centre = ScreenPoint(x: showSheet.frame.x + showSheet.frame.w / 2,
+                                 y: showSheet.frame.y + showSheet.frame.h / 2)
+        try #require(IdbRecording.points(screen).contains { $0.point == centre })
+        let calls = try IdbRecording.calls(screen)
+        let recorded = try await IdbRecording.run(calls, springBoardPid: IdbRecording.springBoardPid(screen)) {
+            try $0.element(at: centre)
+        }.get()
+        let region = try #require(recorded)
+        #expect(region.node.identifier == CoverRule.dismissRegion)
+        fake.fronts = [FrontApp(pid: Self.appPid(screen), isSystem: false)]
+        fake.elements = [region]
+        let readsBefore = fake.calls[.read] ?? 0
+        let request = TargetRequest(bundleId: Self.bundle, system: false, target: .ref(try #require(showSheet.ref)),
+                                    role: nil, index: nil, timeout: 1, gone: false)
+        guard case .failure(let refused) = engine.tap(request) else {
+            Issue.record("the covered element was tapped")
+            return
+        }
+        #expect(refused.code == RunnerFailure.Code.notHittable
+                && refused.message == "the element is \(CoverRule.sheetClause)")
+        #expect(fake.calls[.pointRead] == 1)
+        #expect((fake.calls[.read] ?? 0) > readsBefore)
+        #expect(fake.sent.isEmpty)
+    }
+}

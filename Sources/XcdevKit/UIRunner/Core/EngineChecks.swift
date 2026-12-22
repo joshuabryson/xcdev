@@ -29,7 +29,7 @@ extension RunnerEngine {
             code: RunnerFailure.Code.waitTimeout, message: Self.behindAlert, seen: seen(scene))) {
         case .unresolved(.retry(let failure)): return .retry(failure)
         case .unresolved(.stop(let failure)): return .done(.failure(failure))
-        case .unresolved(.found): return .retry(notOnScreen(scene))
+        case .unresolved(.found), .covered: return .retry(notOnScreen(scene))
         case .one(let index):
             let node = scene.nodes[index]
             guard TreeBuilder.isOnScreen(node, screen: scene.screen) else { return .retry(notOnScreen(scene)) }
