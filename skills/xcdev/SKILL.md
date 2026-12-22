@@ -35,7 +35,8 @@ at once never collide.
 
 - `xcd build` builds the app scheme in this worktree's own build folder.
 - `xcd test` runs the test scheme and reports failures with file and line (`--only`, `--skip`).
-- `xcd run` builds, installs, launches, and watches for a crash (`--preset <name>`, app arguments after `--`; `-- -<key> <value>` sets a UserDefaults key for that launch).
+- `xcd run` builds, installs, launches, and watches for a crash (`--preset <name>`, app arguments after `--`;
+  `-- -<key> <value>` sets a UserDefaults key for that launch).
 - `xcd install` installs the latest build. `xcd launch` launches the installed app, without building or installing.
   `xcd terminate` stops the app. `xcd uninstall` removes it and its data.
 - `xcd clean` cleans this worktree's build products; `--deep` deletes its whole DerivedData folder.
@@ -57,7 +58,7 @@ at once never collide.
   check on one fails and names the cover. Close it with its own button first. Simulators only.
 - `xcd ui tree --all` lists off-screen elements; rows a list has not built are not there until scrolled to.
 - To wait for something, use `xcd ui wait` or a `wait` or `expect` step, not `sleep`. Put a positive `expect` before
-  `expect … gone`.
+  `expect … gone`: without one, `gone` can pass before the app has done what the step before asked.
 - `xcd ui screenshot` and `xcd ui record start` … `xcd ui record stop` print the file's path: read the file.
 - `xcd ui steps <file>` runs a file of ui steps and `expect` checks in one go.
 - On a Mac, `xcd ui menu "File > Save…"` presses a menu item in place of a keyboard shortcut. `isolation: suffix` in
@@ -92,7 +93,8 @@ at once never collide.
 - `xcd journey run` builds the app and runs every journey from a fresh app. `xcd journey go <path>` takes the app to a
   path's screen. `xcd journey list` shows each one's status and what waits for the user's approval.
 - `xcd journey approve` is the user's command: ask them to run it in their own terminal. xcd alone writes
-  `xcdev/journeys.lock`; commit its changes with your work. A journey command prints a `note:` when git ignores the lock.
+  `xcdev/journeys.lock`; commit its changes with your work. A journey command prints a `note:` when git ignores the
+  lock.
 
 ### Code quality: `xcd guide quality`
 
@@ -133,3 +135,5 @@ at once never collide.
 - `--device <name>` picks a device from `.xcdev.yml`. `--worktree <name>` acts on another worktree of the project.
 - Exit codes: 1 = the task failed (fix the code), 2 = fix the command line or config, 3 = fix the environment.
   `xcd help errors` lists every error code.
+- Run `xcd` with `--version` to see when the binary was built. Compare that time with a fix's commit time before
+  you report the fix missing: the binary may predate it. A binary copied without its dates shows when it was copied.

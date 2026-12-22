@@ -7,7 +7,7 @@ A journey is an end-to-end check of the app, written as a step file. Run the jou
 - **A journey** is a step file `xcdev/journeys/<name>.steps`. It has the same lines as `xcd ui steps` takes (`xcd guide ui` describes them), and at least one `expect`.
 - **A path** is a step file `xcdev/paths/<name>.steps` that gets the app to a screen. A journey starts from a path with `from <path>` as its first step line. A path ends with a `wait` or an `expect` that shows it arrived.
 - **A name** uses lower case letters, digits, and `-`, with `/` between folders.
-- **Both are committed** with the project. When git ignores `xcdev/journeys.lock`, `journey run`, `go`, `list`, and `approve` print a `note:` that names the ignore rule and says how to fix it. The paths, the journeys, and the file `xcdev/journeys.lock` all live in `xcdev/`, at the worktree's root.
+- **Both are committed** with the project. The paths, the journeys, and the file `xcdev/journeys.lock` all live in `xcdev/`, at the worktree's root. When git ignores `xcdev/journeys.lock`, `journey run`, `go`, `list`, and `approve` print a `note:` that names the ignore rule and says how to fix it.
 - **Presets, routes, and the post-launch hook** that a path or journey uses are part of what the user approves. They come from `.xcdev.yml`: a `preset` line names a preset, and an `open` line names a route.
 
 ## Writing a journey for what you built

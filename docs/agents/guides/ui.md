@@ -98,7 +98,7 @@ A step file holds several `xcd ui` steps, and `xcd ui steps` runs them in one go
 - `expect` takes `--role`, `--index`, `--timeout`, and `--system`.
 - The default timeout is 5s (2s for an action, 10s for `wait`). Any timeout is cut to 120s.
 - A state check needs exactly one match. Two matches fail as ambiguous, even when one is off screen. A covered match is set aside when there are others, and `--index` counts only matches that are not covered. A covered match still in the tree means a `gone` check is not yet met.
-- Put a positive `expect` before an `expect … gone`. Without one, the check can pass before the app has started.
+- Put a positive `expect` before an `expect … gone`. Without one, `gone` can pass before the app has done what the step before asked (search results gone before the search ran).
 - To wait for something to appear or go, use `xcd ui wait` or a `wait` or `expect` step, not `sleep`.
 - A failed check is `check_failed` (exit 1), and the message says what the element held. An ambiguous target, an alert, or a lost connection keep the ui commands' own errors.
 
@@ -174,10 +174,10 @@ Every failure ends with `next:`. Do what it says first.
 | Error | Meaning | What to do |
 |---|---|---|
 | `element_not_found` | Nothing matched in time, or the app isn't in front. | Read `xcd ui tree`; the error names the closest labels and identifiers. |
-| `element_not_hittable` | It exists but is off screen, disabled, or covered. | Scroll it into view, or deal with the alert or keyboard over it. |
+| `element_not_hittable` | It exists but is off screen, disabled, or covered. | Scroll it into view, or deal with the alert or keyboard over it. A sheet, dialog, or popover over it: close it with its own close or cancel button. |
 | `element_ambiguous` | Several elements matched. | Pick one with `ref:e<N>`, `--index`, or `--role`. |
 | `stale_ref` | The newest tree does not list the ref's element, or the element has gone since. | Run `xcd ui tree` and use a ref from it. |
-| `wait_timeout` | The element didn't appear (or go) in time. | The error lists what is on screen. Check the app did what you expected. |
+| `wait_timeout` | The element didn't appear (or go) in time. | With a reason, the error says what covers the element or where it is. Without one, it lists what is on screen. Check the app did what you expected. |
 | `app_crashed` | The action ended the app. | Read the crash report in the error, fix the crash, then `xcd run`. |
 | `runner_failed` | The UI driver (idb's companion) didn't start or stopped answering; when it stopped during an action that had already sent a touch or a key, the message says the action may or may not have happened. On a Mac: the screen is locked, or an Accessibility call timed out (a system prompt may be up). | After an action that may have happened, check with `xcd ui tree` before doing it again. Otherwise `xcd ui stop`, retry, then `xcd doctor`. On a Mac, ask the user to unlock the Mac or answer the prompt. |
 | `tool_missing` | idb's companion is not installed on this Mac, or is older than 1.7.8, which xcd needs. | Ask the user to install or upgrade it, as the `next:` says. Do not install it yourself. |
