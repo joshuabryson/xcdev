@@ -86,6 +86,35 @@ import Testing
                 + "Sources/App/Feed.swift")
     }
 
+    /// A test compiled AppTests; the file changed. A build does not compile it, so it says nothing of it; a test
+    /// that does not compile it names it.
+    @Test func aBuildLeavesOutAChangedFileNoBuildCompiled() throws {
+        defer { folder.remove() }
+        let tests = try folder.file("AppTests.swift")
+        let record = WarningRecord().updated(compiled: [tests], warnings: [Diagnostic.warning(tests, 1, "unused")],
+                                             byBuild: false)
+        try "let tests = 2\n".write(toFile: tests, atomically: false, encoding: .utf8)
+        let afterBuild = KnownWarnings.of(sight([], compiled: []), record: record, touched: touched("AppTests.swift"),
+                                          byBuild: true)
+        #expect(afterBuild.unknown.isEmpty)
+        let afterTest = KnownWarnings.of(sight([], compiled: []), record: record, touched: touched("AppTests.swift"),
+                                         byBuild: false)
+        #expect(afterTest.unknown == ["AppTests.swift"])
+    }
+
+    /// A file a build compiled once is still one a build compiles, even after a test compiled it too.
+    @Test func aBuildStillNamesAFileABuildCompiledBefore() throws {
+        defer { folder.remove() }
+        let app = try folder.file("App.swift")
+        let warnings = [Diagnostic.warning(app, 1, "unused")]
+        let record = WarningRecord().updated(compiled: [app], warnings: warnings, byBuild: true)
+            .updated(compiled: [app], warnings: warnings, byBuild: false)
+        try "let app = 2\n".write(toFile: app, atomically: false, encoding: .utf8)
+        let known = KnownWarnings.of(sight([], compiled: []), record: record, touched: touched("App.swift"),
+                                     byBuild: true)
+        #expect(known.unknown == ["App.swift"])
+    }
+
     /// A header's warning is this build's only, and it is shown when the change touched the header.
     @Test func aWarningInATouchedHeaderIsShownAndNotKept() throws {
         defer { folder.remove() }

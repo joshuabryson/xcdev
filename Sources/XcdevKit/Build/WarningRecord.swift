@@ -26,6 +26,8 @@ struct RecordedWarning: Codable, Sendable, Equatable {
 struct RecordedFile: Codable, Sendable, Equatable {
     var stamp: FileStamp
     var warnings: [RecordedWarning]
+    /// Whether a build, not only a test, compiled the file. Nil in records written before this was kept.
+    var byBuild: Bool?
 }
 
 /// The warnings xcd keeps for one scheme, device, and configuration, because xcodebuild reports a file's warnings
@@ -45,14 +47,17 @@ struct WarningRecord: Codable, Sendable, Equatable {
     /// The record after a build whose results could be read. `compiled` are the files its log names, and `warnings`
     /// what it reported. A compiled file's entry is replaced with its warnings, or with none. A warning in a kept
     /// file that was not compiled, such as one from emitting the module, is added to the file's entry. Entries of
-    /// files that are gone, or whose name the disk now spells differently, are dropped.
-    func updated(compiled: Set<String>, warnings: [Diagnostic]) -> WarningRecord {
+    /// files that are gone, or whose name the disk now spells differently, are dropped. `byBuild` is whether a build,
+    /// not a test, made this record: a compiled file keeps `byBuild` once a build has compiled it.
+    func updated(compiled: Set<String>, warnings: [Diagnostic], byBuild: Bool = false) -> WarningRecord {
         var record = self
         let found = Self.byFile(warnings)
         let built = Set(compiled.compactMap(Disk.realPath))
         for path in built {
             guard let stamp = FileStamp.of(path) else { continue }
-            record.files[path] = RecordedFile(stamp: stamp, warnings: found[path] ?? [])
+            let builtBefore = record.files[path]?.byBuild == true
+            record.files[path] = RecordedFile(stamp: stamp, warnings: found[path] ?? [],
+                                              byBuild: byBuild || builtBefore)
         }
         for (path, more) in found where !built.contains(path) {
             record.add(more, to: path)
@@ -62,10 +67,11 @@ struct WarningRecord: Codable, Sendable, Equatable {
     }
 
     /// Adds warnings to the entry of a file that was not compiled. An entry for the file as it was before it changed
-    /// says nothing about it now, and is replaced.
+    /// says nothing about it now, and is replaced, though it still says whether a build compiled the file.
     mutating func add(_ more: [RecordedWarning], to path: String) {
         guard let stamp = FileStamp.of(path) else { return }
-        var entry = files[path].flatMap { $0.stamp == stamp ? $0 : nil } ?? RecordedFile(stamp: stamp, warnings: [])
+        var entry = files[path].flatMap { $0.stamp == stamp ? $0 : nil }
+            ?? RecordedFile(stamp: stamp, warnings: [], byBuild: files[path]?.byBuild)
         entry.warnings += more.filter { !entry.warnings.contains($0) }
         files[path] = entry
     }

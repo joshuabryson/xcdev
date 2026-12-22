@@ -55,7 +55,8 @@ public struct TestService: Sendable {
             "\($0) first: these tests may drive the UI themselves; the next `xcd ui` command starts it again"
         } + SetupNotes.build(in: ctx.location.worktreeRoot)
         let known = await WarningKeeper(runner: builds.runner).keep(run, of: plan,
-                                                                    configuration: options.configuration, in: ctx)
+                                                                    configuration: options.configuration,
+                                                                    byBuild: false, in: ctx)
         report.show(known, all: options.showWarnings)
         return report
     }

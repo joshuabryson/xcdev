@@ -15,7 +15,8 @@ public struct KnownWarnings: Sendable, Equatable {
     /// The warnings in the files the change touched, this build's first. Nil when those files are not known.
     public var changed: [Diagnostic]?
     /// Touched files whose warnings are not known: they changed since their warnings were recorded, and this build
-    /// did not compile them. Relative to the worktree.
+    /// did not compile them. Relative to the worktree. After a build, a file no build has compiled is left out, since
+    /// no build ever compiles it.
     public var unknown: [String] = []
     /// Every warning xcd knows, this build's first.
     public var all: [Diagnostic] = []
@@ -24,14 +25,17 @@ public struct KnownWarnings: Sendable, Equatable {
 
     /// What a result shows after a build that saw `sight` and left `record`. `touched` maps the files the change
     /// touched, by their paths with links resolved, to their paths in the worktree; nil when they are not known.
-    static func of(_ sight: WarningSight, record: WarningRecord, touched: [String: String]?) -> KnownWarnings {
+    /// After a build (`byBuild`), a file no build has compiled is left out of `unknown`: a build never compiles it.
+    static func of(_ sight: WarningSight, record: WarningRecord, touched: [String: String]?,
+                   byBuild: Bool = false) -> KnownWarnings {
         let earlier = earlierWarnings(sight, record: record)
         var known = KnownWarnings(count: sight.count + earlier.count, all: sight.warnings + earlier)
         guard let touched else { return known }
         let mine = sight.warnings.filter { $0.file.flatMap(Disk.realPath).map { touched[$0] != nil } == true }
         known.changed = mine + earlier.filter { touched[$0.file ?? ""] != nil }
         known.unknown = touched.filter { path, _ in
-            record.files[path] != nil && !record.isCurrent(path) && !sight.compiled.contains(path)
+            record.files[path].map { !byBuild || $0.byBuild == true } == true
+                && !record.isCurrent(path) && !sight.compiled.contains(path)
         }.map(\.value).sorted()
         return known
     }

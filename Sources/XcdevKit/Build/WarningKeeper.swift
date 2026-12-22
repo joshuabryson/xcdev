@@ -13,7 +13,7 @@ struct WarningKeeper: Sendable {
         + "so the record of earlier builds is left as it was"
 
     func keep(_ run: BuildService.ResultBundleRun, of plan: BuildPlan, configuration: String?,
-              in ctx: WorktreeContext) async -> KnownWarnings {
+              byBuild: Bool, in ctx: WorktreeContext) async -> KnownWarnings {
         guard let results = run.buildResults else {
             return KnownWarnings(notes: run.resultBundle == nil ? [] : [Self.unreadable])
         }
@@ -23,11 +23,13 @@ struct WarningKeeper: Sendable {
         let file = WarningRecord.file(scheme: plan.scheme, device: plan.target.name, configuration: configuration,
                                       in: ctx.paths)
         var notes: [String] = []
-        let record = await Self.record(at: file, compiled: logged, warnings: results.warnings, notes: &notes)
-        var known = KnownWarnings.of(sight, record: record, touched: nil)
+        let record = await Self.record(at: file, compiled: logged, warnings: results.warnings, byBuild: byBuild,
+                                      notes: &notes)
+        var known = KnownWarnings.of(sight, record: record, touched: nil, byBuild: byBuild)
         if known.count > 0 || record.files.keys.contains(where: { !record.isCurrent($0) }) {
             do {
-                known = KnownWarnings.of(sight, record: record, touched: try await touched(in: ctx))
+                known = KnownWarnings.of(sight, record: record, touched: try await touched(in: ctx),
+                                         byBuild: byBuild)
             } catch {
                 notes.append("the warnings of the files you changed are not listed: \(Self.sentence(error))")
             }
@@ -39,15 +41,16 @@ struct WarningKeeper: Sendable {
     /// The record at `file` with this build's warnings in it, saved. When it cannot be saved, the last saved record
     /// updated in memory, with a note saying why.
     private static func record(at file: String, compiled: Set<String>, warnings: [Diagnostic],
-                               notes: inout [String]) async -> WarningRecord {
+                               byBuild: Bool, notes: inout [String]) async -> WarningRecord {
         do {
             let updated = try await WarningRecord.update(at: file) {
-                $0.updated(compiled: compiled, warnings: warnings)
+                $0.updated(compiled: compiled, warnings: warnings, byBuild: byBuild)
             }
             if updated.isNew { notes.append(firstRecord) }
             return updated.record
         } catch {
-            let record = (WarningRecord.load(file) ?? WarningRecord()).updated(compiled: compiled, warnings: warnings)
+            let record = (WarningRecord.load(file) ?? WarningRecord())
+                .updated(compiled: compiled, warnings: warnings, byBuild: byBuild)
             notes.append("xcd could not keep this build's warnings: \(sentence(error))")
             return record
         }

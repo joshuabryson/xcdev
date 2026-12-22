@@ -53,6 +53,29 @@ import Testing
         #expect(after.files[fileA]?.stamp == FileStamp.of(fileA))
     }
 
+    /// Records written before `byBuild` existed have no such key: they load, and count as not built.
+    @Test func anOldRecordStillLoads() throws {
+        defer { folder.remove() }
+        let json = """
+            {"version":1,"files":{"/x/A.swift":{"stamp":{"size":3,"seconds":1,"nanoseconds":2},"warnings":[]}}}
+            """
+        let record = try JSONCoding.decoder.decode(WarningRecord.self, from: Data(json.utf8))
+        #expect(record.files["/x/A.swift"]?.byBuild == nil)
+        #expect(record.files["/x/A.swift"]?.byBuild != true)
+    }
+
+    /// A file a build compiled stays a built file when a warning replaces its stale entry.
+    @Test func aReplacedStaleEntryKeepsByBuild() throws {
+        defer { folder.remove() }
+        let fileA = try folder.file("A.swift")
+        let first = WarningRecord().updated(compiled: [fileA], warnings: [Diagnostic.warning(fileA, 1, "unused")],
+                                            byBuild: true)
+        let changed = try folder.file("A.swift", "let a = 2 // changed\n")
+        let after = first.updated(compiled: [], warnings: [Diagnostic.warning(changed, 2, "new")], byBuild: false)
+        #expect(after.files[fileA]?.warnings == [RecordedWarning(line: 2, column: 5, message: "new")])
+        #expect(after.files[fileA]?.byBuild == true)
+    }
+
     /// A header's warnings come through the files that include it, and an asset catalog's from a step the log does
     /// not name, so neither can be known to be gone: they are this build's only.
     @Test func onlyTheKindsOfFileTheLogNamesAreKept() throws {

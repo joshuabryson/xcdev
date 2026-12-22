@@ -108,7 +108,7 @@ public struct BuildService: Sendable {
             ? try await recordProduct(of: run, plan, configuration: options.configuration, paths: paths) : nil
         let (errors, logTail) = Self.errors(of: run)
         let known = await WarningKeeper(runner: runner).keep(run, of: plan, configuration: options.configuration,
-                                                             in: ctx)
+                                                             byBuild: true, in: ctx)
         var report = BuildReport(succeeded: run.output.succeeded, scheme: plan.scheme, target: plan.target.name,
                                  targetSummary: plan.target.summary, seconds: now().timeIntervalSince(run.started),
                                  errors: errors, warningCount: known.count,

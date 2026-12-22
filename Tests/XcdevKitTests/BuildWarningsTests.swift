@@ -183,6 +183,28 @@ import XcdevTestSupport
         #expect(all.warnings?.count == 2 && all.warningCount == 2)
     }
 
+    /// A build compiled Login and a test run compiled Session. Both change. The test run uses the build's scheme, so
+    /// the record is shared. A build names only Login, since no build compiles Session; a test run names both. This
+    /// pins the `byBuild` each service passes.
+    @Test func aBuildLeavesOutFilesOnlyATestCompiledAndATestNamesEveryChangedFile() async throws {
+        defer { worktree.remove() }
+        var ctx = try context()
+        let builds = BuildService(runner: RoutingRunner(fake: fake), provisioner: worktree.provisioner,
+                                  now: { Date(timeIntervalSince1970: 1_790_040_000) })
+        next(compiling: ["Login"], warnings: [])
+        _ = try await build(&ctx)
+        next(compiling: ["Session"], warnings: [])
+        _ = try await TestService(builds: builds).test(TestOptions(device: "mac", scheme: "App"), in: &ctx)
+        try write("struct Login { let newer = 1 }\n", to: "Login")
+        try write("struct Session { let newer = 1 }\n", to: "Session")
+        next(compiling: [], warnings: [])
+        let built = try await build(&ctx)
+        #expect(built.unknownChangedFiles == ["Sources/App/Login.swift"])
+        next(compiling: [], warnings: [])
+        let tested = try await TestService(builds: builds).test(TestOptions(device: "mac", scheme: "App"), in: &ctx)
+        #expect(tested.unknownChangedFiles == ["Sources/App/Login.swift", "Sources/App/Session.swift"])
+    }
+
     @Test func runShowsTheBuildsWarningsUnderItsBuildLine() {
         var build = BuildReport(succeeded: true, scheme: "App", target: "mac", targetSummary: "mac", seconds: 1,
                                 errors: [], warningCount: 3, warnings: nil, product: nil, log: "/w/b.log",
