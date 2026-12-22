@@ -71,6 +71,7 @@ public final class MacDriver: DeviceDriving {
 
     public var orientation: String { "none" }
     public var keyboardAppears: Bool { false }
+    public var marksCovers: Bool { false }
 
     public func pause(_ seconds: Double) { usleep(UInt32(max(0, seconds) * 1_000_000)) }
     public func now() -> Double { Date().timeIntervalSinceReferenceDate }

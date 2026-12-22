@@ -56,6 +56,8 @@ public protocol DeviceDriving: AnyObject {
     /// Whether the device stopped answering for good (its link is gone, or a call missed its deadline), so looking
     /// again until the timeout would only wait.
     var connectionLost: Bool { get }
+    /// Whether the engine marks the elements an overlay covers. False on a Mac, where a sheet is a window of its own.
+    var marksCovers: Bool { get }
     /// Whether the app has a process, asked just before and just after an action that may end it. The default asks
     /// `appState`; a driver that can tell from the process alone answers without reading the screen.
     func appRunning(_ bundleId: String) -> Bool
@@ -74,6 +76,7 @@ public extension DeviceDriving {
     func refusal(forText text: String) -> RunnerFailure? { nil }
     var readsAppBehindAlerts: Bool { true }
     var connectionLost: Bool { false }
+    var marksCovers: Bool { true }
     func appRunning(_ bundleId: String) -> Bool { appState(bundleId) != .notRunning }
 }
 
@@ -113,43 +116,6 @@ public final class RunnerEngine {
 
     /// The number of the last ref given out, for a session that saves the table between commands.
     public var lastRefNumber: Int { lastRef }
-
-    struct Scene {
-        var nodes: [FlatNode]
-        var screen: ScreenRect
-        var state: String
-        /// Index of the system alert's root in `nodes`, if one is up.
-        var alert: Int?
-        /// Whether the target app was not in front, so an action has nothing to act on.
-        var appAway = false
-    }
-
-    /// The target app's elements plus any system alert. When the app isn't in front, or `system` is set, Springboard
-    /// instead, except for an action (`forAction`) on an app, whose scene is then empty: an action must never land on
-    /// the Home Screen.
-    func readScene(bundleId: String?, system: Bool, forAction: Bool = false) throws -> Scene {
-        var nodes: [FlatNode] = []
-        var state = "system"
-        if !system, let bundleId {
-            let appState = device.appState(bundleId)
-            state = appState.rawValue
-            if appState == .foreground {
-                TreeBuilder.flatten(try device.appSnapshot(bundleId, forLookup: forAction), source: .app, into: &nodes)
-                var alertIndex: Int?
-                if let alert = device.systemAlert() {
-                    alertIndex = nodes.count
-                    TreeBuilder.flatten(alert, source: .system, into: &nodes)
-                }
-                return Scene(nodes: nodes, screen: nodes[0].frame, state: state, alert: alertIndex)
-            }
-            if forAction {
-                return Scene(nodes: [], screen: ScreenRect(x: 0, y: 0, w: 0, h: 0), state: state, alert: nil,
-                             appAway: true)
-            }
-        }
-        TreeBuilder.flatten(try device.systemSnapshot(), source: .system, into: &nodes)
-        return Scene(nodes: nodes, screen: nodes[0].frame, state: state, alert: nil)
-    }
 
     func appAwayFailure(_ scene: Scene) -> RunnerFailure {
         let what = scene.state == AppRunState.background.rawValue
@@ -202,7 +168,8 @@ public final class RunnerEngine {
             // Taken out, so that a second element with the same signature can't get the same ref.
             let ref = known.removeValue(forKey: signature) ?? nextRef()
             nodes[ref] = scene.nodes[index]
-            return TreeBuilder.element(scene.nodes[index], ref: ref, screen: scene.screen)
+            return TreeBuilder.element(scene.nodes[index], ref: ref, screen: scene.screen,
+                                       covered: scene.cover?.covered.contains(index) == true)
         }
         return (elements, nodes)
     }
@@ -359,5 +326,48 @@ public final class RunnerEngine {
         case .none:
             return .success(nil)
         }
+    }
+}
+
+extension RunnerEngine {
+    struct Scene {
+        var nodes: [FlatNode]
+        var screen: ScreenRect
+        var state: String
+        /// Index of the system alert's root in `nodes`, if one is up.
+        var alert: Int?
+        /// Whether the target app was not in front, so an action has nothing to act on.
+        var appAway = false
+        /// What an overlay covers; nil when nothing does, or the device does not mark covers.
+        var cover: CoverRule.Cover?
+    }
+
+    /// The target app's elements plus any system alert. When the app isn't in front, or `system` is set, Springboard
+    /// instead, except for an action (`forAction`) on an app, whose scene is then empty: an action must never land on
+    /// the Home Screen.
+    func readScene(bundleId: String?, system: Bool, forAction: Bool = false) throws -> Scene {
+        var nodes: [FlatNode] = []
+        var state = "system"
+        if !system, let bundleId {
+            let appState = device.appState(bundleId)
+            state = appState.rawValue
+            if appState == .foreground {
+                TreeBuilder.flatten(try device.appSnapshot(bundleId, forLookup: forAction), source: .app, into: &nodes)
+                var alertIndex: Int?
+                if let alert = device.systemAlert() {
+                    alertIndex = nodes.count
+                    TreeBuilder.flatten(alert, source: .system, into: &nodes)
+                }
+                var scene = Scene(nodes: nodes, screen: nodes[0].frame, state: state, alert: alertIndex)
+                if device.marksCovers { scene.cover = CoverRule.cover(in: nodes, screen: scene.screen) }
+                return scene
+            }
+            if forAction {
+                return Scene(nodes: [], screen: ScreenRect(x: 0, y: 0, w: 0, h: 0), state: state, alert: nil,
+                             appAway: true)
+            }
+        }
+        TreeBuilder.flatten(try device.systemSnapshot(), source: .system, into: &nodes)
+        return Scene(nodes: nodes, screen: nodes[0].frame, state: state, alert: nil)
     }
 }

@@ -33,6 +33,23 @@ import XcdevTestSupport
         (RunnerEngine(device: device), device)
     }
 
+    @Test func theTreeMarksCoveredElements() throws {
+        let (engine, _) = make(FakeDevice(app: CoverRuleTests.sheet, system: Self.home))
+        let request = TreeRequest(bundleId: "dev.xcdev.SampleApp", system: false, all: true)
+        let rows = try engine.tree(request).get().elements
+        #expect(rows.first { $0.identifier == "showSheet" }?.covered == true)
+        #expect(rows.first { $0.identifier == "closeSheet" }?.covered == false)
+    }
+
+    @Test func aMacTreeMarksNothing() throws {
+        let device = FakeDevice(app: CoverRuleTests.sheet, system: Self.home)
+        device.marksCovers = false
+        let (engine, _) = make(device)
+        let request = TreeRequest(bundleId: "dev.xcdev.SampleApp", system: false, all: true)
+        let rows = try engine.tree(request).get().elements
+        #expect(!rows.isEmpty && rows.allSatisfy { !$0.covered })
+    }
+
     func request(_ target: TargetSpec, timeout: Double = 2, gone: Bool = false, role: String? = nil,
                  index: Int? = nil) -> TargetRequest {
         TargetRequest(bundleId: "dev.xcdev.SampleApp", system: false, target: target, role: role, index: index,

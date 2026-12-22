@@ -11,6 +11,15 @@ enum UIText {
         return parts.joined(separator: " ")
     }
 
+    /// The tags after a row's frame: disabled, selected, offscreen, system, covered.
+    private static func flags(of element: TreeElement) -> [String] {
+        let tags = [
+            (!element.enabled, "disabled"), (element.selected, "selected"), (element.offscreen, "offscreen"),
+            (element.source == .system, "system"), (element.covered, "covered"),
+        ]
+        return tags.filter(\.0).map(\.1)
+    }
+
     /// The tree's rows: ref, role, label, value, placeholder, id, frame, then flags. The ref and role columns are
     /// padded to the widest entry plus two spaces; the rest are separated by two spaces.
     static func rows(_ elements: [TreeElement]) -> [String] {
@@ -22,10 +31,7 @@ enum UIText {
             if let placeholder = element.placeholder { parts.append("placeholder=\"\(placeholder)\"") }
             if !element.identifier.isEmpty { parts.append("id=\(element.identifier)") }
             parts.append(element.frame.text)
-            if !element.enabled { parts.append("disabled") }
-            if element.selected { parts.append("selected") }
-            if element.offscreen { parts.append("offscreen") }
-            if element.source == .system { parts.append("system") }
+            parts += flags(of: element)
             return (element.ref ?? "-").padding(toLength: refWidth, withPad: " ", startingAt: 0)
                 + element.role.padding(toLength: roleWidth, withPad: " ", startingAt: 0) + parts.joined(separator: "  ")
         }

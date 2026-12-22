@@ -125,6 +125,20 @@ import Testing
         #expect(ScreenRect(x: 16, y: 380.33, w: 370, h: 52).text == "16,380.3 370x52")
     }
 
+    @Test func aTreeRowWithoutCoveredDecodesAsUncovered() throws {
+        let row = TreeBuilder.element(flat()[3], ref: "e1", screen: Self.screen)
+        let encoded = try JSONEncoder().encode(row)
+        var object = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        #expect(object["covered"] as? Bool == false)
+        object.removeValue(forKey: "covered")
+        let decoded = try JSONDecoder().decode(TreeElement.self,
+                                               from: JSONSerialization.data(withJSONObject: object))
+        #expect(decoded == row && !decoded.covered)
+        let covered = TreeBuilder.element(flat()[3], ref: "e1", screen: Self.screen, covered: true)
+        #expect(covered.covered)
+        #expect(try JSONDecoder().decode(TreeElement.self, from: JSONEncoder().encode(covered)).covered)
+    }
+
     @Test func aSecondWindowGetsTheNextWindowNumber() {
         let two = Self.node(2, frame: Self.screen, [
             Self.node(4, [Self.node(9, label: "A")]),

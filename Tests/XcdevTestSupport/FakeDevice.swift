@@ -34,6 +34,7 @@ public final class FakeDevice: DeviceDriving {
     public var keyboardAppears = true
     public var readsAppBehindAlerts = true
     public var connectionLost = false
+    public var marksCovers = true
     /// What `stillThere` answers, and the identifiers it was asked about.
     public var stillThereAnswer = false
     public var stillThereAsked: [String] = []

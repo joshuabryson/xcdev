@@ -185,10 +185,11 @@ public enum TreeBuilder {
         return !node.identifier.isEmpty && !hasAncestor(index, in: nodes) { $0.identifier == node.identifier }
     }
 
-    public static func element(_ node: FlatNode, ref: String?, screen: ScreenRect) -> TreeElement {
+    public static func element(_ node: FlatNode, ref: String?, screen: ScreenRect,
+                               covered: Bool = false) -> TreeElement {
         TreeElement(ref: ref, role: node.role, label: node.label, identifier: node.identifier, value: node.value,
                     placeholder: node.placeholder, frame: node.frame, depth: node.depth, enabled: node.enabled,
                     selected: node.selected, source: node.source, offscreen: !isOnScreen(node, screen: screen),
-                    window: node.window)
+                    covered: covered, window: node.window)
     }
 }

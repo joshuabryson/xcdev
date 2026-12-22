@@ -22,6 +22,16 @@ import XcdevTestSupport
                     source: .system, offscreen: false, window: 0),
     ])
 
+    @Test func aCoveredRowHasTheCoveredTagAfterSystem() {
+        var covered = Self.element
+        covered.covered = true
+        var both = Self.tree.elements[2]
+        both.covered = true
+        let rows = UIText.rows([covered, both])
+        #expect(rows[0].hasSuffix("  covered"))
+        #expect(rows[1].hasSuffix("  system  covered"))
+    }
+
     let options = SimulatorUIRig.options
 
     @Test func theTreeReportHasTheDocumentedShape() async throws {

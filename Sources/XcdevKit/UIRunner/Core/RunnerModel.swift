@@ -86,5 +86,28 @@ public struct TreeElement: Codable, Sendable, Equatable {
     public var selected: Bool
     public var source: ElementSource
     public var offscreen: Bool
+    /// Whether an overlay (a sheet, dialog, popover or the app's alert) sits over it, so a tap would miss it.
+    public var covered = false
     public var window: Int
+}
+
+extension TreeElement {
+    /// A row without `covered` (a saved tree from before the key) reads as uncovered.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        ref = try values.decodeIfPresent(String.self, forKey: .ref)
+        role = try values.decode(String.self, forKey: .role)
+        label = try values.decode(String.self, forKey: .label)
+        identifier = try values.decode(String.self, forKey: .identifier)
+        value = try values.decodeIfPresent(String.self, forKey: .value)
+        placeholder = try values.decodeIfPresent(String.self, forKey: .placeholder)
+        frame = try values.decode(ScreenRect.self, forKey: .frame)
+        depth = try values.decode(Int.self, forKey: .depth)
+        enabled = try values.decode(Bool.self, forKey: .enabled)
+        selected = try values.decode(Bool.self, forKey: .selected)
+        source = try values.decode(ElementSource.self, forKey: .source)
+        offscreen = try values.decode(Bool.self, forKey: .offscreen)
+        covered = try values.decodeIfPresent(Bool.self, forKey: .covered) ?? false
+        window = try values.decode(Int.self, forKey: .window)
+    }
 }
