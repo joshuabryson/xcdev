@@ -106,6 +106,39 @@ import XcdevTestSupport
         }
     }
 
+    /// What blocks the element follows each kind of check's own words.
+    @Test func aCheckOnABlockedElementSaysWhatBlocksIt() {
+        let reason = "it is behind a sheet, dialog or popover"
+        func said(_ code: String, _ message: String, _ condition: ExpectCondition) -> String {
+            let failure = RunnerFailure(code: code, message: message, reason: reason)
+            return UIService.checkError(failure, target: "id:showSheet", condition, timeout: .seconds(1)).message
+        }
+        let waited = RunnerFailure.Code.waitTimeout
+        #expect(said(waited, "the element did not appear", .present)
+                == "id:showSheet did not appear within 1.0s: " + reason)
+        #expect(said(waited, "the element is still on screen", .gone)
+                == "id:showSheet was still on screen after 1.0s: " + reason)
+        #expect(said(RunnerFailure.Code.notFound, "no element matches", .selected)
+                == "id:showSheet is not on screen, so its state could not be checked: " + reason)
+    }
+
+    /// What blocks the element says what to do, as a wait's reason does; a check without one keeps its own advice.
+    @Test func aCheckOnABlockedElementSaysWhatToDo() {
+        func next(_ code: String, _ message: String, _ condition: ExpectCondition, reason: String?) -> String? {
+            let failure = RunnerFailure(code: code, message: message, reason: reason)
+            return UIService.checkError(failure, target: "id:a", condition, timeout: .seconds(1)).next
+        }
+        let (waited, missing) = (RunnerFailure.Code.waitTimeout, RunnerFailure.Code.notFound)
+        #expect(next(waited, "the element did not appear", .present, reason: "it is behind a sheet, dialog or popover")
+                == "close it first with its own close or cancel button (`xcd ui tree` lists it after the covered "
+                + "elements), then retry")
+        let far = "it is in the tree, but its centre is off the screen (frame 24,3600 100x44; screen 402x874)"
+        #expect(next(missing, "no element matches", .value("x"), reason: far)
+                == "scroll it into view, then retry; `xcd ui tree --all` lists off-screen elements")
+        #expect(next(waited, "the element did not appear", .present, reason: nil) == Self.next)
+        #expect(next(missing, "no element matches", .value("x"), reason: nil) == Self.next)
+    }
+
     @Test func aFailedStateCheckWithNoCandidateIsReportedUnchanged() {
         let bare = RunnerFailure(code: RunnerFailure.Code.checkFailed, message: "the condition does not hold")
         let error = UIService.checkError(bare, target: "id:a", .enabled, timeout: .seconds(1))

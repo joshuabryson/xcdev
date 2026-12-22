@@ -75,6 +75,15 @@ enum UIRunnerErrors {
          "wait for it to lay out (`xcd ui wait`), then retry; `xcd ui tree --all` lists every element"),
     ]
 
+    /// What to do for an element that is off the screen.
+    static let offScreenNext = "scroll it into view, then retry; `xcd ui tree --all` lists off-screen elements"
+
+    /// What to do for an element a wait or a check found in the tree but could not use, by the engine's `reason`:
+    /// close what covers it, or scroll to it.
+    static func next(for reason: String) -> String {
+        coverNexts.first { reason.contains($0.reason) }?.next ?? offScreenNext
+    }
+
     /// The runner says why: disabled, no size, off screen, covered by a system alert or the keyboard, or behind a
     /// sheet, dialog, popover or the app's alert; the Mac driver also says when an element takes no focus, has no
     /// press action, or is in no scroll area.
@@ -83,8 +92,7 @@ enum UIRunnerErrors {
             ? String(failure.message.dropFirst("the element ".count)) : failure.message
         let said = reason.hasPrefix("is ") || reason.hasPrefix("has ") ? reason : "is not hittable: \(reason)"
         let message = "\(target) \(said)" + (failure.frame.map { " (\($0.text))" } ?? "")
-        let next = notHittableNexts.first { failure.message.contains($0.reason) }?.next
-            ?? "scroll it into view, then retry; `xcd ui tree --all` lists off-screen elements"
+        let next = notHittableNexts.first { failure.message.contains($0.reason) }?.next ?? offScreenNext
         return XcdError(.elementNotHittable, message, next: next)
     }
 
@@ -116,7 +124,11 @@ enum UIRunnerErrors {
         }
         let appeared = failure.message.contains("did not appear")
         let what = appeared ? "did not appear within" : "is still on screen after"
-        return XcdError(.waitTimeout, "\(target) \(what) \(DurationText.format(timeout))",
+        let said = "\(target) \(what) \(DurationText.format(timeout))"
+        if let reason = failure.reason {
+            return XcdError(.waitTimeout, "\(said): \(reason)", next: next(for: reason))
+        }
+        return XcdError(.waitTimeout, said,
                         next: failure.seen.isEmpty ? "run `xcd ui tree`"
                                                    : "on screen now: \(seenNames(failure.seen)); run `xcd ui tree`")
     }

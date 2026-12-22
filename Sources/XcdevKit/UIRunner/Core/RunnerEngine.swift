@@ -290,48 +290,32 @@ public final class RunnerEngine {
         }
     }
 
+    /// A covered element is neither present nor gone: it is there, but out of reach. An off-screen one counts as gone.
     func waitAttempt(_ request: TargetRequest, in scene: Scene, elapsedMs: () -> Int) -> Attempt {
         if scene.appAway { return .retry(appAwayFailure(scene)) }
+        let found = presence(of: request, in: scene)
         if appIsBehindAlert(scene) {
             // Only an element of the alert itself can be waited for, or seen to be gone, while it is up.
-            guard case .success(let found?) = presence(of: request, in: scene), scene.nodes[found].source == .system
-            else {
+            guard case .success(.onScreen(let index)) = found, scene.nodes[index].source == .system else {
                 return .retry(RunnerFailure(code: RunnerFailure.Code.waitTimeout, message: Self.behindAlert,
                                             seen: seen(scene)))
             }
         }
-        let present: Int?
-        switch presence(of: request, in: scene) {
+        let presence: Presence
+        switch found {
         case .failure(let failure): return .done(.failure(failure))
-        case .success(let index): present = index
+        case .success(let place): presence = place
         }
-        if request.gone, present == nil {
-            return .done(.success(ActionResult(element: nil, x: nil, y: nil, ms: elapsedMs())))
-        }
-        if !request.gone, let present {
-            let element = TreeBuilder.element(scene.nodes[present], ref: nil, screen: scene.screen)
+        switch (presence, request.gone) {
+        case (.onScreen(let index), false):
+            let element = TreeBuilder.element(scene.nodes[index], ref: nil, screen: scene.screen)
             return .done(.success(ActionResult(element: element, x: nil, y: nil, ms: elapsedMs())))
-        }
-        let message = request.gone ? "the element is still on screen" : "the element did not appear"
-        return .retry(RunnerFailure(code: RunnerFailure.Code.waitTimeout, message: message, seen: seen(scene)))
-    }
-
-    /// The index of the on-screen element the request waits for, nil when none is on screen; or why the wait can't go
-    /// on.
-    func presence(of request: TargetRequest, in scene: Scene) -> Result<Int?, RunnerFailure> {
-        switch TargetMatcher.match(request.query, in: scene.nodes, refs: refs) {
-        case .one(let index):
-            return .success(TreeBuilder.isOnScreen(scene.nodes[index], screen: scene.screen) ? index : nil)
-        case .ambiguous(let found):
-            return .success(found.first { TreeBuilder.isOnScreen(scene.nodes[$0], screen: scene.screen) })
-        case .staleRef:
-            // A ref that was never issued is unknown; one that was issued and no longer matches is gone.
-            if case .ref(let name) = request.target, !request.gone || refs[name] == nil {
-                return .failure(staleRef(request.target))
-            }
-            return .success(nil)
-        case .none:
-            return .success(nil)
+        case (.absent, true), (.offScreen, true):
+            return .done(.success(ActionResult(element: nil, x: nil, y: nil, ms: elapsedMs())))
+        default:
+            let message = request.gone ? "the element is still on screen" : "the element did not appear"
+            return .retry(RunnerFailure(code: RunnerFailure.Code.waitTimeout, message: message, seen: seen(scene),
+                                        reason: reason(presence, in: scene)))
         }
     }
 }

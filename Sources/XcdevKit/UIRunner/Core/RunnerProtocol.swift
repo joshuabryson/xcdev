@@ -130,15 +130,19 @@ public struct RunnerFailure: Codable, Sendable, Equatable, Error {
     public var frame: ScreenRect?
     /// XCTest issues recorded while handling the request.
     public var issues: [String]
+    /// For a wait or a check whose element is in the tree but out of reach: what covers it, or that it is off the
+    /// screen, in the engine's words. xcd adds it to its own.
+    public var reason: String?
 
     public init(code: String, message: String, candidates: [TreeElement] = [], seen: [String] = [],
-                frame: ScreenRect? = nil, issues: [String] = []) {
+                frame: ScreenRect? = nil, issues: [String] = [], reason: String? = nil) {
         self.code = code
         self.message = message
         self.candidates = candidates
         self.seen = seen
         self.frame = frame
         self.issues = issues
+        self.reason = reason
     }
 }
 

@@ -40,7 +40,8 @@ extension UIService {
     }
 
     /// A check's failure as `check_failed` where the check itself did not hold; anything else (an ambiguous target, a
-    /// check behind an alert, a lost connection) is what `ui wait` and `ui tap` report.
+    /// check behind an alert, a lost connection) is what `ui wait` and `ui tap` report. An element the engine found
+    /// but could not use gets the advice a wait gets: close what covers it, or scroll to it.
     static func checkError(_ failure: RunnerFailure, target: String, _ condition: ExpectCondition,
                            timeout: Duration) -> XcdError {
         guard let said = checkMessage(failure, target: target, condition, timeout: timeout) else {
@@ -50,23 +51,26 @@ extension UIService {
         if said.missing, !failure.seen.isEmpty {
             details.append("on screen: " + UIRunnerErrors.seenNames(failure.seen))
         }
-        return XcdError(.checkFailed, said.text, next: checkNext, details: details)
+        return XcdError(.checkFailed, said.text, next: failure.reason.map(UIRunnerErrors.next(for:)) ?? checkNext,
+                        details: details)
     }
 
     /// The message, and whether it is about an element that never showed; nil when the failure is not the check's own.
+    /// What keeps the element out of reach, when the engine says, follows the check's words.
     private static func checkMessage(_ failure: RunnerFailure, target: String, _ condition: ExpectCondition,
                                      timeout: Duration) -> (text: String, missing: Bool)? {
         let time = DurationText.format(timeout)
+        let why = failure.reason.map { ": \($0)" } ?? ""
         switch condition {
         case .present, .gone:
             guard failure.code == RunnerFailure.Code.waitTimeout, failure.message != RunnerEngine.behindAlert else {
                 return nil
             }
-            return condition == .gone ? ("\(target) was still on screen after \(time)", false)
-                                      : ("\(target) did not appear within \(time)", true)
+            return condition == .gone ? ("\(target) was still on screen after \(time)\(why)", false)
+                                      : ("\(target) did not appear within \(time)\(why)", true)
         default:
             if failure.code == RunnerFailure.Code.notFound {
-                return ("\(target) is not on screen, so its \(aspect(condition)) could not be checked", true)
+                return ("\(target) is not on screen, so its \(aspect(condition)) could not be checked\(why)", true)
             }
             guard failure.code == RunnerFailure.Code.checkFailed, let element = failure.candidates.first else {
                 return nil

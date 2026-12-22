@@ -35,15 +35,8 @@ extension RunnerEngine {
     /// alert covers are set aside before `--index` picks one and before several are ambiguous, so a Close button on a
     /// sheet is found though the screen under it has one too. A ref names one element, so it takes no index.
     func match(_ query: ElementQuery, in scene: Scene) -> Matched {
-        var every = query
-        every.index = nil
-        let found: [Int]
-        switch TargetMatcher.match(every, in: scene.nodes, refs: refs) {
-        case .staleRef: return .staleRef
-        case .none: return .none
-        case .one(let index): found = [index]
-        case .ambiguous(let several): found = several
-        }
+        guard let found = everyMatch(query, in: scene) else { return .staleRef }
+        guard !found.isEmpty else { return .none }
         let covered = scene.cover?.covered ?? []
         let reachable = found.filter { !covered.contains($0) }
         guard let first = reachable.first else { return .covered(found) }
@@ -52,6 +45,18 @@ extension RunnerEngine {
             return reachable.indices.contains(index) ? .one(reachable[index]) : .none
         }
         return reachable.count == 1 ? .one(first) : .ambiguous(reachable)
+    }
+
+    /// Every element `query` matches in `scene`, covered or not, whatever its index; nil for a stale ref.
+    func everyMatch(_ query: ElementQuery, in scene: Scene) -> [Int]? {
+        var every = query
+        every.index = nil
+        switch TargetMatcher.match(every, in: scene.nodes, refs: refs) {
+        case .staleRef: return nil
+        case .none: return []
+        case .one(let index): return [index]
+        case .ambiguous(let several): return several
+        }
     }
 
     /// What the first look at a query settles before its one element is known.
@@ -84,8 +89,10 @@ extension RunnerEngine {
         }
     }
 
-    func notOnScreen(_ scene: Scene) -> RunnerFailure {
-        RunnerFailure(code: RunnerFailure.Code.notFound, message: "no element matches", seen: seen(scene))
+    /// No element to act on or check; `reason` says what keeps a check from the one it found.
+    func notOnScreen(_ scene: Scene, reason: String? = nil) -> RunnerFailure {
+        RunnerFailure(code: RunnerFailure.Code.notFound, message: "no element matches", seen: seen(scene),
+                      reason: reason)
     }
 
     func lookup(_ query: ElementQuery, in scene: Scene) -> Lookup {

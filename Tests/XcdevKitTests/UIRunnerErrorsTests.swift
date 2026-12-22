@@ -94,6 +94,33 @@ import Testing
         #expect(covered(CoverRule.alertClause("Sync disabled: no keyboard")).next == alertNext)
     }
 
+    /// A wait that timed out on Show sheet, blocked for `reason`.
+    func waitBlocked(_ reason: String, gone: Bool = false) -> XcdError {
+        let failure = RunnerFailure(code: RunnerFailure.Code.waitTimeout,
+                                    message: gone ? "the element is still on screen" : "the element did not appear",
+                                    seen: ["Close"], reason: reason)
+        return UIRunnerErrors.error(failure, target: "id:showSheet", timeout: .seconds(1))
+    }
+
+    /// What blocks the element follows the wait's words, and says what to do instead of what is on screen.
+    @Test func aWaitThatSaysWhatBlocksItsElementSaysWhatToDo() {
+        let sheet = waitBlocked("it is " + CoverRule.sheetClause)
+        #expect(sheet.code == .waitTimeout
+                && sheet.message == "id:showSheet did not appear within 1.0s: it is behind a sheet, dialog or popover")
+        #expect(sheet.next == "close it first with its own close or cancel button (`xcd ui tree` lists it after the "
+                + "covered elements), then retry")
+        let stays = waitBlocked("it is " + CoverRule.sheetClause, gone: true)
+        #expect(stays.message == "id:showSheet is still on screen after 1.0s: it is behind a sheet, dialog or popover")
+        let alert = waitBlocked("it is " + CoverRule.alertClause("Sync disabled: no keyboard"))
+        #expect(alert.message == "id:showSheet did not appear within 1.0s: it is behind the app's alert \"Sync "
+                + "disabled: no keyboard\"")
+        #expect(alert.next == "tap one of the alert's buttons first (`xcd ui tree` lists them after the covered "
+                + "elements), then retry")
+        let far = waitBlocked("it is in the tree, but its centre is off the screen (frame 24,3600 100x44; screen "
+                              + "402x874)")
+        #expect(far.next == "scroll it into view, then retry; `xcd ui tree --all` lists off-screen elements")
+    }
+
     @Test func aWaitBehindAnAlertSaysTheSame() {
         let refused = error(RunnerFailure.Code.waitTimeout, RunnerEngine.behindAlert)
         #expect(refused.code == .waitTimeout

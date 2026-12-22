@@ -86,6 +86,38 @@ extension RunnerEngineTests {
         #expect(failure.code == RunnerFailure.Code.notFound && failure.seen.contains("taps: 0"))
     }
 
+    static let farReason =
+        "it is in the tree, but its centre is off the screen (frame 24,3600 100x44; screen 402x874)"
+
+    /// Goal 2: a wait or a state check that finds its element off the screen says so, with the frame and the screen.
+    @Test func aWaitForAnOffScreenElementGivesItsFrame() {
+        let (engine, _) = make(FakeDevice(app: Self.checks, system: Self.home))
+        guard case .failure(let wait) = engine.wait(request(.id("far"), timeout: 0.3)) else {
+            Issue.record("met"); return
+        }
+        #expect(wait.message == "the element did not appear" && wait.reason == Self.farReason)
+        let mapped = UIRunnerErrors.error(wait, target: "id:far", timeout: .seconds(1))
+        #expect(mapped.message == "id:far did not appear within 1.0s: " + Self.farReason)
+        #expect(mapped.next == "scroll it into view, then retry; `xcd ui tree --all` lists off-screen elements")
+        guard case .failure(let value) = check(.id("far"), .value("x"), timeout: 0.3) else {
+            Issue.record("checked"); return
+        }
+        #expect(value.code == RunnerFailure.Code.notFound && value.reason == Self.farReason)
+        let said = UIService.checkError(value, target: "id:far", .value("x"), timeout: .seconds(1))
+        #expect(said.message == "id:far is not on screen, so its value could not be checked: " + Self.farReason)
+    }
+
+    @Test func aStateCheckOnACoveredElementFails() {
+        let (engine, _) = make(FakeDevice(app: CoverRuleTests.sheet, system: Self.home))
+        let outcome = engine.expect(ExpectRequest(target: request(.id("showSheet"), timeout: 0.3), condition: .enabled))
+        guard case .failure(let failure) = outcome else { Issue.record("checked"); return }
+        #expect(failure.code == RunnerFailure.Code.notFound && failure.reason == Self.sheetReason)
+        let said = UIService.checkError(failure, target: "id:showSheet", .enabled, timeout: .seconds(1))
+        #expect(said.message
+                == "id:showSheet is not on screen, so its state could not be checked: it is behind a sheet, dialog or "
+                + "popover")
+    }
+
     @Test func presenceFollowsWait() throws {
         #expect(try check(.label("Delete"), .present).get().element?.offscreen == false)
     }

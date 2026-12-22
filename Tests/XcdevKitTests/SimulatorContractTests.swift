@@ -313,4 +313,24 @@ extension SimulatorContractTests {
         #expect((fake.calls[.read] ?? 0) > readsBefore)
         #expect(fake.sent.isEmpty)
     }
+
+    /// A wait on the recorded sheet and alert: their own elements are there, and what they cover is not.
+    @Test func aWaitForTheSheetsOwnElementPasses() throws {
+        func wait(_ target: TargetSpec, on screen: String) throws -> Result<ActionResult, RunnerFailure> {
+            try Self.engine(screen).engine.wait(TargetRequest(bundleId: Self.bundle, system: false, target: target,
+                                                              role: nil, index: nil, timeout: 0.3, gone: false))
+        }
+        #expect(try wait(.id("closeSheet"), on: "controls-sheet").get().element?.identifier == "closeSheet")
+        #expect(try wait(.label("OK"), on: "controls-alert").get().element?.label == "OK")
+        let behind = [
+            ("controls-sheet", "it is " + CoverRule.sheetClause),
+            ("controls-alert", "it is behind the app's alert \"Probe alert\""),
+        ]
+        for (screen, reason) in behind {
+            guard case .failure(let covered) = try wait(.id("showSheet"), on: screen) else {
+                Issue.record("\(screen): met"); continue
+            }
+            #expect(covered.code == RunnerFailure.Code.waitTimeout && covered.reason == reason, "\(screen)")
+        }
+    }
 }
