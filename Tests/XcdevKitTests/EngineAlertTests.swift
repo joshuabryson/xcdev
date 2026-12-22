@@ -70,6 +70,13 @@ import XcdevTestSupport
         #expect(driver.readsAppBehindAlerts && !driver.connectionLost)
     }
 
+    /// A Mac app's own tree holds its system dialogs as alerts, so the Mac driver must not mark what comes before
+    /// them as covered: only the simulator drivers do.
+    @Test func theMacDriverMarksNothingCovered() {
+        let driver: DeviceDriving = MacDriver(pid: 7, api: FakeAccessibility(app: FakeApp(windows: [])))
+        #expect(!driver.marksCovers)
+    }
+
     @Test func aLostConnectionEndsThePollAtOnce() {
         let (engine, device) = make()
         device.failSnapshots = true
