@@ -17,7 +17,7 @@ class Xcdev < Formula
   end
 
   test do
-    assert_equal "@VERSION@", shell_output("#{bin}/xcd --version").strip
+    assert shell_output("#{bin}/xcd --version").start_with?("@VERSION@")
     assert_match "xcd help <command>", shell_output("#{bin}/xcdev help")
   end
 end

@@ -9,7 +9,7 @@ struct Xcd: AsyncParsableCommand {
         abstract: "One entry point for agents doing Apple-platform development.",
         discussion: "Each git worktree gets its own simulators and build folders. Run commands from inside a project "
             + "that has a .xcdev.yml. `xcd help` lists every command, including project commands and plugins.",
-        version: XcdevVersion.current,
+        version: XcdevVersion.line(executable: Bundle.main.executablePath),
         subcommands: [
             BuildCommand.self, TestCommand.self, RunCommand.self, LogsCommand.self, CleanCommand.self,
             InstallCommand.self, UninstallCommand.self, LaunchCommand.self, TerminateCommand.self, OpenCommand.self,

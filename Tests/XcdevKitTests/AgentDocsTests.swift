@@ -110,6 +110,7 @@ import Testing
         let text = try String(contentsOfFile: Self.repo + "/packaging/homebrew/xcdev.rb.template", encoding: .utf8)
         for placeholder in ["@VERSION@", "@SHA256@", "@REPOSITORY@"] { #expect(text.contains(placeholder)) }
         #expect(text.contains(#"bin.install_symlink "xcd" => "xcdev""#))
+        #expect(text.contains(##"shell_output("#{bin}/xcd --version").start_with?("@VERSION@")"##))
     }
 
     /// The adapted idb code's licence travels with every copy of the binary.
