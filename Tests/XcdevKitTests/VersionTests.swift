@@ -15,13 +15,19 @@ import Testing
         return folder
     }
 
-    @Test func theLineShowsTheExecutablesModificationDate() throws {
-        let folder = try makeFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
+    /// A file named `xcd` in a new folder, last changed at 2026-12-19 16:20 UTC. The test removes `folder` after.
+    private func executable(in folder: URL) throws -> URL {
         let file = folder.appendingPathComponent("xcd")
         try Data().write(to: file)
         try FileManager.default.setAttributes(
             [.modificationDate: Date(timeIntervalSince1970: 1797697200)], ofItemAtPath: file.path)
+        return file
+    }
+
+    @Test func theLineShowsTheExecutablesModificationDate() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = try executable(in: folder)
         #expect(XcdevVersion.line(executable: file.path, timeZone: utc)
             == "\(XcdevVersion.current) (built 2026-12-19 16:20 +0000)")
     }
@@ -29,10 +35,7 @@ import Testing
     @Test func aLinkShowsTheDateOfTheFileItPointsTo() throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let file = folder.appendingPathComponent("xcd")
-        try Data().write(to: file)
-        try FileManager.default.setAttributes(
-            [.modificationDate: Date(timeIntervalSince1970: 1797697200)], ofItemAtPath: file.path)
+        let file = try executable(in: folder)
         let link = folder.appendingPathComponent("link")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
         #expect(XcdevVersion.line(executable: link.path, timeZone: utc)

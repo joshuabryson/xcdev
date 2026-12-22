@@ -41,6 +41,7 @@ public struct TestService: Sendable {
         let run = try await runTests(plan, options, in: ctx)
         let results = await testResults(bundle: run.bundle, xcode: plan.xcode, root: ctx.location.worktreeRoot)
         let verdict = Self.verdict(run, results)
+        let keeper = WarningKeeper(runner: builds.runner)
         var report = TestReport(outcome: verdict.outcome, scheme: plan.scheme, target: plan.target.name,
                                 targetSummary: plan.target.summary,
                                 seconds: builds.now().timeIntervalSince(run.started),
@@ -54,9 +55,7 @@ public struct TestService: Sendable {
         report.notes = stopped.map {
             "\($0) first: these tests may drive the UI themselves; the next `xcd ui` command starts it again"
         } + SetupNotes.build(in: ctx.location.worktreeRoot)
-        let known = await WarningKeeper(runner: builds.runner).keep(run, of: plan,
-                                                                    configuration: options.configuration,
-                                                                    byBuild: false, in: ctx)
+        let known = await keeper.keep(run, of: plan, configuration: options.configuration, byBuild: false, in: ctx)
         report.show(known, all: options.showWarnings)
         return report
     }

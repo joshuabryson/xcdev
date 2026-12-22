@@ -80,13 +80,19 @@ import XcdevTestSupport
         #expect(rig.companion.hidStreams.isEmpty)
     }
 
-    @Test func aChangedJourneyIsNotRunAndTheRunWaitsForApproval() async throws {
+    /// Journeys a and b, with a approved and then edited, so a waits for the user's approval.
+    func editedAfterApproval() async throws -> JourneyRig {
         let rig = try JourneyRig()
-        defer { rig.remove() }
         try rig.journey("a", Self.passing)
         try rig.journey("b", Self.passing)
         try await rig.approve(journey: "a")
         try rig.journey("a", "# edited\n" + Self.passing)
+        return rig
+    }
+
+    @Test func aChangedJourneyIsNotRunAndTheRunWaitsForApproval() async throws {
+        let rig = try await editedAfterApproval()
+        defer { rig.remove() }
         let report = try await rig.run()
         let failure = try #require(report.failure)
         #expect(failure.code == .approvalNeeded && failure.message == "1 waiting for the user's approval: journey a")
@@ -99,12 +105,8 @@ import XcdevTestSupport
     }
 
     @Test func aNamedRunIsPartialAndIgnoresOthersWaiting() async throws {
-        let rig = try JourneyRig()
+        let rig = try await editedAfterApproval()
         defer { rig.remove() }
-        try rig.journey("a", Self.passing)
-        try rig.journey("b", Self.passing)
-        try await rig.approve(journey: "a")
-        try rig.journey("a", "# edited\n" + Self.passing)
         let report = try await rig.run(["b"])
         #expect(report.failure == nil && report.waiting.isEmpty)
         #expect(report.results.map(\.name) == ["b"] && report.results.first?.result == .passed)
