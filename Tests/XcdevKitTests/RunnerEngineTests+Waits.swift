@@ -160,6 +160,34 @@ extension RunnerEngineTests {
         #expect(state.code == RunnerFailure.Code.notFound && state.reason == Self.sheetReason)
     }
 
+    /// The tap half of Review Focus 1: a covered row below the screen is refused for its cover, not for being off the
+    /// screen, since scrolling to it would not help.
+    @Test func aTapOnACoveredElementOffScreenNamesTheSheet() {
+        let (engine, device) = make(FakeDevice(app: Self.sheetOverList, system: Self.home))
+        guard case .failure(let refused) = engine.tap(request(.id("row99"), timeout: 0.3)) else {
+            Issue.record("tapped"); return
+        }
+        #expect(refused.code == RunnerFailure.Code.notHittable
+                && refused.message == "the element is " + CoverRule.sheetClause)
+        let mapped = UIRunnerErrors.error(refused, target: "id:row99", timeout: .seconds(1))
+        #expect(mapped.next == Self.sheetNext && !(mapped.message.contains("off screen")))
+        #expect(device.events.isEmpty)
+    }
+
+    /// `type --into` taps its field first, so a covered field below the screen is refused for its cover, and nothing
+    /// is typed.
+    @Test func typingIntoACoveredFieldOffScreenNamesTheSheet() {
+        let (engine, device) = make(FakeDevice(app: Self.sheetOverList, system: Self.home))
+        let scope = ActionScope(bundleId: "dev.xcdev.SampleApp", system: false, timeout: 0.3, tree: false)
+        let typing = TypeRequest(scope: scope, text: "milk",
+                                 into: ElementQuery(target: .id("row99"), role: nil, index: nil), clear: false,
+                                 submit: false)
+        guard case .failure(let refused) = engine.enterText(typing) else { Issue.record("typed"); return }
+        #expect(refused.code == RunnerFailure.Code.notHittable
+                && refused.message == "the element is " + CoverRule.sheetClause)
+        #expect(device.events.isEmpty)
+    }
+
     /// A covered match outranks an uncovered one off the screen: it is there, so the target is not gone. `--index`
     /// picks among the uncovered matches only, so it never reaches the covered one.
     @Test func aCoveredMatchOutranksAnUncoveredOneOffScreen() throws {

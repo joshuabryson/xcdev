@@ -52,7 +52,7 @@ enum UIRunnerErrors {
     /// What to do for an element a sheet, dialog, popover or the app's alert covers, by its cover clause: close what
     /// covers it first. Never tap the dismiss region: its centre can fall inside the sheet.
     static let coverNexts: [(reason: String, next: String)] = [
-        ("behind the app's alert",
+        (CoverRule.alertClause(""),
          "tap one of the alert's buttons first (`xcd ui tree` lists them after the covered elements), then retry"),
         (CoverRule.sheetClause,
          "close it first with its own close or cancel button (`xcd ui tree` lists it after the covered elements), "
