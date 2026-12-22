@@ -16,6 +16,11 @@ import XcdevTestSupport
         try JSONDecoder().decode(ScreenRead.self, from: Data(Fixture.string("Screens/\(screen).json").utf8))
     }
 
+    /// The app's pid in `screen`'s recording: the presented screens were recorded in a later launch than the others.
+    static func appPid(_ screen: String) -> Int32 {
+        IdbRecording.presented.contains(screen) ? 33980 : appPid
+    }
+
     struct Rig {
         let engine: RunnerEngine
         let fake: FakeBackend
@@ -27,7 +32,7 @@ import XcdevTestSupport
         let clock = SimulatorDriverTests.Clock()
         let fake = FakeBackend(capabilities: capabilities)
         fake.reads = [try read(screen)]
-        fake.pids = [bundle: appPid]
+        fake.pids = [bundle: appPid(screen)]
         let driver = SimulatorDriver(backend: fake, memory: .empty, now: clock.now, pause: clock.pause,
                                      alive: { _ in true })
         return Rig(engine: RunnerEngine(device: driver), fake: fake, driver: driver)
@@ -178,6 +183,74 @@ import XcdevTestSupport
         #expect(alert.label == "Allow “SampleApp” to access your photo library?")
         let buttons = elements.filter { $0.source == .system && $0.role == "button" }.map(\.label)
         #expect(buttons == ["Select Photos", "Allow Full Access", "Don’t Allow"])
+    }
+
+    /// The app's tree of a presented screen, and what covers it: the cover's marker and clause, as the engine finds
+    /// them.
+    struct Presented {
+        let elements: [TreeElement]
+        let nodes: [FlatNode]
+        let cover: CoverRule.Cover
+        let clause: String
+
+        /// The one row with this identifier, or else this label.
+        func row(id: String = "", label: String = "") throws -> TreeElement {
+            let rows = elements.filter { id.isEmpty ? $0.label == label : $0.identifier == id }
+            try #require(rows.count == 1, "\(id)\(label): \(rows.count) rows")
+            return rows[0]
+        }
+
+        /// The tab bar's buttons.
+        var tabs: [TreeElement] {
+            elements.filter { $0.role == "button" && RunnerTreeComparison.tabs.contains($0.label) }
+        }
+    }
+
+    static func presented(_ screen: String) throws -> Presented {
+        let engine = try Self.engine(screen).engine
+        let elements = try engine.tree(TreeRequest(bundleId: bundle, system: false, all: true)).get().elements
+        let scene = try engine.readScene(bundleId: bundle, system: false)
+        let cover = try #require(scene.cover, "\(screen) has no cover")
+        return Presented(elements: elements, nodes: scene.nodes, cover: cover,
+                         clause: CoverRule.clause(cover, in: scene.nodes))
+    }
+
+    /// iOS lists a sheet's dismiss region twice: a full-screen one first, inside the screen the sheet covers, and
+    /// another after it, before the sheet's own elements. The rule cuts at the later one; cutting at the first would
+    /// leave the buttons behind the sheet reachable.
+    @Test func theSheetCutsOffAtItsLaterDismissRegion() throws {
+        let sheet = try Self.presented("controls-sheet")
+        for id in ["showSheet", "showAlert", "lastAction"] { #expect(try sheet.row(id: id).covered, "\(id)") }
+        #expect(sheet.tabs.count == 5 && sheet.tabs.allSatisfy(\.covered))
+        for id in ["sheetTitle", "closeSheet"] { #expect(try !sheet.row(id: id).covered, "\(id)") }
+
+        let regions = sheet.nodes.indices.filter { sheet.nodes[$0].identifier == CoverRule.dismissRegion }
+        try #require(regions.count == 2)
+        #expect(sheet.nodes[regions[0]].frame == ScreenRect(x: -402, y: -874, w: 1206, h: 2622))
+        #expect(sheet.cover.marker == regions[1])
+        let showSheet = try #require(sheet.nodes.firstIndex { $0.identifier == "showSheet" })
+        #expect(regions[0] < showSheet && showSheet < sheet.cover.marker)
+        #expect(sheet.clause == CoverRule.sheetClause)
+    }
+
+    @Test func theAlertCoversTheScreenButNotItsButtons() throws {
+        let alert = try Self.presented("controls-alert")
+        for id in ["showSheet", "showAlert", "lastAction"] { #expect(try alert.row(id: id).covered, "\(id)") }
+        #expect(alert.tabs.count == 5 && alert.tabs.allSatisfy(\.covered))
+        let box = try #require(alert.elements.first { $0.role == "alert" })
+        #expect(box.label == "Probe alert" && !box.covered)
+        for label in ["An app alert", "OK", "Cancel"] { #expect(try !alert.row(label: label).covered, "\(label)") }
+        #expect(alert.nodes[alert.cover.marker].role == "alert")
+        #expect(alert.clause == "behind the app's alert \"Probe alert\"")
+    }
+
+    @Test func theDialogCoversTheScreenButNotItsButtons() throws {
+        let dialog = try Self.presented("controls-dialog")
+        for id in ["showDialog", "showSheet", "lastAction"] { #expect(try dialog.row(id: id).covered, "\(id)") }
+        #expect(dialog.tabs.count == 5 && dialog.tabs.allSatisfy(\.covered))
+        for label in ["Keep", "Discard"] { #expect(try !dialog.row(label: label).covered, "\(label)") }
+        #expect(dialog.nodes[dialog.cover.marker].identifier == CoverRule.dismissRegion)
+        #expect(dialog.clause == CoverRule.sheetClause)
     }
 
     @Test func refusalsAreTheContracts() throws {

@@ -3,10 +3,13 @@
 # tests: Tests/XcdevKitTests/Fixtures/Idb/<screen>/calls.json and the files it names (see scripts/idb-dump.py).
 #   scripts/record-idb-fixtures.sh <copy of Fixtures/SampleApp> [<output folder>]
 #   DUO=1 scripts/record-idb-fixtures.sh <copy of Fixtures/SampleApp> [<output folder>]
+#   PRESENTED=1 scripts/record-idb-fixtures.sh <copy of Fixtures/SampleApp> [<output folder>]
 # The copy is a repository with a .xcdev.yml whose default device is the iPhone 18 Pro (`git init`, a commit,
 # `xcd init`). Photos must never have been answered on its clone, or there is no Photos alert to record: use a new
 # copy, or run `xcd sim erase` in it first. Run it again whenever the probe screens change.
 # The walk drives the probe screens in a fixed order through `${XCD:-xcd} ui ...`, and a keyboard screen comes last.
+# With PRESENTED=1 the walk records only the Controls tab's sheet (controls-sheet), app alert (controls-alert) and
+# confirmation dialog (controls-dialog), each open, and remakes no other recording.
 # With DUO=1 the copy's default device must be an iPhone Duo (iOS 27.1 or later), and the walk records the sample screen
 # with the hinge closed (duo-closed) and open (duo-open), turned with `xcd sim fold` of the same build, then the Photos
 # alert open (duo-photos-alert-open, so Photos must never have been answered on the Duo's clone either), and the Home
@@ -55,6 +58,23 @@ tab() {
     ui wait "$2" > /dev/null
 }
 
+# Scrolls the Controls tab from its top to its Presented section: two swipes put it where the end of the form puts it.
+to_presented() {
+    ui swipe up > /dev/null
+    ui swipe up > /dev/null
+    ui wait id:lastAction > /dev/null
+}
+
+# Opens what the button `$1` presents, waits for its element `$2`, records it as `$3`, then closes it with `$4` and
+# waits until the closing tap has set the last action to `$5`.
+present() {
+    ui tap "id:$1" > /dev/null
+    ui wait "$2" > /dev/null
+    record "$3"
+    ui tap "$4" > /dev/null
+    ui wait "label:last=$5" > /dev/null
+}
+
 "$xcd" run -- -probeScreens > /dev/null
 ui wait id:gearButton > /dev/null
 start_companion
@@ -79,14 +99,20 @@ if [ -n "${DUO:-}" ]; then
     exit 0
 fi
 
+if [ -n "${PRESENTED:-}" ]; then
+    tab Controls id:nameField
+    to_presented
+    present showSheet id:sheetTitle controls-sheet id:closeSheet sheet-closed
+    present showAlert label:OK controls-alert label:Cancel alert-cancel
+    present showDialog label:Keep controls-dialog label:Keep keep
+    exit 0
+fi
+
 record sample
 
 tab Controls id:nameField
 record controls-top
-# Two swipes put the Presented section where the end of the form puts it.
-ui swipe up > /dev/null
-ui swipe up > /dev/null
-ui wait id:lastAction > /dev/null
+to_presented
 record controls-presented
 
 tab Touch id:touchCanvas

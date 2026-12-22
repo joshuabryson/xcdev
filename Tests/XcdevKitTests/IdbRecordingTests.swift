@@ -58,14 +58,18 @@ enum IdbRecording {
         "sample", "controls-top", "controls-presented", "touch", "touch-landscape-left", "lists", "web", "home",
         "photos-alert", "keyboard", "duo-closed", "duo-open", "duo-home-closed", "duo-home-open",
         "duo-photos-alert-open",
-    ]
+    ] + presented
+
+    /// The Controls tab with its sheet, its alert or its confirmation dialog open, recorded in a later boot than the
+    /// other iPhone screens (`PRESENTED=1 scripts/record-idb-fixtures.sh`).
+    static let presented = ["controls-sheet", "controls-alert", "controls-dialog"]
 
     /// SpringBoard's pid in the iPhone recordings: the front application's on the Home Screen and under the Photos
     /// alert, which were read in the same boot as the app's screens. The Duo's Home Screens and Photos alert were read
-    /// in a boot of their own, and its app screens' recordings name no SpringBoard.
+    /// in a boot of their own, and its app screens' recordings name no SpringBoard; nor do the presented screens'.
     static func springBoardPid(_ screen: String) -> Int32? {
         if screen.hasPrefix("duo-home") || screen.hasPrefix("duo-photos-alert") { return 35198 }
-        return screen.hasPrefix("duo-") ? nil : 70720
+        return screen.hasPrefix("duo-") || presented.contains(screen) ? nil : 70720
     }
 
     static func calls(_ screen: String) throws -> FakeCompanionCalls {
