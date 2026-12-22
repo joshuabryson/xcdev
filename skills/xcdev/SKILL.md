@@ -35,7 +35,7 @@ at once never collide.
 
 - `xcd build` builds the app scheme in this worktree's own build folder.
 - `xcd test` runs the test scheme and reports failures with file and line (`--only`, `--skip`).
-- `xcd run` builds, installs, launches, and watches for a crash (`--preset <name>`, app arguments after `--`).
+- `xcd run` builds, installs, launches, and watches for a crash (`--preset <name>`, app arguments after `--`; `-- -<key> <value>` sets a UserDefaults key for that launch).
 - `xcd install` installs the latest build. `xcd launch` launches the installed app, without building or installing.
   `xcd terminate` stops the app. `xcd uninstall` removes it and its data.
 - `xcd clean` cleans this worktree's build products; `--deep` deletes its whole DerivedData folder.
@@ -53,6 +53,11 @@ at once never collide.
 - An action that reports success may have done nothing: verify with `--tree` on the action, or with `xcd ui wait`.
 - A tap on a sheet, full-screen cover, alert, or dialog that is still appearing is dropped, and still reported done.
   In a step file, put `pause 700ms` after the `expect` that sees it; between single commands, run `sleep 0.7` first.
+- A sheet, dialog, popover, or app alert covers what is behind it: the tree marks those rows `covered`, and a tap or
+  check on one fails and names the cover. Close it with its own button first. Simulators only.
+- `xcd ui tree --all` lists off-screen elements; rows a list has not built are not there until scrolled to.
+- To wait for something, use `xcd ui wait` or a `wait` or `expect` step, not `sleep`. Put a positive `expect` before
+  `expect … gone`.
 - `xcd ui screenshot` and `xcd ui record start` … `xcd ui record stop` print the file's path: read the file.
 - `xcd ui steps <file>` runs a file of ui steps and `expect` checks in one go.
 - On a Mac, `xcd ui menu "File > Save…"` presses a menu item in place of a keyboard shortcut. `isolation: suffix` in
@@ -87,7 +92,7 @@ at once never collide.
 - `xcd journey run` builds the app and runs every journey from a fresh app. `xcd journey go <path>` takes the app to a
   path's screen. `xcd journey list` shows each one's status and what waits for the user's approval.
 - `xcd journey approve` is the user's command: ask them to run it in their own terminal. xcd alone writes
-  `xcdev/journeys.lock`; commit its changes with your work.
+  `xcdev/journeys.lock`; commit its changes with your work. A journey command prints a `note:` when git ignores the lock.
 
 ### Code quality: `xcd guide quality`
 

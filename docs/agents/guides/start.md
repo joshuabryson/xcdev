@@ -88,6 +88,7 @@ command, the project's own commands (from `.xcdev.yml`), and installed plugins.
 - Every failure ends with `next:`. Do what it says before trying anything else; when it says to ask the user, ask.
 - Exit codes: 1 = the task failed (fix the code), 2 = fix the command line or config, 3 = fix the environment: do
   what `next:` says (often `xcd doctor`). `xcd help errors` lists every error code.
+- Run `xcd` with `--version` to see when the binary was built (`0.1.0 (built 2026-12-19 16:20 -0800)`). Compare that time with the commit time of a fix before you report the fix missing: the binary may predate it.
 - `xcd doctor` checks simulators, worktrees, xcd's leftovers, and the project's setup. `xcd doctor --fix` repairs only
   this project's problems, those of projects whose folders are gone, and xcd's own leftovers.
 - Problems `xcd doctor` lists under "elsewhere" belong to other projects. They are not this checkout's to fix, even when

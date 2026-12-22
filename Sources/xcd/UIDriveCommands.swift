@@ -62,7 +62,10 @@ extension UICommand {
             in front is reported as such, with Springboard's elements.
             """
         )
-        @Flag(help: "Include containers, keyboard keys, and off-screen elements.") var all = false
+        @Flag(help: """
+            Include containers, keyboard keys, and off-screen elements. Rows a list or form has not built yet \
+            are not in the tree until scrolled to.
+            """) var all = false
         @OptionGroup var driving: DrivingOptions
         @OptionGroup var options: GlobalOptions
 
