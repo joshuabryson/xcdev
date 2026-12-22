@@ -44,6 +44,7 @@ extension JourneyService {
         if !review.flagged.isEmpty {
             report.notes.append(LockFlagText.heading + "; ask the user to run `xcd journey approve --all`")
         }
+        if let ignored = review.ignoredNote { report.notes.append(ignored) }
         return report
     }
 
@@ -81,6 +82,7 @@ extension JourneyService {
             library.names(kind).filter { !StepLibrary.isName($0) }.map { Self.badName(kind, $0).text }
         }
         return JourneyListReport(files: review.files, subjects: review.subjects, flagged: review.flagged,
-                                 waiting: review.waiting(for: nil), invalid: invalid, worktree: ctx.state.name)
+                                 waiting: review.waiting(for: nil), invalid: invalid,
+                                 notes: review.ignoredNote.map { [$0] } ?? [], worktree: ctx.state.name)
     }
 }

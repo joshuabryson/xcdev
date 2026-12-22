@@ -178,4 +178,30 @@ import XcdevTestSupport
         #expect(entries.map(\.key) == ["journey:a", "hook:post-launch"])
         #expect(entries.allSatisfy { $0.state == .unreviewed })
     }
+
+    static let ignored = "git ignores xcdev/journeys.lock (.gitignore:1: xcdev/journeys.lock), so the approvals in it "
+        + "are not committed: add !xcdev/journeys.lock after that line"
+
+    @Test func goAndListCarryTheNoteWhenGitIgnoresTheLock() async throws {
+        let rig = try JourneyRig()
+        defer { rig.remove() }
+        try rig.write("xcdev/paths/cart.steps", Self.steps)
+        try rig.write(".gitignore", "xcdev/journeys.lock\n")
+        let went = try await go(rig)
+        #expect(went.notes == [Self.ignored] && went.text.hasSuffix("\nnote: " + Self.ignored))
+        let listed = try await list(rig)
+        #expect(listed.notes == [Self.ignored] && listed.text.hasSuffix("\nnote: " + Self.ignored))
+        let json = Renderer.report(listed, command: "journey list", format: .json, notes: [])
+        let object = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+        #expect((object?["data"] as? [String: Any])?["notes"] as? [String] == [Self.ignored])
+    }
+
+    @Test func goAndListCarryNoNoteWhenTheLockIsNotIgnored() async throws {
+        let rig = try JourneyRig()
+        defer { rig.remove() }
+        try rig.write("xcdev/paths/cart.steps", Self.steps)
+        #expect(try await go(rig).notes.isEmpty)
+        let listed = try await list(rig)
+        #expect(listed.notes.isEmpty && !listed.text.contains("note:"))
+    }
 }

@@ -152,3 +152,98 @@ import XcdevTestSupport
         #expect(try await git.firstCommit(touching: ["nosuch.txt"]) == nil)
     }
 }
+
+/// Whether git ignores `xcdev/journeys.lock`, and by which rule. Real git.
+@Suite struct IgnoreRuleTests {
+    static let lock = "xcdev/journeys.lock"
+
+    /// A project whose `.gitignore` holds `rules`, and whose lock exists.
+    func project(ignoring rules: String?) throws -> TempProject {
+        let project = try TempProject.make(config: "version: 1\n")
+        if let rules { try project.write(rules, to: ".gitignore") }
+        try project.write("", to: Self.lock)
+        return project
+    }
+
+    func rule(_ project: TempProject) async -> IgnoreRule? {
+        await GitHistory(runner: RoutingRunner(fake: FakeProcessRunner()), root: project.root)
+            .ignoreRule(for: Self.lock)
+    }
+
+    @Test func anUnignoredLockHasNoRule() async throws {
+        let project = try project(ignoring: nil)
+        defer { project.remove() }
+        #expect(await rule(project) == nil)
+    }
+
+    @Test func aFileRuleIsNamed() async throws {
+        let project = try project(ignoring: "xcdev/journeys.lock\n")
+        defer { project.remove() }
+        let expected = IgnoreRule(source: ".gitignore", line: 1, pattern: "xcdev/journeys.lock", folderIgnored: false)
+        #expect(await rule(project) == expected)
+    }
+
+    /// `git check-ignore -v` exits 0 here, though the lock is not ignored: plain `-q` decides.
+    @Test func aReincludedLockHasNoRule() async throws {
+        let project = try project(ignoring: "xcdev/journeys.lock\n!xcdev/journeys.lock\n")
+        defer { project.remove() }
+        #expect(await rule(project) == nil)
+    }
+
+    @Test func aFolderRuleIsMarkedAsAFolder() async throws {
+        for pattern in ["xcdev/", "xcdev"] {
+            let project = try project(ignoring: "# note\n" + pattern + "\n")
+            defer { project.remove() }
+            let expected = IgnoreRule(source: ".gitignore", line: 2, pattern: pattern, folderIgnored: true)
+            #expect(await rule(project) == expected)
+        }
+    }
+
+    @Test func xcdevStarWithTheReincludeHasNoRule() async throws {
+        let project = try project(ignoring: "xcdev/*\n!xcdev/journeys.lock\n")
+        defer { project.remove() }
+        #expect(await rule(project) == nil)
+    }
+
+    @Test func aTrackedLockHasNoRule() async throws {
+        let project = try project(ignoring: nil)
+        defer { project.remove() }
+        try project.commit("Add the lock")
+        try project.write("*.lock\n", to: ".gitignore")
+        #expect(await rule(project) == nil)
+    }
+
+    @Test func aFileRuleThatIsNotTheFolderLeavesFolderIgnoredFalse() async throws {
+        let project = try project(ignoring: "*.lock\n")
+        defer { project.remove() }
+        #expect(await rule(project)?.folderIgnored == false)
+    }
+
+    @Test func noRepositoryGivesNoNote() async throws {
+        let folder = NSTemporaryDirectory() + "IgnoreRuleTests-" + UUID().uuidString
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let git = GitHistory(runner: RoutingRunner(fake: FakeProcessRunner()), root: folder)
+        #expect(await git.ignoreRule(for: Self.lock) == nil)
+        let failing = GitHistory(runner: ThrowingRunner(), root: folder)
+        #expect(await failing.ignoreRule(for: Self.lock) == nil)
+    }
+
+    @Test func theNoteNamesTheRuleAndTheFix() {
+        let file = IgnoreRule(source: ".gitignore", line: 3, pattern: "*.lock", folderIgnored: false)
+        #expect(LockIgnoredNote.text(file) == "git ignores xcdev/journeys.lock (.gitignore:3: *.lock), so the "
+                + "approvals in it are not committed: add !xcdev/journeys.lock after that line")
+        let folder = IgnoreRule(source: ".gitignore", line: 2, pattern: "xcdev/", folderIgnored: true)
+        #expect(LockIgnoredNote.text(folder) == "git ignores the xcdev folder (.gitignore:2: xcdev/), so "
+                + "xcdev/journeys.lock and the approvals in it are not committed, and a file in an ignored folder "
+                + "can't be re-included: ignore the folder's contents instead (xcdev/*), then add "
+                + "!xcdev/journeys.lock after that")
+    }
+}
+
+/// A runner whose every process fails to start, as a missing git does.
+private struct ThrowingRunner: ProcessRunning {
+    func run(_ invocation: Invocation) async throws -> ProcessOutput {
+        throw XcdError(.internalError, "git is missing")
+    }
+}

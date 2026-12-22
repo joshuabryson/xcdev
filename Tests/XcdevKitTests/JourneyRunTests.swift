@@ -278,3 +278,20 @@ import XcdevTestSupport
         #expect(try await rig.run().notes.contains(Self.keychain))
     }
 }
+
+/// The lock-ignored note on a run.
+extension JourneyRunTests {
+    @Test func aRunCarriesTheNoteBeforeTheKeychainNoteWhenGitIgnoresTheLock() async throws {
+        let rig = try JourneyRig()
+        defer { rig.remove() }
+        try rig.journey("a", Self.passing)
+        let before = try await rig.run().notes
+        #expect(before.last == Self.keychain && !before.contains { $0.hasPrefix("git ignores") })
+        try rig.write(".gitignore", "xcdev/\n")
+        let note = "git ignores the xcdev folder (.gitignore:1: xcdev/), so xcdev/journeys.lock and the approvals in "
+            + "it are not committed, and a file in an ignored folder can't be re-included: ignore the folder's "
+            + "contents instead (xcdev/*), then add !xcdev/journeys.lock after that"
+        let after = try await rig.run().notes
+        #expect(after.suffix(2) == [note, Self.keychain], "\(after)")
+    }
+}

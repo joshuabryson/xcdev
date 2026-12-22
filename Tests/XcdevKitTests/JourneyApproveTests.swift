@@ -268,4 +268,16 @@ final class ScriptedTerminal: Sendable {
         }
         #expect(terminal.written.value.isEmpty)
     }
+
+    @Test func approveCarriesTheNoteWhenGitIgnoresTheLock() async throws {
+        let rig = try await changedJourney()
+        defer { rig.remove() }
+        let note = "git ignores xcdev/journeys.lock (.gitignore:1: xcdev/journeys.lock), so the approvals in it are "
+            + "not committed: add !xcdev/journeys.lock after that line"
+        let plain = try await approve(rig, ["journey:a"], ScriptedTerminal(["n"]))
+        #expect(plain.notes.isEmpty && !plain.text.contains("note:"))
+        try rig.write(".gitignore", "xcdev/journeys.lock\n")
+        let report = try await approve(rig, ["journey:a"], ScriptedTerminal(["n"]))
+        #expect(report.notes == [note] && report.text.hasSuffix("\nnote: " + note))
+    }
 }

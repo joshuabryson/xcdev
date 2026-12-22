@@ -9,6 +9,8 @@ public struct JourneyListReport: Reportable {
     let waiting: [ReviewedFile]
     /// A file whose name is not a step name, as the issue `xcd journey run` gives for it.
     let invalid: [String]
+    /// Said after the rest: git ignores the lock.
+    let notes: [String]
     let worktree: String
 
     /// How many of each, for scripts.
@@ -29,7 +31,7 @@ public struct JourneyListReport: Reportable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case files, subjects, flagged, counts, invalid, worktree
+        case files, subjects, flagged, counts, invalid, notes, worktree
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -39,6 +41,7 @@ public struct JourneyListReport: Reportable {
         try container.encode(flagged, forKey: .flagged)
         try container.encode(counts, forKey: .counts)
         try container.encode(invalid, forKey: .invalid)
+        if !notes.isEmpty { try container.encode(notes, forKey: .notes) }
         try container.encode(worktree, forKey: .worktree)
     }
 
@@ -66,6 +69,7 @@ public struct JourneyListReport: Reportable {
             let keys = waiting.map(\.key).joined(separator: " ")
             lines.append("next: ask the user to run `xcd journey approve \(keys)` in their own terminal")
         }
+        lines += notes.map { "note: " + $0 }
         return lines.joined(separator: "\n")
     }
 }

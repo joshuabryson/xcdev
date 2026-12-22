@@ -39,6 +39,8 @@ struct LockReview: Sendable {
     /// `.xcdev.yml` alone is missing or does not read, so nothing can be fingerprinted from it and every subject in
     /// use is overridden.
     var trackedMissing = false
+    /// The note for a lock that git ignores, whose approvals are then never committed; nil when it is not ignored.
+    var ignoredNote: String?
 
     func status(_ kind: LockEntry.Kind, _ name: String) -> ReviewedFile? {
         (files + subjects).first { $0.kind == kind && $0.name == name }
@@ -77,5 +79,19 @@ enum LockFlagText {
     /// `name` as the caller shows it: approve makes it visible first.
     static func removed(_ kind: LockEntry.Kind, _ name: String) -> String {
         "\(kind.rawValue) \(name) was removed from \(JourneyLock.file), but its deletion was never approved"
+    }
+}
+
+/// The note every journey command carries when git ignores `xcdev/journeys.lock`.
+enum LockIgnoredNote {
+    static func text(_ rule: IgnoreRule) -> String {
+        let located = "\(rule.source):\(rule.line): \(rule.pattern)"
+        if rule.folderIgnored {
+            return "git ignores the xcdev folder (\(located)), so \(JourneyLock.file) and the approvals in it are not "
+                + "committed, and a file in an ignored folder can't be re-included: ignore the folder's contents "
+                + "instead (xcdev/*), then add !\(JourneyLock.file) after that"
+        }
+        return "git ignores \(JourneyLock.file) (\(located)), so the approvals in it are not committed: add "
+            + "!\(JourneyLock.file) after that line"
     }
 }

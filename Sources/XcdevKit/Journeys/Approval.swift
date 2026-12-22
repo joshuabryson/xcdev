@@ -76,7 +76,23 @@ public struct ApproveReport: Reportable {
     let flaggedEntries: Int
     /// How many lines xcd did not write were removed from the lock.
     let removedLines: Int
+    /// Said after the rest: git ignores the lock.
+    let notes: [String]
     let worktree: String
+
+    private enum CodingKeys: String, CodingKey {
+        case items, trust, flaggedEntries, removedLines, notes, worktree
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(items, forKey: .items)
+        try container.encodeIfPresent(trust, forKey: .trust)
+        try container.encode(flaggedEntries, forKey: .flaggedEntries)
+        try container.encode(removedLines, forKey: .removedLines)
+        if !notes.isEmpty { try container.encode(notes, forKey: .notes) }
+        try container.encode(worktree, forKey: .worktree)
+    }
 
     public var envelopeWorktree: String? { worktree }
 
@@ -97,6 +113,7 @@ public struct ApproveReport: Reportable {
             case .nothingToApprove: return "  nothing to approve for \(label)"
             }
         }
+        lines += notes.map { "note: " + $0 }
         return lines.joined(separator: "\n")
     }
 }
@@ -141,7 +158,7 @@ extension JourneyService {
             answers.decisions.append(try await walk.ask(item, on: terminal, after: earlier))
         }
         try await write(answers, log: log, root: root)
-        return answers.report(named: named, worktree: ctx.state.name)
+        return answers.report(named: named, notes: review.ignoredNote.map { [$0] } ?? [], worktree: ctx.state.name)
     }
 
     /// What approve walks: the lock as the review left it, with its flags, and each hand-set entry for a name this
@@ -225,7 +242,7 @@ private struct ApprovalAnswers: Sendable {
     init(flags: LockFlags) { self.flags = flags }
 
     /// Each item approved or left, then each name with nothing waiting and nothing flagged.
-    func report(named: [String], worktree: String) -> ApproveReport {
+    func report(named: [String], notes: [String], worktree: String) -> ApproveReport {
         var items = decisions.map { decision in
             ApproveReport.Item(kind: decision.item.kind, name: decision.item.name,
                                outcome: decision.approved ? .approved : .left)
@@ -236,6 +253,6 @@ private struct ApprovalAnswers: Sendable {
             items.append(ApproveReport.Item(kind: kind, name: name, outcome: .nothingToApprove))
         }
         return ApproveReport(items: items, trust: trust.map { $0 ? .trusted : .repaired }, flaggedEntries: flags.count,
-                             removedLines: flags.unreadable.count, worktree: worktree)
+                             removedLines: flags.unreadable.count, notes: notes, worktree: worktree)
     }
 }

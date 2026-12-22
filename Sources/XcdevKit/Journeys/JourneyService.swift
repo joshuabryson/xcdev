@@ -85,18 +85,21 @@ public struct JourneyService: Sendable {
         }
         return JourneyRunReport(results: results, paths: scope.paths, subjects: scope.subjects,
                                 flagged: review.flagged, waiting: scope.waiting, partial: scope.partial, build: build,
-                                notes: notes + [Self.keychainNote], device: deviceName, worktree: ctx.state.name,
-                                trackedMissing: review.trackedMissing)
+                                notes: notes + (review.ignoredNote.map { [$0] } ?? []) + [Self.keychainNote],
+                                device: deviceName, worktree: ctx.state.name, trackedMissing: review.trackedMissing)
     }
 
     /// Reviews `xcdev/journeys.lock` against the step files, git and the user's approval log, writing what the review
     /// adds. Presets, routes and the hook are fingerprinted from `.xcdev.yml` alone, and compared with `ctx.config`.
     func review(_ library: StepLibrary, in ctx: WorktreeContext) async throws -> LockReview {
-        let reviewer = LockReviewer(git: GitHistory(runner: runner, root: ctx.location.worktreeRoot),
+        let git = GitHistory(runner: runner, root: ctx.location.worktreeRoot)
+        let reviewer = LockReviewer(git: git,
                                     log: ApprovalLog.at(globalPaths: globalPaths,
                                                         projectRoot: ctx.location.projectRoot),
                                     library: library, now: now)
-        return try await reviewer.review(tracked: Self.tracked(in: ctx), merged: ctx.config)
+        var review = try await reviewer.review(tracked: Self.tracked(in: ctx), merged: ctx.config)
+        review.ignoredNote = await git.ignoreRule(for: JourneyLock.file).map(LockIgnoredNote.text)
+        return review
     }
 
     /// `.xcdev.yml` alone, from the worktree root; nil when it is missing or does not parse on its own.
