@@ -290,9 +290,8 @@ extension JourneyRunTests {
         let before = try await rig.run().notes
         #expect(before.last == Self.keychain && !before.contains { $0.hasPrefix("git ignores") })
         try rig.write(".gitignore", "xcdev/\n")
-        let note = "git ignores the xcdev folder (.gitignore:1: xcdev/), so xcdev/journeys.lock and the approvals in "
-            + "it are not committed, and a file in an ignored folder can't be re-included: ignore the folder's "
-            + "contents instead (xcdev/*), then add !xcdev/journeys.lock after that"
+        let note = "git ignores the xcdev folder (.gitignore:1: xcdev/), so the paths, journeys and "
+            + "xcdev/journeys.lock in it are not committed: remove that rule, or change it so it leaves xcdev/ alone"
         let after = try await rig.run().notes
         #expect(after.suffix(2) == [note, Self.keychain], "\(after)")
     }

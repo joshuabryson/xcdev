@@ -87,9 +87,8 @@ enum LockIgnoredNote {
     static func text(_ rule: IgnoreRule) -> String {
         let located = "\(rule.source):\(rule.line): \(rule.pattern)"
         if rule.folderIgnored {
-            return "git ignores the xcdev folder (\(located)), so \(JourneyLock.file) and the approvals in it are not "
-                + "committed, and a file in an ignored folder can't be re-included: ignore the folder's contents "
-                + "instead (xcdev/*), then add !\(JourneyLock.file) after that"
+            return "git ignores the xcdev folder (\(located)), so the paths, journeys and \(JourneyLock.file) in it "
+                + "are not committed: remove that rule, or change it so it leaves xcdev/ alone"
         }
         return "git ignores \(JourneyLock.file) (\(located)), so the approvals in it are not committed: add "
             + "!\(JourneyLock.file) after that line"

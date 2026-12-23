@@ -234,10 +234,9 @@ import XcdevTestSupport
         #expect(LockIgnoredNote.text(file) == "git ignores xcdev/journeys.lock (.gitignore:3: *.lock), so the "
                 + "approvals in it are not committed: add !xcdev/journeys.lock after that line")
         let folder = IgnoreRule(source: ".gitignore", line: 2, pattern: "xcdev/", folderIgnored: true)
-        #expect(LockIgnoredNote.text(folder) == "git ignores the xcdev folder (.gitignore:2: xcdev/), so "
-                + "xcdev/journeys.lock and the approvals in it are not committed, and a file in an ignored folder "
-                + "can't be re-included: ignore the folder's contents instead (xcdev/*), then add "
-                + "!xcdev/journeys.lock after that")
+        #expect(LockIgnoredNote.text(folder) == "git ignores the xcdev folder (.gitignore:2: xcdev/), so the "
+                + "paths, journeys and xcdev/journeys.lock in it are not committed: remove that rule, or change it "
+                + "so it leaves xcdev/ alone")
     }
 }
 
