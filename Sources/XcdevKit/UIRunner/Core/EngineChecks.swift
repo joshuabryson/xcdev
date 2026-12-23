@@ -74,8 +74,9 @@ extension RunnerEngine {
     }
 
     /// Where the element the request waits for is, matched as a tap matches it; or why the wait can't go on. The first
-    /// uncovered match on screen; else the first covered match, which is there, so the target is not gone; else the
-    /// first uncovered match off the screen. With `--index`, the index picks among the uncovered matches only.
+    /// uncovered match on screen; else, for a gone wait, the first covered match, which is there, so the target is not
+    /// gone; else the first uncovered match off the screen, which a tap would also take. With `--index`, the index
+    /// picks among the uncovered matches only.
     func presence(of request: TargetRequest, in scene: Scene) -> Result<Presence, RunnerFailure> {
         let found: [Int]
         switch match(request.query, in: scene) {
@@ -94,7 +95,7 @@ extension RunnerEngine {
         if let index = found.first(where: { TreeBuilder.isOnScreen(scene.nodes[$0], screen: scene.screen) }) {
             return .success(.onScreen(index))
         }
-        if request.index == nil, let covered = scene.cover?.covered,
+        if request.gone, request.index == nil, let covered = scene.cover?.covered,
            let index = everyMatch(request.query, in: scene)?.first(where: covered.contains) {
             return .success(.covered(index))
         }

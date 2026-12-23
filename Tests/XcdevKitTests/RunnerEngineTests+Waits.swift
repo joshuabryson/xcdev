@@ -188,22 +188,37 @@ extension RunnerEngineTests {
         #expect(device.events.isEmpty)
     }
 
-    /// A covered match outranks an uncovered one off the screen: it is there, so the target is not gone. `--index`
-    /// picks among the uncovered matches only, so it never reaches the covered one.
-    @Test func aCoveredMatchOutranksAnUncoveredOneOffScreen() throws {
+    /// For a gone wait, a covered match outranks an uncovered one off the screen: it is there, so the target is not
+    /// gone. `--index` picks among the uncovered matches only, so it never reaches the covered one.
+    @Test func aCoveredMatchOutranksAnUncoveredOneOffScreenForAGoneWait() throws {
         let (engine, _) = make(FakeDevice(app: Self.deleteOnBothSides, system: Self.home))
-        for gone in [false, true] {
-            guard case .failure(let failure) = engine.wait(request(.label("Delete"), timeout: 0.3, gone: gone)) else {
-                Issue.record("passed, gone: \(gone)"); continue
-            }
-            #expect(failure.code == RunnerFailure.Code.waitTimeout && failure.reason == Self.sheetReason,
-                    "gone: \(gone)")
+        guard case .failure(let failure) = engine.wait(request(.label("Delete"), timeout: 0.3, gone: true)) else {
+            Issue.record("gone"); return
         }
+        #expect(failure.code == RunnerFailure.Code.waitTimeout && failure.reason == Self.sheetReason)
         guard case .failure(let picked) = engine.wait(request(.label("Delete"), timeout: 0.3, index: 0)) else {
             Issue.record("met"); return
         }
         #expect(picked.reason == Self.farReason)
         #expect(try engine.wait(request(.label("Delete"), timeout: 0.3, gone: true, index: 0)).get().element == nil)
+    }
+
+    /// A wait for an element to appear takes the uncovered match off the screen over a covered one, as a tap does, so
+    /// both say to scroll to the sheet's own Delete, not to close the sheet and lose what is in it.
+    @Test func aPresentWaitTakesTheUncoveredMatchOffScreenAsATapDoes() {
+        let (engine, device) = make(FakeDevice(app: Self.deleteOnBothSides, system: Self.home))
+        guard case .failure(let wait) = engine.wait(request(.label("Delete"), timeout: 0.3)) else {
+            Issue.record("met"); return
+        }
+        #expect(wait.code == RunnerFailure.Code.waitTimeout && wait.reason == Self.farReason)
+        guard case .failure(let tap) = engine.tap(request(.label("Delete"), timeout: 0.3)) else {
+            Issue.record("tapped"); return
+        }
+        for failure in [wait, tap] {
+            let mapped = UIRunnerErrors.error(failure, target: "label:Delete", timeout: .seconds(1))
+            #expect(mapped.next == UIRunnerErrors.offScreenNext, "\(failure.code)")
+        }
+        #expect(device.events.isEmpty)
     }
 
     /// Two uncovered matches on screen are not ambiguous for a wait: it takes the first, as it did before covers were
