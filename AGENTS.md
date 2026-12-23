@@ -29,3 +29,10 @@ Read CONTRIBUTING.md before you change anything.
   adds the binary's build time; `xcd journey list` and `approve` reports gain `notes`, for the note when git
   ignores `xcdev/journeys.lock`; the warning record notes which files a build or run compiled
   (`RecordedFile.byBuild`).
+- 2026-12-22: a `scroll-to <target>` step line and `xcd ui scroll-to <target> [down|up|right|left] [--in <list>]`,
+  which drag a list until the element is where a tap would land; nothing scrolls unless a file or a person asks. The
+  word says where the element is, unlike `ui swipe`'s. Each drag is a stopping drag: its last 30 points move slowly,
+  so the list stops where the finger lifts (`ui swipe` is unchanged). New: `StepAction.scrollTo`, `ScrollRequest`,
+  `ScrollDirection`, `ScrollStop`, `RunnerEngine.scrollTo`, `RunnerProtocol.scrollPath`, `ActionResult.drags`,
+  `RunnerFailure.scroll`, `UIService.scrollTo`, `ScrollOptions`, `UIActionReport.drags`, `Touch.stoppingDrag`, and
+  `DeviceDriving.stoppingDrag`.
