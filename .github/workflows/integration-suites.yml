@@ -34,7 +34,7 @@ jobs:
           - WorktreeSimulatorIntegrationTests
     name: ${{ matrix.suite }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Select Xcode
         run: scripts/select-xcode.sh "$XCODE_APP"
       - name: Runner
