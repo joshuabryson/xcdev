@@ -55,6 +55,7 @@ extension RunnerEngine {
         case RunnerProtocol.waitPath: return answering(TargetRequest.self, wait)
         case RunnerProtocol.expectPath: return answering(ExpectRequest.self, expect)
         case RunnerProtocol.longPressPath: return answering(TargetRequest.self, longPress)
+        case RunnerProtocol.scrollPath: return answering(ScrollRequest.self, scrollTo)
         default: return nil
         }
     }

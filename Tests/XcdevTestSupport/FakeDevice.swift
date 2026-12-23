@@ -125,15 +125,21 @@ public final class FakeDevice: DeviceDriving {
     }
 
     public func drag(from start: ScreenPoint, to end: ScreenPoint, duration: Double) throws {
-        let path = "\(Self.number(start.x)),\(Self.number(start.y)) to \(Self.number(end.x)),\(Self.number(end.y))"
-        try gesture("drag \(path) \(duration)s")
-        drags.append(Drag(from: start, to: end, duration: duration, stops: false))
+        try record(Drag(from: start, to: end, duration: duration, stops: false), as: "drag")
     }
 
     public func stoppingDrag(from start: ScreenPoint, to end: ScreenPoint, duration: Double) throws {
-        let path = "\(Self.number(start.x)),\(Self.number(start.y)) to \(Self.number(end.x)),\(Self.number(end.y))"
-        try gesture("stopping drag \(path) \(duration)s")
-        drags.append(Drag(from: start, to: end, duration: duration, stops: true))
+        try record(Drag(from: start, to: end, duration: duration, stops: true), as: "stopping drag")
+    }
+
+    /// Adds the drag to `drags` before `onGesture` runs, so a hook that moves the screen sees it. A failed gesture
+    /// records nothing.
+    private func record(_ drag: Drag, as word: String) throws {
+        if failGestures { throw GestureFailure() }
+        drags.append(drag)
+        let path = "\(Self.number(drag.from.x)),\(Self.number(drag.from.y)) to "
+            + "\(Self.number(drag.to.x)),\(Self.number(drag.to.y))"
+        try gesture("\(word) \(path) \(drag.duration)s")
     }
 
     public func typeText(_ text: String) throws { try gesture("type \(text.debugDescription)") }

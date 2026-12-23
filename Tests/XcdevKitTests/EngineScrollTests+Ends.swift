@@ -1,0 +1,71 @@
+import Foundation
+import Testing
+import XcdevTestSupport
+@testable import XcdevKit
+
+/// How a scroll-to ends without its element: the list ended, never moved, is not there, or the element is behind,
+/// or the time ran out.
+extension EngineScrollTests {
+    @Test func theListEndingFailsWithTheDragCount() {
+        let list = Self.bigList()
+        let (engine, device) = make(list)
+        guard case .failure(let failure) = engine.scrollTo(request(.label("Item 999"))) else {
+            Issue.record("found"); return
+        }
+        #expect(failure.code == RunnerFailure.Code.notFound)
+        #expect(failure.scroll == ScrollStop(kind: .ended, drags: device.drags.count))
+        #expect(list.moves.suffix(2) == [0, 0] && list.moves.dropLast(2).allSatisfy { $0 > 0 })
+        #expect(list.offset == list.maxOffset)
+    }
+
+    @Test func oneDragThatMovesNothingIsNotTheEnd() throws {
+        let list = Self.bigList(stillDrags: [3])
+        let (engine, _) = make(list)
+        let result = try engine.scrollTo(request(.label("Item 150"))).get()
+        #expect(result.element?.label == "Item 150" && list.moves[2] == 0)
+    }
+
+    @Test func aListThatDoesNotMoveFailsAfterTwoDrags() {
+        let (engine, device) = make(Self.bigList(rows: Self.items(5)))
+        guard case .failure(let failure) = engine.scrollTo(request(.label("Item 9"))) else {
+            Issue.record("found"); return
+        }
+        #expect(failure.code == RunnerFailure.Code.notFound)
+        #expect(failure.scroll == ScrollStop(kind: .stuck, drags: 2) && device.drags.count == 2)
+    }
+
+    @Test func noScrollAreaUnderTheStartFailsAtOnce() {
+        let device = FakeDevice(app: RunnerEngineTests.appWithoutKeyboard, system: RunnerEngineTests.home)
+        let engine = RunnerEngine(device: device)
+        guard case .failure(let failure) = engine.scrollTo(request(.label("Item 9"))) else {
+            Issue.record("found"); return
+        }
+        #expect(failure.code == RunnerFailure.Code.notFound)
+        #expect(failure.scroll == ScrollStop(kind: .noList, drags: 0))
+        #expect(device.drags.isEmpty && device.pauses == 0)
+    }
+
+    /// At offset 140, `Item 3` crosses the list's top edge, so it is built, with its centre above the band.
+    @Test func anElementOnTheOtherSideFailsAtOnce() {
+        let list = Self.bigList(offset: 140)
+        #expect(list.rowFrame(2).midY < Self.band.lowerBound)
+        let (engine, device) = make(list)
+        guard case .failure(let failure) = engine.scrollTo(request(.label("Item 3"))) else {
+            Issue.record("found"); return
+        }
+        #expect(failure.code == RunnerFailure.Code.notFound)
+        #expect(failure.scroll == ScrollStop(kind: .otherSide, drags: 0))
+        #expect(device.drags.isEmpty && device.pauses == 0)
+    }
+
+    /// Each drag takes 0.3 s and its slow finish 0.15 s on the device's clock, and a look waits 0.1 s: one second
+    /// holds two drags.
+    @Test func theTimeLimitEndsTheStepWithTheDragCount() {
+        let (engine, device) = make(Self.bigList())
+        guard case .failure(let failure) = engine.scrollTo(request(.label("Item 150"), timeout: 1)) else {
+            Issue.record("found"); return
+        }
+        #expect(failure.code == RunnerFailure.Code.waitTimeout)
+        #expect(failure.scroll == ScrollStop(kind: .timedOut, drags: device.drags.count) && device.drags.count == 2)
+    }
+}

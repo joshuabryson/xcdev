@@ -11,6 +11,7 @@ public enum RunnerProtocol {
     public static let buttonPath = "/button"
     public static let rotatePath = "/rotate"
     public static let pasteboardPath = "/pasteboard"
+    public static let scrollPath = "/scroll"
 }
 
 public struct TreeRequest: Codable, Sendable, Equatable {
@@ -100,6 +101,8 @@ public struct ActionResult: Codable, Sendable, Equatable {
     public var method: String?
     /// The tree after the action, when the request asked for it and it could be read.
     public var tree: TreeResult?
+    /// For a scroll-to: how many drags it made.
+    public var drags: Int?
 }
 
 public struct RunnerFailure: Codable, Sendable, Equatable, Error {
@@ -133,9 +136,11 @@ public struct RunnerFailure: Codable, Sendable, Equatable, Error {
     /// For a wait or a check whose element is in the tree but out of reach: what covers it, or that it is off the
     /// screen, in the engine's words. xcd adds it to its own.
     public var reason: String?
+    /// For a scroll-to that stopped without its element: why, and after how many drags.
+    public var scroll: ScrollStop?
 
     public init(code: String, message: String, candidates: [TreeElement] = [], seen: [String] = [],
-                frame: ScreenRect? = nil, issues: [String] = [], reason: String? = nil) {
+                frame: ScreenRect? = nil, issues: [String] = [], reason: String? = nil, scroll: ScrollStop? = nil) {
         self.code = code
         self.message = message
         self.candidates = candidates
@@ -143,6 +148,7 @@ public struct RunnerFailure: Codable, Sendable, Equatable, Error {
         self.frame = frame
         self.issues = issues
         self.reason = reason
+        self.scroll = scroll
     }
 }
 
