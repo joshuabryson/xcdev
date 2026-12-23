@@ -37,6 +37,36 @@ import XcdevTestSupport
         #expect(fake.deadlines == [.milliseconds(5300)])
     }
 
+    @Test func aStoppingDragSlowsItsLastThirtyPoints() async throws {
+        let (start, end) = (ScreenPoint(x: 100, y: 500), ScreenPoint(x: 100, y: 400))
+        let fake = try await Self.sent(.done) { try $0.touch(.stoppingDrag(from: start, to: end, seconds: 0.35)) }
+        var expected = [Self.touch(100, 500, .down)]
+        for y in stride(from: 490.0, through: 430, by: -10) {
+            expected += [Self.delay(0.35 / 7), Self.touch(100, y, .down)]
+        }
+        for y in [420.0, 410, 400] { expected += [Self.delay(0.05), Self.touch(100, y, .down)] }
+        expected.append(Self.touch(100, 400, .up))
+        #expect(fake.calls == [.hid(expected)])
+    }
+
+    @Test func aStoppingDragOfThirtyPointsOrLessIsAllSlow() async throws {
+        let (start, end) = (ScreenPoint(x: 100, y: 500), ScreenPoint(x: 100, y: 475))
+        let fake = try await Self.sent(.done) { try $0.touch(.stoppingDrag(from: start, to: end, seconds: 9)) }
+        var expected = [Self.touch(100, 500, .down)]
+        for index in 1...3 {
+            let y = index == 3 ? 475 : 500 + (475.0 - 500) * Double(index) / 3
+            expected += [Self.delay(0.05), Self.touch(100, y, .down)]
+        }
+        expected.append(Self.touch(100, 475, .up))
+        #expect(fake.calls == [.hid(expected)])
+    }
+
+    @Test func aStoppingDragsDeadlineAddsItsTime() async throws {
+        let (start, end) = (ScreenPoint(x: 100, y: 500), ScreenPoint(x: 100, y: 400))
+        let fake = try await Self.sent(.done) { try $0.touch(.stoppingDrag(from: start, to: end, seconds: 0.35)) }
+        #expect(fake.deadlines == [.seconds(5) + .milliseconds(500)])
+    }
+
     /// A touch, a key, or a button the companion did not confirm may still have happened, so it is never sent again.
     @Test func inputIsNeverResent() async throws {
         for failure in [RPCError(code: .unavailable, message: "gone"), RPCError(code: .deadlineExceeded, message: "")] {

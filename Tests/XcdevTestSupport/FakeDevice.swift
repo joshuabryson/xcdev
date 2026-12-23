@@ -8,7 +8,16 @@ public final class FakeDevice: DeviceDriving {
     public var app: SnapshotNode?
     public var system: SnapshotNode
     public var alert: SnapshotNode?
+    /// One drag the fake was asked for; `stops` is true for a stopping drag.
+    public struct Drag: Equatable, Sendable {
+        public var from: ScreenPoint
+        public var to: ScreenPoint
+        public var duration: Double
+        public var stops: Bool
+    }
     public var taps: [(x: Double, y: Double)] = []
+    /// Every drag, plain or stopping, in order.
+    public var drags: [Drag] = []
     public var clock: Double = 0
     public var pauses = 0
     /// Runs after each pause (e.g. to make an element appear after a few polls).
@@ -118,6 +127,13 @@ public final class FakeDevice: DeviceDriving {
     public func drag(from start: ScreenPoint, to end: ScreenPoint, duration: Double) throws {
         let path = "\(Self.number(start.x)),\(Self.number(start.y)) to \(Self.number(end.x)),\(Self.number(end.y))"
         try gesture("drag \(path) \(duration)s")
+        drags.append(Drag(from: start, to: end, duration: duration, stops: false))
+    }
+
+    public func stoppingDrag(from start: ScreenPoint, to end: ScreenPoint, duration: Double) throws {
+        let path = "\(Self.number(start.x)),\(Self.number(start.y)) to \(Self.number(end.x)),\(Self.number(end.y))"
+        try gesture("stopping drag \(path) \(duration)s")
+        drags.append(Drag(from: start, to: end, duration: duration, stops: true))
     }
 
     public func typeText(_ text: String) throws { try gesture("type \(text.debugDescription)") }

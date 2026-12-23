@@ -94,6 +94,11 @@ extension MacDriver {
         }
     }
 
+    /// No Mac command reaches this: `scroll-to` is refused on a Mac. It drags as `drag` does.
+    public func stoppingDrag(from: ScreenPoint, to end: ScreenPoint, duration: Double) throws {
+        try drag(from: from, to: end, duration: duration)
+    }
+
     /// A direction swipe with no element: the content window's first scroll area, in the direction the points imply.
     public func drag(from: ScreenPoint, to end: ScreenPoint, duration: Double) throws {
         let deltaX = end.x - from.x

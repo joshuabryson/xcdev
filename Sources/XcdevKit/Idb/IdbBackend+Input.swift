@@ -9,6 +9,10 @@ extension IdbBackend {
     static let homeHold = 0.1
     /// The companion's step between a swipe's touch moves, in points: idb-cli's own, which scrolls as XCUITest's drag.
     static let swipeDelta = 10.0
+    /// The part of a stopping drag, in points, that moves slowly at the end.
+    static let stoppingTail = 30.0
+    /// The time of each of the slow finish's moves, in seconds.
+    static let stoppingTailStep = 0.05
     /// The time the app takes for each key stroke: it adds to the deadline of the stream that holds it, and carries
     /// over to the calls after it (see `keysSent`).
     static let strokeTime: Duration = .milliseconds(25)
@@ -31,6 +35,44 @@ extension IdbBackend {
                 }
             }
             try send([swipe], step: "drag", lasting: seconds)
+        case .stoppingDrag(let start, let end, let seconds):
+            try stoppingDrag(from: start, to: end, seconds: seconds)
+        }
+    }
+
+    /// One stream: touch down at the start, moves 10 points apart (each a touch-down at the new point after a delay),
+    /// then the last 30 points as moves `stoppingTailStep` apart, then touch up. A drag of 30 points or less is all
+    /// finish.
+    private func stoppingDrag(from start: ScreenPoint, to end: ScreenPoint, seconds: Double) throws {
+        let (across, down) = (end.x - start.x, end.y - start.y)
+        let distance = (across * across + down * down).squareRoot()
+        var events = [Self.touch(start, .down)]
+        var lasting: Double
+        if distance <= Self.stoppingTail {
+            events += Self.moves(from: start, to: end, step: Self.stoppingTailStep)
+            lasting = Self.stoppingTailStep * Double(max(1, Int((distance / Self.swipeDelta).rounded())))
+        } else {
+            let slowStart = ScreenPoint(x: end.x - across / distance * Self.stoppingTail,
+                                        y: end.y - down / distance * Self.stoppingTail)
+            let steps = max(1, Int(((distance - Self.stoppingTail) / Self.swipeDelta).rounded()))
+            events += Self.moves(from: start, to: slowStart, step: seconds / Double(steps))
+            events += Self.moves(from: slowStart, to: end, step: Self.stoppingTailStep)
+            lasting = seconds + Self.stoppingTailStep * 3
+        }
+        events.append(Self.touch(end, .up))
+        try send(events, step: "drag", lasting: lasting)
+    }
+
+    /// `max(1, round(distance / 10))` evenly spaced moves, each after a delay of `step`, the last on `end`.
+    private static func moves(from start: ScreenPoint, to end: ScreenPoint, step: Double) -> [Idb_HIDEvent] {
+        let distance = ((end.x - start.x) * (end.x - start.x) + (end.y - start.y) * (end.y - start.y)).squareRoot()
+        let count = max(1, Int((distance / swipeDelta).rounded()))
+        return (1...count).flatMap { index -> [Idb_HIDEvent] in
+            let fraction = Double(index) / Double(count)
+            let point = index == count
+                ? end
+                : ScreenPoint(x: start.x + (end.x - start.x) * fraction, y: start.y + (end.y - start.y) * fraction)
+            return [delay(step), touch(point, .down)]
         }
     }
 

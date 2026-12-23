@@ -67,6 +67,9 @@ public enum Touch: Equatable, Sendable {
     case tap(ScreenPoint)
     case hold(ScreenPoint, seconds: Double)
     case drag(from: ScreenPoint, to: ScreenPoint, seconds: Double)
+    /// A drag whose last 30 points move slowly, so content stops where the finger lifts. `seconds` is the time of the
+    /// part before that slow finish, which adds 0.15 s.
+    case stoppingDrag(from: ScreenPoint, to: ScreenPoint, seconds: Double)
 }
 
 /// What xcd's UI engine needs from a simulator tool. The engine and the driver know only this; one type per tool

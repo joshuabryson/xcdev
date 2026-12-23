@@ -30,6 +30,17 @@ extension SimulatorDriverTests {
         #expect(driver.memory.lastGesture == 50)
     }
 
+    @Test func aStoppingDragSendsTheTouchAndMarksTheGesture() throws {
+        let clock = Clock(at: 42)
+        let fake = backend([Self.appRead()])
+        let driver = make(fake, clock: clock)
+        try driver.stoppingDrag(from: ScreenPoint(x: 5, y: 6), to: ScreenPoint(x: 7, y: 80), duration: 0.3)
+        #expect(fake.sent == [
+            .touch(.stoppingDrag(from: ScreenPoint(x: 5, y: 6), to: ScreenPoint(x: 7, y: 80), seconds: 0.3)),
+        ])
+        #expect(driver.inputSent && driver.memory.lastGesture == 42)
+    }
+
     /// A touch whose call failed may still have happened: it counts as sent, so it is never sent again.
     @Test func aFailedTouchStillCountsAsSent() {
         let late = BackendError(kind: .deadline, step: "tap", message: "the call missed its deadline")

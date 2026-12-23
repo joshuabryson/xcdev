@@ -23,6 +23,9 @@ public protocol DeviceDriving: AnyObject {
     func press(x: Double, y: Double, duration: Double) throws
     /// Drags from one point to another over `duration` seconds.
     func drag(from: ScreenPoint, to end: ScreenPoint, duration: Double) throws
+    /// Drags so the content stops where the finger lifts: the last 30 points move slowly, so a list does not slide
+    /// on. `duration` is the time of the part before that finish, which adds 0.15 s.
+    func stoppingDrag(from: ScreenPoint, to end: ScreenPoint, duration: Double) throws
     /// Types into whatever has keyboard focus.
     func typeText(_ text: String) throws
     /// Presses one key as a hardware keyboard would; with `command`, while holding Command.

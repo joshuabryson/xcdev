@@ -25,6 +25,10 @@ extension SimulatorDriver {
         try touch(.drag(from: from, to: end, seconds: duration))
     }
 
+    func stoppingDrag(from: ScreenPoint, to end: ScreenPoint, duration: Double) throws {
+        try touch(.stoppingDrag(from: from, to: end, seconds: duration))
+    }
+
     private func touch(_ touch: Touch) throws {
         settleBeforeAPointTouch()
         try surfaced {
