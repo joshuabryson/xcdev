@@ -8,6 +8,8 @@ struct ActionCall<Request: Encodable> {
     let what: String
     /// The target as the user gave it, or what stands in for one ("the screen").
     let target: String
+    /// Words a failure its own way, for an action whose failures say more than the mapper's; nil uses the mapper's.
+    var failed: (@Sendable (RunnerFailure, Duration) -> XcdError)?
 }
 
 /// An action the driver carried out, ready to be reported.
@@ -26,6 +28,7 @@ struct ActionDone {
         report.method = result.method
         report.detail = detail
         report.tree = result.tree
+        report.drags = result.drags
         if treeAsked, result.tree == nil { report.notes = [UIText.treeUnreadNote] }
         return report
     }
@@ -77,7 +80,8 @@ extension UIService {
         case .failure(let failure) where failure.code == RunnerFailure.Code.appCrashed:
             throw await crashed(during: call.what, since: started, options, in: ctx)
         case .failure(let failure):
-            throw UIRunnerErrors.error(failure, target: call.target, timeout: options.effectiveTimeout)
+            let timeout = options.effectiveTimeout
+            throw call.failed?(failure, timeout) ?? UIRunnerErrors.error(failure, target: call.target, timeout: timeout)
         }
     }
 

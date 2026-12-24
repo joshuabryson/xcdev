@@ -135,6 +135,8 @@ public struct UIActionReport: Reportable {
     public var detail: String?
     /// The tree after the action (`--tree`).
     public var tree: TreeResult?
+    /// How many drags a scroll-to made; nil for every other action.
+    public var drags: Int?
     public var notes: [String] = []
 
     public var text: String {

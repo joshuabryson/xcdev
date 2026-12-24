@@ -28,6 +28,31 @@ enum UIRunnerErrors {
         return mapper(failure, target, timeout)
     }
 
+    /// A scroll-to's failure: its own words when the engine says why it stopped, else what any action's failure says.
+    static func scrollTo(_ failure: RunnerFailure, target: String, direction: ScrollDirection,
+                         timeout: Duration) -> XcdError {
+        guard let stop = failure.scroll else { return error(failure, target: target, timeout: timeout) }
+        let back = "scroll the other way: `xcd ui scroll-to \(target) \(direction.opposite.rawValue)`"
+        let drags = "\(stop.drags) drag\(stop.drags == 1 ? "" : "s") \(direction.rawValue)"
+        let list = "name the list with --in; `xcd ui tree` shows what is on screen"
+        switch stop.kind {
+        case .ended:
+            return XcdError(.elementNotFound, "\(target) was not found: the list ended after \(drags)",
+                            next: "check the name with `xcd ui tree --all`, or " + back)
+        case .stuck:
+            return XcdError(.elementNotFound, "\(target) was not found, and the list did not move", next: list)
+        case .noList:
+            return XcdError(.elementNotFound, "\(target) was not found: there is no list there", next: list)
+        case .otherSide:
+            return XcdError(.elementNotFound, "\(target) is \(direction.otherSide)", next: back)
+        case .timedOut:
+            return XcdError(.waitTimeout,
+                            "\(target) was not found within \(DurationText.format(timeout)) (\(drags); the list had "
+                                + "not ended)",
+                            next: "give it longer with --timeout, or scroll from nearer first")
+        }
+    }
+
     static func notFound(_ failure: RunnerFailure, target: String, _: Duration) -> XcdError {
         let wanted = text(of: target)
         let close = Suggest.closest(to: wanted, in: failure.seen, limit: 5)

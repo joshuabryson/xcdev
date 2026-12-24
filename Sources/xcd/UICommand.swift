@@ -25,8 +25,8 @@ struct UICommand: AsyncParsableCommand {
         path.
         """,
         subcommands: [
-            Tree.self, Tap.self, LongPress.self, TypeText.self, Swipe.self, Wait.self, Steps.self, Button.self,
-            Rotate.self, Menu.self, Screenshot.self, Record.self, Stop.self,
+            Tree.self, Tap.self, LongPress.self, TypeText.self, Swipe.self, ScrollTo.self, Wait.self, Steps.self,
+            Button.self, Rotate.self, Menu.self, Screenshot.self, Record.self, Stop.self,
         ]
     )
 

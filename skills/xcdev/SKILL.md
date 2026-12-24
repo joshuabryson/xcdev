@@ -49,8 +49,9 @@ at once never collide.
 - Launch the app first (`xcd run` or `xcd launch`). `xcd ui tree` lists the elements on screen, each with a ref.
 - A target is `id:<identifier>` (prefer it), `"label:<text>"`, `"label~<part>"`, a ref `e<N>`, or a point `@x,y`.
 - `xcd ui tap`, `xcd ui long-press`, `xcd ui type <text> --into <target>`, `xcd ui swipe up|down|left|right`,
-  `xcd ui button home`, and `xcd ui rotate <orientation>` act. `xcd ui wait <target>` waits for an element, or with
-  `--gone` for it to go.
+  `xcd ui scroll-to <target> [down|up|right|left]` (drags a list until the element is on
+  screen), `xcd ui button home`, and `xcd ui rotate <orientation>` act. `xcd ui wait <target>` waits for an element,
+  or with `--gone` for it to go.
 - An action that reports success may have done nothing: verify with `--tree` on the action, or with `xcd ui wait`.
 - A tap on a sheet, full-screen cover, alert, or dialog that is still appearing is dropped, and still reported done.
   In a step file, put `pause 700ms` after the `expect` that sees it; between single commands, run `sleep 0.7` first.

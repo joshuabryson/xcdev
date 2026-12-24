@@ -176,6 +176,19 @@ import XcdevTestSupport
         #expect(refused?.code == .platformUnsupported && refused?.next?.contains("--on") == true)
     }
 
+    @Test func scrollToIsRefusedOnAMac() async throws {
+        defer { worktree.remove() }
+        let api = FakeAccessibility(app: Self.app)
+        var (service, ctx) = try setup(api)
+        let refused = await #expect(throws: XcdError.self) {
+            try await service.scrollTo("id:increment", ScrollOptions(), options, in: &ctx)
+        }
+        #expect(refused?.code == .platformUnsupported)
+        #expect(refused?.message == "`xcd ui scroll-to` drives iPhone and iPad simulators, not a Mac app")
+        #expect(refused?.next == "swipe on the list instead: `xcd ui swipe up --on <list>`")
+        #expect(api.events.isEmpty && !worktree.runner.calls.contains { $0.argv[0] == "ps" })
+    }
+
     @Test func aBundleIdMustNameExactlyOneRunningApp() async throws {
         defer { worktree.remove() }
         var (service, ctx) = try setup(FakeAccessibility(app: Self.app), running: [], bundles: ["dev.other": []])
