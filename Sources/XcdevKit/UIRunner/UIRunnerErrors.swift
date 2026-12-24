@@ -29,10 +29,12 @@ enum UIRunnerErrors {
     }
 
     /// A scroll-to's failure: its own words when the engine says why it stopped, else what any action's failure says.
-    static func scrollTo(_ failure: RunnerFailure, target: String, direction: ScrollDirection,
+    /// `within` is the `--in` text, if one was given.
+    static func scrollTo(_ failure: RunnerFailure, target: String, within: String? = nil, direction: ScrollDirection,
                          timeout: Duration) -> XcdError {
-        guard let stop = failure.scroll else { return error(failure, target: target, timeout: timeout) }
-        let back = "scroll the other way: `xcd ui scroll-to \(target) \(direction.opposite.rawValue)`"
+        guard let stop = failure.scroll else { return scrollLookup(failure, target: target, within: within, timeout) }
+        let command = "`xcd ui scroll-to \(target) \(direction.opposite.rawValue)`"
+        let back = "scroll the other way: " + command
         let drags = "\(stop.drags) drag\(stop.drags == 1 ? "" : "s") \(direction.rawValue)"
         let list = "name the list with --in; `xcd ui tree` shows what is on screen"
         switch stop.kind {
@@ -40,7 +42,9 @@ enum UIRunnerErrors {
             return XcdError(.elementNotFound, "\(target) was not found: the list ended after \(drags)",
                             next: "check the name with `xcd ui tree --all`, or " + back)
         case .stuck:
-            return XcdError(.elementNotFound, "\(target) was not found, and the list did not move", next: list)
+            return XcdError(.elementNotFound, "\(target) was not found, and the list did not move",
+                            next: "check the name with `xcd ui tree --all`, scroll the other way (\(command)), or "
+                                + "name the list with --in")
         case .noList:
             return XcdError(.elementNotFound, "\(target) was not found: there is no list there", next: list)
         case .otherSide:
@@ -50,6 +54,25 @@ enum UIRunnerErrors {
                             "\(target) was not found within \(DurationText.format(timeout)) (\(drags); the list had "
                                 + "not ended)",
                             next: "give it longer with --timeout, or scroll from nearer first")
+        }
+    }
+
+    /// A scroll-to's failure with no stop. A missing target is a stop, and several matches of it are candidates, so
+    /// a not found or an ambiguous failure is the `--in` element's lookup: only the first look makes it.
+    static func scrollLookup(_ failure: RunnerFailure, target: String, within: String?,
+                             _ timeout: Duration) -> XcdError {
+        guard let within else { return error(failure, target: target, timeout: timeout) }
+        switch failure.code {
+        case RunnerFailure.Code.ambiguous:
+            return XcdError(.elementAmbiguous,
+                            "\(within) matches \(failure.candidates.count) elements, and --in names one list",
+                            next: "name the list by an id only it has, e.g. --in id:<list id>; `xcd ui tree` shows "
+                                + "the ids",
+                            details: UIText.rows(failure.candidates))
+        case RunnerFailure.Code.notFound:
+            return error(failure, target: within, timeout: timeout)
+        default:
+            return error(failure, target: target, timeout: timeout)
         }
     }
 

@@ -17,7 +17,7 @@ import XcdevTestSupport
         var testDescription: String { "\(kind) \(direction)" }
     }
 
-    static let stuckNext = "name the list with --in; `xcd ui tree` shows what is on screen"
+    static let listNext = "name the list with --in; `xcd ui tree` shows what is on screen"
 
     static let rows: [Row] = [
         Row(kind: .ended, drags: 14, direction: .down, code: .elementNotFound,
@@ -27,9 +27,11 @@ import XcdevTestSupport
             message: "id:row was not found: the list ended after 1 drag right",
             next: "check the name with `xcd ui tree --all`, or scroll the other way: `xcd ui scroll-to id:row left`"),
         Row(kind: .stuck, drags: 2, direction: .down, code: .elementNotFound,
-            message: "id:row was not found, and the list did not move", next: stuckNext),
+            message: "id:row was not found, and the list did not move",
+            next: "check the name with `xcd ui tree --all`, scroll the other way (`xcd ui scroll-to id:row up`), or "
+                + "name the list with --in"),
         Row(kind: .noList, drags: 0, direction: .down, code: .elementNotFound,
-            message: "id:row was not found: there is no list there", next: stuckNext),
+            message: "id:row was not found: there is no list there", next: listNext),
         Row(kind: .otherSide, drags: 3, direction: .down, code: .elementNotFound,
             message: "id:row is above the screen", next: "scroll the other way: `xcd ui scroll-to id:row up`"),
         Row(kind: .otherSide, drags: 3, direction: .up, code: .elementNotFound,
@@ -104,6 +106,21 @@ import XcdevTestSupport
                                            in: &rig.ctx)
         }
         #expect(error?.code == .elementNotFound && error?.message.hasPrefix("no element matches id:noSuchList") == true)
+    }
+
+    /// The target is never ambiguous in a scroll-to, so several matches are the `--in` text's: `label~Row` matches
+    /// the sample's `Rows` header and its rows.
+    @Test func anAmbiguousInIsNamedWithHowToNameOneList() async throws {
+        let rig = try SimulatorUIRig([try ScriptedCompanion()])
+        defer { rig.remove() }
+        let error = await #expect(throws: XcdError.self) {
+            try await rig.service.scrollTo("id:signInButton", ScrollOptions(within: "label~Row"), options, in: &rig.ctx)
+        }
+        #expect(error?.code == .elementAmbiguous)
+        #expect(error?.message == "label~Row matches 4 elements, and --in names one list")
+        #expect(error?.next
+            == "name the list by an id only it has, e.g. --in id:<list id>; `xcd ui tree` shows the ids")
+        #expect(error?.details.count == 4)
     }
 
     @Test(arguments: [

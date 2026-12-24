@@ -66,9 +66,7 @@ extension UIService {
         let within = scroll.within
         var call = ActionCall(path: RunnerProtocol.scrollPath, request: request, what: "scroll-to", target: target)
         call.failed = { failure, timeout in
-            // Only the `--in` element's lookup fails with no stop: the first look keeps the list it finds.
-            let named = failure.scroll == nil && failure.code == RunnerFailure.Code.notFound ? within ?? target : target
-            return UIRunnerErrors.scrollTo(failure, target: named, direction: direction, timeout: timeout)
+            UIRunnerErrors.scrollTo(failure, target: target, within: within, direction: direction, timeout: timeout)
         }
         return try await act(call, options, in: &ctx).scrolledReport(target: target)
     }
