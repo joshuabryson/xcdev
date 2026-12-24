@@ -12,8 +12,9 @@ extension UICommand {
             towards its top, `right` towards the end of a carousel, `left` back. A swipe's word is the way the finger \
             moves, so it is the other way round. The step stops where a tap would land: the element is on screen, not \
             covered, and not under a bar or the keyboard. The list under the middle of the screen is dragged; --in \
-            names another list, or an element inside it. The default timeout is 30s. It is not a check: end a path \
-            with `wait` or `expect`.
+            names another list, or an element inside it. --index counts only the matches the list has built, so give \
+            the row a label or id of its own. The default timeout is 30s. It is not a check: end a path with `wait` \
+            or `expect`.
             """
         )
         @Argument(help: "The element to bring into view, e.g. id:row40 or \"label:Row 40\".") var target: String
