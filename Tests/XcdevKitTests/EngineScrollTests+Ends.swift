@@ -16,6 +16,7 @@ extension EngineScrollTests {
         #expect(failure.scroll == ScrollStop(kind: .ended, drags: device.drags.count))
         #expect(list.moves.suffix(2) == [0, 0] && list.moves.dropLast(2).allSatisfy { $0 > 0 })
         #expect(list.offset == list.maxOffset)
+        #expect(device.snapshots == device.drags.count + 1, "one look before each drag and one after the last")
     }
 
     @Test func oneDragThatMovesNothingIsNotTheEnd() throws {
@@ -98,5 +99,54 @@ extension EngineScrollTests {
         }
         #expect(failure.code == RunnerFailure.Code.waitTimeout)
         #expect(failure.scroll == ScrollStop(kind: .timedOut, drags: device.drags.count) && device.drags.count == 2)
+        #expect(device.snapshots == 3, "a look after each drag, the last one after the time ran out")
+    }
+
+    /// The second drag, the aimed one that brings `Item 20` in, ends at 1.0 s, as the time runs out: one last look
+    /// sees the element there, and the step passes.
+    @Test func theDragTheTimeRunsOutOnIsLookedAt() throws {
+        let (engine, device) = make(Self.bigList())
+        let result = try engine.scrollTo(request(.label("Item 20"), timeout: 1)).get()
+        #expect(result.element?.label == "Item 20" && result.drags == 2 && device.drags.count == 2)
+        // 0.45 s a drag and 0.1 s between looks add up to 1 s less a rounding error.
+        #expect(Self.band.contains(try Self.centre(result).y) && (999...1000).contains(result.ms), "\(result.ms) ms")
+    }
+
+    /// The time runs out on the first drag, which builds `Item 20` past the band's edge: the last look keeps the stop
+    /// rule, so the time-out stands.
+    @Test func theLastLookKeepsTheStopRule() {
+        let (engine, _) = make(Self.bigList())
+        guard case .failure(let failure) = engine.scrollTo(request(.label("Item 20"), timeout: 0.5)) else {
+            Issue.record("found"); return
+        }
+        #expect(failure.scroll == ScrollStop(kind: .timedOut, drags: 1))
+    }
+
+    /// The connection is lost during the second drag, as the time runs out: the last look can't be trusted, so the
+    /// time-out stands.
+    @Test func theTimeOutStandsWhenTheConnectionIsLost() {
+        let list = Self.bigList()
+        list.onDrag = { number, device in
+            if number == 2 { device.connectionLost = true }
+        }
+        let (engine, _) = make(list)
+        guard case .failure(let failure) = engine.scrollTo(request(.label("Item 20"), timeout: 1)) else {
+            Issue.record("found"); return
+        }
+        #expect(failure.scroll == ScrollStop(kind: .timedOut, drags: 2))
+    }
+
+    /// A system alert comes up during the second drag, as the time runs out. Like every look, the last one passes
+    /// nothing while it is up, not even the alert's own button.
+    @Test func theLastLookPassesNothingBehindAnAlert() {
+        let list = Self.bigList()
+        list.onDrag = { number, device in
+            if number == 2 { device.alert = RunnerEngineTests.alert }
+        }
+        let (engine, _) = make(list)
+        guard case .failure(let failure) = engine.scrollTo(request(.label("Allow"), timeout: 1)) else {
+            Issue.record("found"); return
+        }
+        #expect(failure.scroll == ScrollStop(kind: .timedOut, drags: 2))
     }
 }

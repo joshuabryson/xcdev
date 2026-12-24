@@ -20,11 +20,30 @@ extension RunnerEngine {
     public func scrollTo(_ request: ScrollRequest) -> Result<ActionResult, RunnerFailure> {
         if let refusal = refusal(request.scope) ?? Self.scrollRefusal(request) { return .failure(refusal) }
         var progress = ScrollProgress()
+        let start = device.now()
         let acted = poll(request.scope, what: "scroll-to") { scene, elapsedMs in
             self.scrollLook(request, in: scene, progress: &progress, elapsedMs: elapsedMs)
         }
+        let looked = acted.flatMapError { scrollLastLook(request, progress, failed: $0, since: start) }
         // The element was found in the app in front (or in the system), so the app was running.
-        return acted.flatMap { finished($0, request.scope, what: "scroll-to", appWasRunning: true) }
+        return looked.flatMap { finished($0, request.scope, what: "scroll-to", appWasRunning: true) }
+    }
+
+    /// One last read of the tree when the time ran out on a drag no look has seen: only a look that drags answers
+    /// `timedOut`. The step passes if that drag brought the element where a tap would land. As at every look, nothing
+    /// passes while the app is away or a system alert is up. Any other failure stands.
+    func scrollLastLook(_ request: ScrollRequest, _ progress: ScrollProgress, failed failure: RunnerFailure,
+                        since start: Double) -> Result<ActionResult, RunnerFailure> {
+        guard failure.scroll?.kind == .timedOut, !device.connectionLost,
+              let scene = try? readScene(bundleId: request.scope.bundleId, system: request.scope.system,
+                                         forAction: true),
+              scrollBlocked(scene) == nil, case .success(let candidates) = scrollCandidates(request.target, in: scene)
+        else { return .failure(failure) }
+        let place = keptPlace(progress.list, request.direction, in: scene)
+        guard let index = candidates.first(where: { scrollReached($0, place, in: scene) }) else {
+            return .failure(failure)
+        }
+        return .success(scrolled(to: index, in: scene, drags: progress.drags, ms: Int((device.now() - start) * 1000)))
     }
 
     /// A ref names an element of one tree, and a point has nothing to find: neither can be scrolled to, or name the
@@ -72,8 +91,7 @@ extension RunnerEngine {
         if progress.list == nil, let halted = scrollFirstLook(request.within, in: scene, progress: &progress) {
             return halted
         }
-        let place = progress.list.flatMap { keptArea($0, in: scene) }
-            .map { scrollPlace(of: $0, request.direction, in: scene) }
+        let place = keptPlace(progress.list, request.direction, in: scene)
         switch scrollCandidates(request.target, in: scene) {
         case .failure(let covered):
             return .retry(covered)
@@ -109,6 +127,11 @@ extension RunnerEngine {
             }
             return nil
         }
+    }
+
+    /// The kept list's place in this look's tree; nil when no list was kept, or none is there now.
+    func keptPlace(_ list: ScrollList?, _ direction: ScrollDirection, in scene: Scene) -> ScrollPlace? {
+        list.flatMap { keptArea($0, in: scene) }.map { scrollPlace(of: $0, direction, in: scene) }
     }
 
     /// The kept list in this look's tree: the last element with its role and frame, or else the list under the point
