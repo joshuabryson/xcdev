@@ -173,7 +173,9 @@ extension RunnerEngine {
         if aim == nil, pasts.contains(nil) {
             return .done(.failure(scrollStopped(.otherSide, after: progress.drags, in: scene)))
         }
-        if let failed = scrollDrag(place, aim: aim) { return .done(.failure(failed)) }
+        // After a drag that moved nothing, the next is a full one: a short drag starts with the finger still, a control
+        // under it can keep the touch, and the same drag again would move nothing again.
+        if let failed = scrollDrag(place, aim: progress.stills > 0 ? nil : aim) { return .done(.failure(failed)) }
         progress.before = now
         progress.drags += 1
         return .retry(scrollStopped(.timedOut, after: progress.drags, in: scene))

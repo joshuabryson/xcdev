@@ -26,6 +26,9 @@ public final class FakeScrollList {
     /// Wraps the list's snapshot in the nodes that hold it in the app's tree, as a sheet holds its list; nil puts the
     /// list in the app's view as it is.
     public var holder: ((SnapshotNode) -> SnapshotNode)?
+    /// A stopping drag shorter than this, in points, moves nothing: its finger rests still at touchdown, and a control
+    /// under it can keep the touch. 0 lets every drag move the list.
+    public var stillBelow: Double = 0
 
     let sizes: [Double]
     /// Where each row starts in the content, from the first row's start.
@@ -127,7 +130,8 @@ public final class FakeScrollList {
     /// Moves the content for a drag that started on the list: the finger moving up or left scrolls towards the end.
     func move(by drag: FakeDevice.Drag, number: Int) {
         let finger = vertical ? drag.to.y - drag.from.y : drag.to.x - drag.from.x
-        let length = stillDrags.contains(number) ? 0 : drag.stops ? max(0, abs(finger) - slop) : 2 * abs(finger)
+        let still = stillDrags.contains(number) || (drag.stops && abs(finger) < stillBelow)
+        let length = still ? 0 : drag.stops ? max(0, abs(finger) - slop) : 2 * abs(finger)
         let next = min(max(offset + (finger < 0 ? length : -length), 0), maxOffset)
         moves.append(abs(next - offset))
         offset = next

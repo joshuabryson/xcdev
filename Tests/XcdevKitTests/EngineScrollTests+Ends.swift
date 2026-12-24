@@ -25,6 +25,37 @@ extension EngineScrollTests {
         #expect(result.element?.label == "Item 150" && list.moves[2] == 0)
     }
 
+    /// At offset 43.4 the first drag, a full one, leaves `Item 19`'s centre 5 pt past the band's edge, so the next is
+    /// aimed: 45 pt, which this list refuses, as a control under a finger that rests still at touchdown keeps the
+    /// touch. The drag after it is a full one, not the same short drag again.
+    @Test func aShortDragThatMovesNothingIsFollowedByAFullOne() throws {
+        let list = Self.bigList(offset: 43.4)
+        list.stillBelow = 55
+        let (engine, device) = make(list)
+        let result = try engine.scrollTo(request(.label("Item 19"))).get()
+        #expect(result.element?.label == "Item 19" && result.drags == 3 && list.moves[1] == 0)
+        let full = 0.6 * Self.bandLength + 20
+        let lengths = device.drags.map(Self.length)
+        #expect(lengths.count == 3, "\(lengths)")
+        for (length, wanted) in zip(lengths, [full, 45, full]) {
+            #expect(abs(length - wanted) < 1e-6, "\(lengths)")
+        }
+    }
+
+    /// The same refused short drag, then a full one that moves nothing either: two still drags in a row still end
+    /// the list.
+    @Test func aStillShortDragAndAStillFullOneEndTheList() throws {
+        let list = Self.bigList(offset: 43.4, stillDrags: [3])
+        list.stillBelow = 55
+        let (engine, device) = make(list)
+        guard case .failure(let failure) = engine.scrollTo(request(.label("Item 19"))) else {
+            Issue.record("found"); return
+        }
+        #expect(failure.scroll == ScrollStop(kind: .ended, drags: 3) && list.moves.suffix(2) == [0, 0])
+        let last = try #require(device.drags.last)
+        #expect(abs(Self.length(last) - (0.6 * Self.bandLength + 20)) < 1e-6)
+    }
+
     @Test func aListThatDoesNotMoveFailsAfterTwoDrags() {
         let (engine, device) = make(Self.bigList(rows: Self.items(5)))
         guard case .failure(let failure) = engine.scrollTo(request(.label("Item 9"))) else {
