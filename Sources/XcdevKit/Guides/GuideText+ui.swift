@@ -77,7 +77,7 @@ An action on an element waits up to `--timeout` (default 2s; 10s for `wait`) for
 
 A step file holds several `xcd ui` steps, and `xcd ui steps` runs them in one go.
 
-- **A step** is one line: an `xcd ui` command without the `xcd ui`. The commands are `tap`, `long-press`, `type`, `swipe`, `button`, `rotate`, and `wait`, plus `expect`, `pause`, `open`, `preset`, and `from`.
+- **A step** is one line: an `xcd ui` command without the `xcd ui`. The commands are `tap`, `long-press`, `type`, `swipe`, `scroll-to`, `button`, `rotate`, and `wait`, plus `expect`, `pause`, `open`, `preset`, and `from`.
 - **Blank lines** are skipped. A line whose first non-blank character is `#` is a comment. A `#` anywhere else is text.
 - **Quotes** work as in a shell: single quotes keep everything, double quotes keep everything but `\"` and `\\`, and a backslash outside quotes makes the next character literal. Nothing is expanded: no `$`, no globs, no `~`.
 - **A step names an element, never a point or a ref.** A point (`@x,y`) taps whatever is there, and a ref (`e4`, `ref:e4`) belongs to one tree. Use `id:`, `label:`, or `label~`.

@@ -3,7 +3,7 @@
 /// Stands in for the xcd target's parser in step file tests.
 enum StepTestParser {
     /// Knows `tap <target> [--index N] [--timeout D]`, `wait <target> [--gone] [--timeout D]`, and
-    /// `rotate <orientation>`.
+    /// `rotate <orientation>`, and `scroll-to <target> [direction] [--in T]`.
     static let parse: StepCommandParser = { words in
         func value(after flag: String) -> String? { words.firstIndex(of: flag).map { words[$0 + 1] } }
         let fallback: Duration = words.first == "wait" ? .seconds(10) : .seconds(2)
@@ -14,6 +14,10 @@ enum StepTestParser {
         case "tap": return .tap(target: words[1], options: options)
         case "wait": return .wait(target: words[1], gone: words.contains("--gone"), options: options)
         case "rotate": return .rotate(words[1], options: options)
+        case "scroll-to":
+            let direction = words.dropFirst(2).first { !$0.hasPrefix("--") && $0 != value(after: "--in") }
+            let scroll = ScrollOptions(direction: direction, within: value(after: "--in"))
+            return .scrollTo(target: words[1], scroll: scroll, options: options)
         default: throw XcdError(.usage, "unknown subcommand")
         }
     }

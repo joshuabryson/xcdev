@@ -58,7 +58,7 @@ public struct StepFile: Sendable {
 
 /// Reads a step file into steps and reports every line it refuses.
 public enum StepFileReader {
-    static let commands: Set<String> = ["tap", "long-press", "type", "swipe", "button", "rotate", "wait"]
+    static let commands: Set<String> = ["tap", "long-press", "type", "swipe", "scroll-to", "button", "rotate", "wait"]
     static let runOptions: Set<String> = ["--tree", "--json", "--device", "--worktree", "--bundle"]
 
     public static func read(_ text: String, file: String, name: String, kind: StepFileKind,
@@ -160,8 +160,8 @@ private struct ReadState {
                 action = try ExpectLine.parse(words)
             } else {
                 guard StepFileReader.commands.contains(first) else {
-                    throw problem("'\(first)' is not a step: use tap, long-press, type, swipe, button, rotate, "
-                        + "wait, expect, pause, open, preset, or from")
+                    throw problem("'\(first)' is not a step: use tap, long-press, type, swipe, scroll-to, button, "
+                        + "rotate, wait, expect, pause, open, preset, or from")
                 }
                 action = try await parse(words)
             }
@@ -231,6 +231,7 @@ private struct ReadState {
             targets = [target]
         case .type(_, let typing, _): targets = typing.into.map { [$0] } ?? []
         case .swipe(let swipe, _): targets = swipe.on.map { [$0] } ?? []
+        case .scrollTo(let target, let scroll, _): targets = [target] + (scroll.within.map { [$0] } ?? [])
         case .button, .rotate: break
         }
         for target in targets {

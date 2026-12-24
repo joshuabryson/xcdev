@@ -53,6 +53,24 @@ import Testing
         } else { Issue.record("wait --system") }
     }
 
+    @Test func aScrollToLineBecomesTheStep() async throws {
+        let line = "scroll-to label:\"Row 40\" up --in id:list"
+        guard case .scrollTo(let target, let scroll, let options) = try await action(line) else {
+            Issue.record("scroll-to")
+            return
+        }
+        #expect(target == "label:Row 40" && scroll.direction == "up" && scroll.within == "id:list")
+        #expect(options.timeout == .seconds(30) && options.device == nil)
+        if case .scrollTo(_, let plain, _) = try await action("scroll-to id:x") {
+            #expect(plain.direction == nil && plain.within == nil)
+        } else { Issue.record("scroll-to without a direction") }
+    }
+
+    @Test func scrollToIsAStepWord() {
+        #expect(StepFileReader.commands.contains("scroll-to"))
+        #expect(StepCommands.commands.contains { $0._commandName == "scroll-to" })
+    }
+
     @Test func aParseErrorIsStepsInvalidOnOneLine() async throws {
         // ArgumentParser's message for --help is the whole help text; the reader refuses --help before the parser
         // sees it, but the parser still keeps one line.

@@ -12,6 +12,7 @@ public enum StepAction: Sendable {
     case longPress(target: String, duration: Duration, options: UIOptions)
     case type(text: String, typing: TypeOptions, options: UIOptions)
     case swipe(SwipeOptions, options: UIOptions)
+    case scrollTo(target: String, scroll: ScrollOptions, options: UIOptions)
     case button(String, options: UIOptions)
     case rotate(String, options: UIOptions)
     case wait(target: String, gone: Bool, options: UIOptions)
@@ -20,7 +21,7 @@ public enum StepAction: Sendable {
     public var options: UIOptions {
         switch self {
         case .tap(_, let options), .longPress(_, _, let options), .type(_, _, let options), .swipe(_, let options),
-             .button(_, let options), .rotate(_, let options), .wait(_, _, let options),
+             .scrollTo(_, _, let options), .button(_, let options), .rotate(_, let options), .wait(_, _, let options),
              .expect(_, _, let options):
             return options
         }
@@ -39,6 +40,8 @@ public enum StepAction: Sendable {
             return .longPress(target: target, duration: duration, options: moved(options))
         case .type(let text, let typing, let options): return .type(text: text, typing: typing, options: moved(options))
         case .swipe(let swipe, let options): return .swipe(swipe, options: moved(options))
+        case .scrollTo(let target, let scroll, let options):
+            return .scrollTo(target: target, scroll: scroll, options: moved(options))
         case .button(let name, let options): return .button(name, options: moved(options))
         case .rotate(let name, let options): return .rotate(name, options: moved(options))
         case .wait(let target, let gone, let options): return .wait(target: target, gone: gone, options: moved(options))

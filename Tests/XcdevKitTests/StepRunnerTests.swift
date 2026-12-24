@@ -6,6 +6,20 @@ import XcdevTestSupport
 /// `StepRunner` over the sample screen: the start outside the batch, every other step inside one batch, the stop at
 /// the first failure with its kind, and the tree and screenshot that show it.
 @Suite struct StepRunnerTests {
+    @Test func aScrollToStepRunsThroughTheService() async throws {
+        let rig = try StepRunnerRig()
+        defer { rig.remove() }
+        let plan = try await rig.plan("scroll-to id:gearButton\nexpect id:tapCount\n")
+        let outcome = try await rig.runner.run(plan, device: nil, start: .relaunch, in: &rig.ctx)
+        #expect(outcome.failure == nil)
+        #expect(outcome.done.map(\.text) == ["scroll-to id:gearButton", "expect id:tapCount"])
+        #expect(rig.companion.hidStreams.isEmpty)    // on screen already: no drag
+        // The line's --in reaches the service: a list that is not there is named.
+        let missing = try await rig.plan("scroll-to id:gearButton --in id:noSuchList\n")
+        let failed = try await rig.runner.run(missing, device: nil, start: .relaunch, in: &rig.ctx)
+        #expect(failed.failure?.error.message.hasPrefix("no element matches id:noSuchList") == true)
+    }
+
     @Test func runsEveryStepAndTimesEach() async throws {
         let rig = try StepRunnerRig()
         defer { rig.remove() }

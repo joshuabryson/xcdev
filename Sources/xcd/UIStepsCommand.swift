@@ -64,6 +64,7 @@ enum StepCommands {
     static var commands: [any StepCommand.Type] {
         [
             UICommand.Tap.self, UICommand.LongPress.self, UICommand.TypeText.self, UICommand.Swipe.self,
+            UICommand.ScrollTo.self,
             UICommand.Button.self, UICommand.Rotate.self, UICommand.Wait.self,
         ]
     }
@@ -126,6 +127,12 @@ extension UICommand.TypeText: StepCommand {
 extension UICommand.Swipe: StepCommand {
     func stepAction() throws -> StepAction {
         .swipe(swipeOptions, options: try resolvedOptions())
+    }
+}
+
+extension UICommand.ScrollTo: StepCommand {
+    func stepAction() throws -> StepAction {
+        .scrollTo(target: target, scroll: scrollOptions, options: try resolvedOptions())
     }
 }
 

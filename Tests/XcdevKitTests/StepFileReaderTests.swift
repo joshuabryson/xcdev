@@ -56,8 +56,8 @@ import Testing
         """)
         let point = "is a point, which taps whatever is there: name an element with id:, label:, or label~"
         let ref = "is a ref, which belongs to one tree: name the element with id:, label:, or label~"
-        let notAStep = "is not a step: use tap, long-press, type, swipe, button, rotate, wait, expect, pause, "
-            + "open, preset, or from"
+        let notAStep = "is not a step: use tap, long-press, type, swipe, scroll-to, button, rotate, wait, "
+            + "expect, pause, open, preset, or from"
         #expect(issues == [
             "\(prefix):1: '@120,300' \(point)",
             "\(prefix):2: 'e4' \(ref)",
@@ -152,6 +152,29 @@ import Testing
 
     @Test func aBadQuoteIsReportedOnItsLine() async {
         #expect(await read("tap \"label:x", kind: .scratch).1 == ["\(prefix):1: a quote is never closed"])
+    }
+
+    @Test func aPathEndingWithScrollToStillNeedsAnArrivalCheck() async {
+        #expect(await read("wait id:x\nscroll-to id:y", kind: .path).1
+            == ["\(prefix): a path must end with a wait or an expect that shows it arrived"])
+        #expect(await read("scroll-to id:y\nwait id:y", kind: .path).1.isEmpty)
+    }
+
+    @Test func aScrollToRefOrPointIsRefusedWhenTheFileIsRead() async {
+        let (_, issues) = await read("""
+        scroll-to e4
+        scroll-to @1,2 down
+        scroll-to id:row --in ref:e3
+        scroll-to id:row up --in @10,20
+        scroll-to id:row --in id:list
+        expect id:x
+        """)
+        let ref = "is a ref, which belongs to one tree: name the element with id:, label:, or label~"
+        let point = "is a point, which taps whatever is there: name an element with id:, label:, or label~"
+        #expect(issues == [
+            "\(prefix):1: 'e4' \(ref)", "\(prefix):2: '@1,2' \(point)",
+            "\(prefix):3: 'ref:e3' \(ref)", "\(prefix):4: '@10,20' \(point)",
+        ])
     }
 
     @Test func aBrokenLineAddsNoFalseWholeFileProblem() async {

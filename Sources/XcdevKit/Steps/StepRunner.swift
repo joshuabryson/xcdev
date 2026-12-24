@@ -215,6 +215,8 @@ public struct StepRunner: Sendable {
             _ = try await ui.longPress(target, duration: duration, options, in: &ctx)
         case .type(let text, let typing, let options): _ = try await ui.type(text, typing, options, in: &ctx)
         case .swipe(let swipe, let options): _ = try await ui.swipe(swipe, options, in: &ctx)
+        case .scrollTo(let target, let scroll, let options):
+            _ = try await ui.scrollTo(target, scroll, options, in: &ctx)
         case .button(let name, let options): _ = try await ui.button(name, options, in: &ctx)
         case .rotate(let name, let options): _ = try await ui.rotate(name, options, in: &ctx)
         case .wait(let target, let gone, let options): _ = try await ui.wait(target, gone: gone, options, in: &ctx)
