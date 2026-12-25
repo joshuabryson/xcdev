@@ -24,16 +24,18 @@ import XcdevTestSupport
     /// bottom, under the Lists tab's bars, with a scroll bar from 220 to the tab bar's top.
     static func bigList(offset: Double = 0, rows: [String] = items(200), sizes: [Int: Double] = [:],
                         builtPast: Int = 0, scrollBar: ClosedRange<Double>? = 220...791, slop: Double = 20,
-                        stillDrags: Set<Int> = [], extra: [SnapshotNode] = bars) -> FakeScrollList {
-        FakeScrollList(labels: rows, rowSize: 52, frame: ScreenRect(x: 0, y: 220, w: 402, h: 654),
+                        stillDrags: Set<Int> = [], extra: [SnapshotNode] = bars,
+                        frame: ScreenRect = ScreenRect(x: 0, y: 220, w: 402, h: 654)) -> FakeScrollList {
+        FakeScrollList(labels: rows, rowSize: 52, frame: frame,
                        identifier: "bigList", offset: offset, sizes: sizes, builtPast: builtPast,
                        scrollBarSpan: scrollBar, slop: slop, stillDrags: stillDrags, extra: extra)
     }
 
     /// SampleApp's `carousel`: 30 cards of 140 pt in a scroll view from y 0 to 220 that builds every card. The cards
     /// sit below the navigation bar, which covers the frame from 62 to 168.
-    static func carousel(extra: [SnapshotNode] = []) -> FakeScrollList {
-        FakeScrollList(labels: items(30, "Card"), rowSize: 140, frame: ScreenRect(x: 0, y: 0, w: 402, h: 220),
+    static func carousel(extra: [SnapshotNode] = [],
+                         frame: ScreenRect = ScreenRect(x: 0, y: 0, w: 402, h: 220)) -> FakeScrollList {
+        FakeScrollList(labels: items(30, "Card"), rowSize: 140, frame: frame,
                        axis: .horizontal, elementType: 46, identifier: "carousel", builtPast: 30,
                        scrollBarSpan: 0...402, crossSpan: 176...212, extra: extra)
     }
@@ -110,6 +112,22 @@ import XcdevTestSupport
         let result = try engine.scrollTo(request(.label("Item 30"))).get()
         let centre = try Self.centre(result)
         #expect(result.element?.label == "Item 30" && Self.band.contains(centre.y))
+    }
+
+    /// iOS 27.3 read `bigList` ending at 874.0000000000002 on the 874 pt screen: the toolbar still holds it.
+    @Test func aToolbarHoldsAListThatEndsAHairPastIt() throws {
+        let frame = ScreenRect(x: 0, y: 220.33333333333331, w: 402, h: 653.666666666667)
+        let (engine, _) = make(Self.bigList(frame: frame))
+        let result = try engine.scrollTo(request(.label("Item 30"))).get()
+        #expect(result.element?.label == "Item 30")
+    }
+
+    /// iOS 27.3 read the carousel 402.00000000000006 wide after two drags: the toolbar still holds it.
+    @Test func aToolbarHoldsACarouselAHairWiderThanIt() throws {
+        let frame = ScreenRect(x: 0, y: 0, w: 402.00000000000006, h: 220)
+        let (engine, _) = make(Self.carousel(extra: Self.bars, frame: frame))
+        let result = try engine.scrollTo(request(.label("Card 25"), .right, within: .id("carousel"))).get()
+        #expect(result.element?.label == "Card 25")
     }
 
     /// `Row 5`'s centre at y 19 is under the status bar: on the Form's frame, but above its scroll bar.

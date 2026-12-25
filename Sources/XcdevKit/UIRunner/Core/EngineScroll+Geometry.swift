@@ -37,9 +37,12 @@ extension ScreenRect {
             .with(span(vertical: false).clipped(to: other.span(vertical: false)), vertical: false)
     }
 
-    /// Whether `other` lies wholly inside it.
+    /// Whether `other` lies wholly inside it, give or take half a point: the tree's frames carry float noise, such as
+    /// a list that ends at 874.0000000000002 on an 874 pt screen.
     func holds(_ other: ScreenRect) -> Bool {
-        x <= other.x && y <= other.y && x + w >= other.x + other.w && y + h >= other.y + other.h
+        let slack = 0.5
+        return x - slack <= other.x && y - slack <= other.y && x + w + slack >= other.x + other.w
+            && y + h + slack >= other.y + other.h
     }
 }
 
